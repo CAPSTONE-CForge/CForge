@@ -281,9 +281,13 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
           rem.endedAt = ts
           rem.outcome = 'Quick check passed — treated as a slip.'
           R.active = null
-          const cur = (pendingAssist[rem.originActivityId] ??= { hintMax: 0, visualizer: false })
-          cur.hintMax = Math.max(cur.hintMax, 1) as 0 | 1 | 2 | 3
-          log({ ts, kind: 'quick_check', objective: rem.originObjective, subSkill: rem.subSkill, activityId: rem.originActivityId, remediationId: rem.id, reason: `Quick check on “${label(rem.subSkill)}” passed, so the error looks like a slip in the ${title(rem.originObjective)} challenge, not a gap in ${title(rem.objective)}. You stay on the original challenge with a targeted Level 1 hint (this try now counts as guided).` })
+          // Hard activities give no hints, so a slip there gets no hint and the next try can stay independent.
+          const hard = content.activities[rem.originActivityId]?.difficulty === 'hard'
+          if (!hard) {
+            const cur = (pendingAssist[rem.originActivityId] ??= { hintMax: 0, visualizer: false })
+            cur.hintMax = Math.max(cur.hintMax, 1) as 0 | 1 | 2 | 3
+          }
+          log({ ts, kind: 'quick_check', objective: rem.originObjective, subSkill: rem.subSkill, activityId: rem.originActivityId, remediationId: rem.id, reason: `Quick check on “${label(rem.subSkill)}” passed, so the error looks like a slip in the ${title(rem.originObjective)} challenge, not a gap in ${title(rem.objective)}. ${hard ? 'You stay on the original challenge (Hard: no hints).' : 'You stay on the original challenge with a targeted Level 1 hint (this try now counts as guided).'}` })
         }
         refreshStatuses(ts, () => undefined)
         break

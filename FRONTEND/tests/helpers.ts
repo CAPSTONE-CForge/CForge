@@ -42,7 +42,30 @@ export async function applyObjective(st: Student, so: string) {
   await submit(st, `${so}-M2`)
 }
 
+/** Correct lines for repair items (the content stores only the expected output, not the fix). */
+export const REPAIR_ANSWERS: Record<string, string> = {
+  'd1.2b': '    return (a + b) / 2.0;',
+  'd1.4b': '    reading = readSensor();',
+  'd2.3a': '    return *p + 1;',
+  'd3.5a': '    int *p = &temp;',
+  'd3.5b': '    printf("%d\\n", p ? *p : -1);',
+  'q-1.4.store-return': '    score = bonus(score);',
+  'q-3.1.init-pointer': '    int *p = &value;',
+}
+
+/** Answer every diagnostic item of the given objectives correctly (or wrongly), through the services. */
+export async function answerDiagnostic(st: Student, plan: Record<string, 'right' | 'wrong' | 'skip'>) {
+  for (const it of Object.values(ITEM).filter((i) => i.purpose === 'diagnostic')) {
+    const how = plan[it.so]
+    if (!how) continue
+    const response: ItemResponse = how === 'skip' ? { kind: 'skip' } : how === 'right' ? correctItemResponse(it) : wrongItemResponse(it)
+    await st.s.evaluation.evaluateItem({ itemId: it.id, response })
+  }
+  await st.s.progress.append([{ type: 'diagnostic_completed', payload: {} }])
+}
+
 export function correctItemResponse(item: Item): ItemResponse {
+  if (item.type === 'repair' && REPAIR_ANSWERS[item.id]) return { kind: 'repair', line: REPAIR_ANSWERS[item.id] }
   switch (item.type) {
     case 'build': return { kind: 'build', tokens: item.answer }
     case 'order': return { kind: 'order', order: (item.answers?.[0] ?? item.steps.map((_, i) => String(i))).map(Number) }

@@ -19,6 +19,7 @@ import { PATTERN } from '../../content/misconceptions'
 import { runC, type RunResult } from '../c/interpreter'
 import { assembleProgram, firstMismatch, normalizeOutput, stripComments, studentLineCount } from './harness'
 import { NO_DIAGNOSIS, diagnose, skillName, type DivergenceFinding } from './diagnose'
+import { findDivergence } from './divergence'
 
 export type GradeInput = {
   activity: Activity
@@ -27,7 +28,7 @@ export type GradeInput = {
   submissionNo: number
   id: string
   now: string
-  /** Optional trace-divergence finder (added in a later phase); returns null when nothing is found. */
+  /** Trace-divergence finder (defaults to findDivergence); returns null when nothing is found. */
   divergence?: (a: Activity, code: string, test: Test | undefined) => DivergenceFinding | null
 }
 
@@ -144,7 +145,7 @@ function gradeCode(a: Activity, code: string, divergence?: GradeInput['divergenc
         if (m && (rs.match(/\*/g)?.length ?? 0) > (m.match(/\*/g)?.length ?? 0)) sigPatterns.push(a.so === '3.4' ? 'M_DOUBLE_PTR' : a.so === '2.5' ? 'M_STRUCT_COPY' : 'M_COPY')
       }
     }
-    const dv = compiled && !allTests && divergence && firstFailing ? divergence(a, code, firstFailing) : null
+    const dv = compiled && !allTests && firstFailing ? (divergence ?? findDivergence)(a, code, firstFailing) : null
     diagnosis = diagnose({
       objective: a.so,
       diagnostics,

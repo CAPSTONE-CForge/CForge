@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ActivityDTO, HintDTO, TutorQuestion } from '../services/api/types'
 import type { Snapshot } from '../engine/c/interpreter'
 import { getState, openHint, svc, useApp } from '../state/store'
@@ -18,7 +18,7 @@ const QUESTIONS: { id: TutorQuestion; label: string }[] = [
   { id: 'connect', label: 'How does this connect?' },
 ]
 
-export function Tutor({ a, snap, readOnly }: { a: ActivityDTO; snap?: Snapshot; readOnly?: boolean }) {
+export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: Snapshot; readOnly?: boolean; autoHint?: boolean }) {
   const mode = useApp((s) => s.mode)
   const opened = useApp((s) => s.model?.pendingAssist[a.id]?.hintMax ?? 0)
   const [hints, setHints] = useState<HintDTO[]>([])
@@ -33,6 +33,10 @@ export function Tutor({ a, snap, readOnly }: { a: ActivityDTO; snap?: Snapshot; 
       setHints((list) => [...list.filter((x) => x.level !== level), h].sort((x, y) => x.level - y.level))
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
   }
+  // After a "slip" quick check the targeted Level 1 hint opens by itself.
+  useEffect(() => {
+    if (autoHint && max >= 1) void open(1)
+  }, [autoHint]) // eslint-disable-line react-hooks/exhaustive-deps
   const ask = async (q: TutorQuestion) => {
     setErr('')
     try {

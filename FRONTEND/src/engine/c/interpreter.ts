@@ -806,7 +806,7 @@ class Machine {
   truth(e: Expr) { const v = this.rv(e); this.noVoid(v, e); return v.v !== 0 }
 
   // ---- calls
-  callUser(fd: FuncDecl, args: Val[], line: number, argExprs: Expr[] = []): Val | undefined {
+  callUser(fd: FuncDecl, args: Val[], line: number, argExprs: Expr[] = [], viaPointer = false): Val | undefined {
     if (!fd.body) throw new CompileError('E_NO_DEFINITION', `undefined reference to '${fd.name}' — it has a prototype but no definition (body)`, line)
     if (args.length !== fd.params.length) {
       throw new CompileError('E_ARG_COUNT', `too ${args.length < fd.params.length ? 'few' : 'many'} arguments to function '${fd.name}' (expected ${fd.params.length}, got ${args.length})`, line)
@@ -835,7 +835,7 @@ class Machine {
         ? 'Program starts in main'
         : `Called ${fd.name}: a new stack frame is created${parts.length ? '. Parameters receive copies: ' + parts.join(', ') : ''}`,
     )
-    this.ev({ k: 'call', fn: fd.name, depth: this.frames.length, line, args: fd.params.map((p, i) => this.repr(p.t, conv[i])) })
+    this.ev({ k: 'call', fn: fd.name, depth: this.frames.length, line, args: fd.params.map((p, i) => this.repr(p.t, conv[i])), viaPointer })
     this.snap('enter', fd.line)
     let ret: Val | undefined
     try {
@@ -1390,6 +1390,7 @@ class Machine {
 
   call(e: Expr & { k: 'call' }): Val {
     let fd: FuncDecl | undefined
+    let viaPtr = false
     if (e.f.k === 'id' && !this.lookup(e.f.name)) {
       fd = this.p.funcs.get(e.f.name)
       if (!fd) {
@@ -1404,10 +1405,11 @@ class Machine {
       if (!name) throw new RuntimeErr('E_UNINIT_PTR', 'calling through a function pointer that does not hold a function address', e.line)
       fd = this.p.funcs.get(name)!
       this.events.push(`Called ${name} through the function pointer ${exprText(e.f)}`)
+      viaPtr = true
     }
     const args = e.args.map((a) => this.rv(a))
     const callLine = this.curLine
-    const r = this.callUser(fd, args, e.line, e.args)
+    const r = this.callUser(fd, args, e.line, e.args, viaPtr)
     this.curLine = callLine
     if (r && r.t.k !== 'void') this.events.push(`Back in ${this.frame.fn.name}: ${fd.name}(...) gave back ${r.t.k === 'ptr' ? this.ptrText(r.v) : r.t.k === 'struct' ? 'a struct' : fmtNum(r.t, r.v)}`)
     else this.events.push(`Back in ${this.frame.fn.name}: ${fd.name} finished and its frame was removed`)

@@ -52,7 +52,9 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const [remOpened, setRemOpened] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [rightTab, setRightTab] = useState<'viz' | 'tutor' | 'transcript'>('viz')
+  const lastRem = model.remediations.at(-1)
+  const slipHere = !!lastRem && lastRem.stage === 'slip' && lastRem.originActivityId === a.id && !model.attempts.some((x) => x.activityId === a.id && x.ts > (lastRem.endedAt ?? ''))
+  const [rightTab, setRightTab] = useState<'viz' | 'tutor' | 'transcript'>(slipHere && a.difficulty !== 'hard' ? 'tutor' : 'viz')
   const [drawer, setDrawer] = useState<'results' | 'diagnostics' | 'console'>('results')
   const [showProblem, setShowProblem] = useState(true)
   const o = catalog.objectives.find((x) => x.id === a.objective)!
@@ -156,6 +158,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         </div>
       </div>
       {readOnly && <Notice tone="amber" title="Saved challenge (read-only)">{access.reason}</Notice>}
+      {slipHere && <Notice tone="emerald" title="The quick check says it was a slip">You handled “{content.subSkills[lastRem!.subSkill]?.label}” on its own, so keep working here. {a.difficulty === 'hard' ? 'Hard activities give no hints.' : 'The tutor’s Level 1 hint (where to look) is open; this try counts as guided.'}</Notice>}
       {access.context === 'resume' && <Notice tone="violet" title="Welcome back to your original challenge">Your saved code is restored. Show that you can apply “{rem ? skillLabel(rem.subSkill) : ''}” in this context.</Notice>}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(240px,0.75fr)_minmax(0,1.35fr)_minmax(0,1.45fr)]">
@@ -264,7 +267,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
                 : run && run.compileErrors.length ? <Notice tone="rose" title="Did not compile">Fix the compile error to visualize execution. The diagnostics tab explains where.</Notice>
                 : <Notice tone="slate">Press <b>Run &amp; Visualize</b> to step through your program: call stack and frames, parameters vs. arguments, returned values, simulated addresses, pointer arrows, arrays, structs, heap blocks and console output. Execution is real, by CForge’s built-in C interpreter for a teaching subset of C.</Notice>
             )}
-            {rightTab === 'tutor' && <div className="scroll-thin h-full overflow-auto pr-1"><Tutor a={a} snap={snap} readOnly={readOnly} /></div>}
+            {rightTab === 'tutor' && <div className="scroll-thin h-full overflow-auto pr-1"><Tutor a={a} snap={snap} readOnly={readOnly} autoHint={slipHere} /></div>}
             {rightTab === 'transcript' && (run ? <Transcript snaps={run.snapshots} step={step} setStep={(n) => { setStep(n); setRightTab('viz') }} /> : <div className="text-sm text-slate-500">Run the program to generate a transcript.</div>)}
           </div>
         </section>

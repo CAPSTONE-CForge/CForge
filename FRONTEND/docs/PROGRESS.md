@@ -138,3 +138,55 @@ The trade-offs are listed in the contract (§0). The decision belongs to the bac
 **Known issues / left for later**
 - Per-test tags differ within an activity in only 28 activities. In most activities the tests share the activity's tags, so the test signal (§8.2) singles out a sub-skill mainly when tests are single-tagged or tagged differently. Trace divergence (Phase 4) covers the rest.
 - Hand-authored per-activity hints are still missing; the generated ones are used.
+
+---
+
+## Phase 4 — Adaptive engine, diagnosis and strict remediation (done; review stop)
+
+**What changed**
+- **Trace-divergence diagnosis** (§8.4, `src/engine/grading/divergence.ts`), for code that runs but behaves wrongly. It runs the student's code and the reference on the same failing test, compares their caller-visible events (calls, returns, writes through pointers or into the caller, output, heap operations), and maps the first differing step to a sub-skill:
+
+  | First differing step | Sub-skill |
+  |---|---|
+  | a write through a pointer was expected but a local copy changed | 2.2 / 3.1 / 2.5 / 3.4 / 2.4 (by target) |
+  | a function printed instead of returning | 1.4 |
+  | the returned value lost its decimals | 1.2 |
+  | the same lines printed in a different order | 1.3 |
+  | a callback was never called | 2.6 |
+  | a helper was never called | 1.3 |
+  | a recursive call did not move toward the base case | 1.6 |
+  | a free was missing, or an allocation was the wrong size | 3.3 |
+
+  Only sub-skills the objective may use are named. Messages never state expected values, and for hidden tests they name nothing from the test. Function-pointer calls are now marked in the trace.
+- **The full §8 order is now active:** diagnostics → test tags → check tags → divergence → signature, then an honest "could not identify a specific sub-skill".
+- **Slip branch:** after a passed quick check, the Workspace opens the tutor with the targeted Level 1 hint already fetched, and the next try counts as guided. On Hard activities no hint is given, because Hard has none.
+- **Tests:** 31 new unit tests.
+  - `tests/adaptive.test.ts`: status rules, no single response, Applying/Demonstrated, verification rule, guided vs independent, Hard without hints, difficulty down/up with explanation and demo, regression locking dependents, diagnostic never marking mastery, paths differing between students A and B, the trace reveal rule, visualizer-before-pass, remediation locking, contextual pool, integration branch, slip rule.
+  - `tests/diagnosis.test.ts`: all five signals plus the honest fallback, on real wrong submissions.
+
+**How the rules work now (for the review)**
+1. **Remediation locking.** A failed attempt in practice or verification whose diagnosed sub-skill lies in a prerequisite objective (anywhere in the dependency closure), or whose sub-skill's *foundation* does, opens a remediation:
+   - **Quick check:** 1–2 dedicated items. It cannot be skipped; the service rejects a skip with 422.
+   - **While active:**
+     - the original challenge is read-only and cannot be submitted, and its exact code is saved;
+     - every objective that depends on the weak objective is locked;
+     - only the reinforcement (or integration) activities are open;
+     - a persistent banner shows progress (for example "1 of 2 independent successes").
+   - **Reinforcement:** 2 independent successes on activities that exercise the sub-skill, contextualized ones first if the skill was applied in isolation before.
+   - **Resume:** the challenge reopens with the saved code. A pass confirms integrated competency. A fail on the same sub-skill leads to integration practice; a fail on a different prerequisite sub-skill opens a new remediation.
+2. **Sub-skill diagnosis:** the five signals in order, never guessing. A sub-skill is named only when the evidence singles it out.
+3. **No-reveal feedback:**
+   - Only the sample test shows expected output.
+   - Other visible tests show the first mismatching line; hidden tests show pass/fail and their sub-skills.
+   - Trace results mark lines without the expected output.
+   - The visualizer unlocks after a pass or two wrong tries. Using it earlier makes the try guided; after a reveal, independent credit needs a different activity.
+   - Hints never contain code or expected output, and Hard has no hints, voiceover or tutor questions.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 68/68 ✔ · content validator 0 problems ✔ · build ✔ · Playwright 3/3 ✔
+
+**Open questions for the review**
+- **Server-side enforcement of locks.** Locks are enforced by the client's engine (the store refuses to submit). A modified client could still call `POST /evaluations` directly. Making the server refuse (for example `403` on E1 when the engine denies access) would **change the API contract**, so it needs the user's decision.
+- **Pushing:** nothing has been pushed to `CAPSTONE-CForge/CForge` yet.
+- **Branch layout:** `CARCUEVA_BRANCH` on the new remote held only `README.md`; `main` has `BACKEND/`, `FRONTEND/` and `DOCUMENTS/`. A fast-forward merge of `origin/main` is possible if wanted.
+
+**Left for Phases 5–7:** Workspace polish (predict-first on Easy code tasks, a custom stdin box), the remaining page work and accessibility pass, demo scenarios A–E replayed through the real engine, Playwright end-to-end flows (diagnostic → path, Scenario C/D/E, reset), and the final docs.
