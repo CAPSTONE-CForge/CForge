@@ -122,7 +122,7 @@ export type ActivityDTO = ActivitySummaryDTO & {
   sample: { call?: string; input?: string; output: string } | null
   tests: TestPublicDTO[]
   checks: CheckPublicDTO[]
-  /** Trace kind: the program the student reads. */
+  /** Trace and memory kinds: the program the student reads (never run until the visualizer unlocks). */
   program?: string
   /** Build kind: shuffled tokens to arrange. */
   build?: { tokens: string[]; prompt: string }

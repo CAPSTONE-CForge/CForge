@@ -112,7 +112,7 @@ export function toActivityDTO(a: Activity): ActivityDTO {
         }))
       : [],
     checks: a.checks.map((c) => ({ id: c.id!, description: c.msg, skills: c.skills ?? [] })),
-    program: a.kind === 'trace' || a.kind === 'memory' ? a.ref : a.kind === 'build' ? a.starter : undefined,
+    program: a.kind === 'trace' || a.kind === 'memory' ? a.ref : undefined,
     build: a.build ? { prompt: a.build.prompt, tokens: shuffleSeeded([...a.build.answer, ...a.build.distractors], a.id) } : undefined,
     memory: a.memory ? { prompt: a.memory.prompt, program: a.ref, cells: a.memory.cells.map(({ name, owner }) => ({ name, owner })) } : undefined,
   }

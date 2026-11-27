@@ -62,6 +62,15 @@ function toDiag(d: { code: string; msg: string; line: number; severity: 'error' 
   return { severity: d.severity, code: d.code, message: d.msg, line: d.line, location: mode === 'function' && d.line > studentLines ? 'harness' : 'student' }
 }
 
+/** A diagnostic from a hidden test, stripped of anything that could reveal the test. */
+function hiddenDiag(d: DiagnosticDTO): DiagnosticDTO {
+  const what = d.severity === 'runtime' ? 'stopped with a runtime error' : d.severity === 'warning' ? 'produced a warning' : 'could not run your code'
+  const message = d.location === 'harness'
+    ? 'A hidden test could not call your function the way it must be used — check your parameter types.'
+    : `A hidden test ${what} (${d.code}) in your code${d.line ? ` at line ${d.line}` : ''}.`
+  return { severity: d.severity, code: d.code, message, line: d.location === 'student' ? d.line : undefined, location: d.location }
+}
+
 function checkSkills(c: Activity['checks'][number]): SubSkillId[] {
   if (c.skills?.length) return c.skills
   const p = c.mis ? PATTERN[c.mis] : undefined
@@ -102,16 +111,19 @@ function gradeCode(a: Activity, code: string, divergence?: GradeInput['divergenc
   for (const t of a.tests) {
     const exp = expectedOutput(a, t)
     const r = runC(assembleProgram(a.mode, code, t.main), { record: false, stdin: t.stdin })
+    // Diagnostics raised while running a HIDDEN test may quote names or values from that test, so only
+    // their code, severity, location and the student's own line number are kept (§11, contract §3).
+    const dg = (d: Parameters<typeof toDiag>[0]) => (t.hidden ? hiddenDiag(toDiag(d, studentLines, a.mode)) : toDiag(d, studentLines, a.mode))
     if (r.compileErrors.length) {
       compiled = false
-      r.compileErrors.forEach((d) => addDiag(toDiag(d, studentLines, a.mode)))
-      r.warnings.forEach((d) => addDiag(toDiag(d, studentLines, a.mode)))
+      r.compileErrors.forEach((d) => addDiag(dg(d)))
+      r.warnings.forEach((d) => addDiag(dg(d)))
       tests.length = 0
       break
     }
-    r.warnings.forEach((d) => addDiag(toDiag(d, studentLines, a.mode)))
+    r.warnings.forEach((d) => addDiag(dg(d)))
     if (r.warnings.some((w) => w.code === 'W_LEAK')) anyLeak = true
-    if (r.runtimeError) addDiag(toDiag(r.runtimeError, studentLines, a.mode))
+    if (r.runtimeError) addDiag(dg(r.runtimeError))
     const passed = !r.runtimeError && normalizeOutput(r.output) === normalizeOutput(exp)
     if (!passed) firstFailing ??= t
     const res: TestResultDTO = { testId: t.id, name: t.name, hidden: t.hidden, isSample: t.isSample, passed, skills: t.skills }

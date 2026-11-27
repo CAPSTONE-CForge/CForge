@@ -150,6 +150,28 @@ describe('trace and predict: no reveal', () => {
     m = await st.model()
     expect(m.attempts.at(-1)!.independent).toBe(true)
   })
+  it('memory activities follow the same predict-first rules (visualizer after a fail makes the pass guided)', async () => {
+    const st = await newStudent()
+    for (const so of ['1.1', '1.2', '1.3']) await applyObjective(st, so) // 1.5 needs 1.3
+    expect(ACT['1.5-E1'].kind).toBe('memory')
+    await submit(st, '1.5-E1', { kind: 'memory', cells: { count: '101' } })
+    await st.s.progress.append([{ type: 'assist', payload: { activityId: '1.5-E1', kind: 'visualizer', source: 'student' } }])
+    await submit(st, '1.5-E1')
+    const m = await st.model()
+    expect(m.attempts.at(-1)!.passed).toBe(true)
+    expect(m.attempts.at(-1)!.guided).toBe(true)
+  })
+  it('two wrong memory predictions reveal the answer, so a later pass is not independent', async () => {
+    const st = await newStudent()
+    for (const so of ['1.1', '1.2', '1.3']) await applyObjective(st, so)
+    await submit(st, '1.5-E1', { kind: 'memory', cells: { count: '101' } })
+    await submit(st, '1.5-E1', { kind: 'memory', cells: { count: '100' } })
+    let m = await st.model()
+    expect(m.revealed.has('1.5-E1')).toBe(true)
+    await submit(st, '1.5-E1')
+    m = await st.model()
+    expect(m.attempts.at(-1)!.independent).toBe(false)
+  })
   it('using the visualizer before a correct prediction makes the attempt guided', async () => {
     const st = await newStudent()
     await st.s.progress.append([{ type: 'assist', payload: { activityId: '1.1-E4', kind: 'visualizer', source: 'student' } }])
@@ -211,11 +233,13 @@ describe('strict cross-module remediation', () => {
     await submit(st, '2.2-E1', { kind: 'code', code: C_CODE('update(&score);') })
     const rem = (await st.model()).remediation!
     expect(rem.subSkill).toBe('1.4.store-return')
-    expect(rem.quickCheck.items.length).toBeGreaterThanOrEqual(1)
-    const first = rem.quickCheck.items[0]
-    await st.s.evaluation.evaluateItem({ itemId: first, response: correctItemResponse(item(first)), remediationId: rem.id })
+    // one dedicated quick-check item plus one diagnostic item on the same sub-skill
+    expect(rem.quickCheck.items).toEqual(['q-1.4.store-return', 'd1.4b'])
+    await st.s.evaluation.evaluateItem({ itemId: 'q-1.4.store-return', response: correctItemResponse(item('q-1.4.store-return')), remediationId: rem.id })
+    expect((await st.model()).remediation!.stage).toBe('confirm')
+    await st.s.evaluation.evaluateItem({ itemId: 'd1.4b', response: correctItemResponse(item('d1.4b')), remediationId: rem.id })
     const m = await st.model()
-    if (rem.quickCheck.items.length > 1) expect(m.remediation!.stage).toBe('confirm')
-    else expect(m.remediations.at(-1)!.stage).toBe('slip')
+    expect(m.remediation).toBeNull()
+    expect(m.remediations.at(-1)!.stage).toBe('slip')
   })
 })

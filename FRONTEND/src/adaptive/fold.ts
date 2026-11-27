@@ -332,7 +332,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
           }
         }
         // trace reveal: after two wrong predictions the visualizer unlocks and the answer counts as revealed
-        if (act.kind === 'trace' && !p.passed) {
+        if ((act.kind === 'trace' || act.kind === 'memory') && !p.passed) {
           const n = (traceFails.get(act.id) ?? 0) + 1
           traceFails.set(act.id, n)
           if (n >= 2) revealed.add(act.id)

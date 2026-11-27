@@ -17,9 +17,10 @@ export function computeAssistance(events: ProgressEventDTO[], activityId: string
         if (e.payload.kind === 'visualizer') visualizerBeforePass = true
       }
     }
-    if (e.type === 'attempt' && e.payload.activityId === activityId && activityKind === 'trace' && !e.payload.passed) failedTraces++
+    if (e.type === 'attempt' && e.payload.activityId === activityId && (activityKind === 'trace' || activityKind === 'memory') && !e.payload.passed) failedTraces++
   })
   // Note: the system Level 1 hint given after a "slip" quick check is applied by the adaptive engine.
-  if (activityKind === 'trace' && failedTraces >= 2) revealed = true
+  // predict-first kinds (trace, memory): two wrong predictions unlock the visualizer, so the answer counts as revealed
+  if ((activityKind === 'trace' || activityKind === 'memory') && failedTraces >= 2) revealed = true
   return { hintMax, visualizerBeforePass, revealed }
 }

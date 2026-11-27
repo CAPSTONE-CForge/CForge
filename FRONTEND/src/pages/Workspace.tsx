@@ -63,7 +63,10 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const opened = model.pendingAssist[a.id]?.hintMax ?? 0
   const passedHere = model.passedActivities.has(a.id)
   const revealed = model.revealed.has(a.id)
-  const traceVizOpen = !isTrace || passedHere || revealed || !!ev?.passed
+  // trace and memory activities are predict-first: the visualizer would show the answer
+  const isPredict = isTrace || a.kind === 'memory'
+  const predictProgram = a.kind === 'memory' ? a.memory?.program ?? a.program ?? '' : a.program ?? ''
+  const vizOpen = !isPredict || passedHere || revealed || !!ev?.passed
   const independentNow = opened === 0 && !model.pendingAssist[a.id]?.visualizer && !revealed
   const hard = a.difficulty === 'hard'
   const readOnly = access.readOnly
@@ -84,12 +87,9 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
 
   const doRun = () => {
     setErr('')
-    if (isTrace) {
-      if (!traceVizOpen) return
-      setRun(runC(a.program ?? ''))
-    } else if (a.kind === 'memory') {
-      if (!ev) return
-      setRun(runC(a.memory?.program ?? a.program ?? ''))
+    if (isPredict) {
+      if (!vizOpen) return
+      setRun(runC(predictProgram))
     } else {
       setRun(runC(assembleProgram(a.mode, code, sample?.main), { stdin: sample?.stdin }))
     }
@@ -130,7 +130,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const openVisualizerEarly = async () => {
     if (!(await askConfirm('Open the visualizer before your prediction is correct? This attempt will then count as guided, not independent.'))) return
     await markVisualizerUsed(a.id)
-    setRun(runC(a.program ?? ''))
+    setRun(runC(predictProgram))
     setStep(0)
     setRightTab('viz')
   }
@@ -201,13 +201,13 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
             <span className="code text-xs text-slate-500">{isTrace ? 'program.c (read-only — predict its output)' : a.kind === 'build' ? 'build the construction' : a.kind === 'memory' ? 'program.c (read-only — predict memory)' : a.mode === 'program' ? 'program.c' : 'solution.c — tests supply main()'}</span>
             <div className="ml-auto flex gap-1.5">
               {isCode && !readOnly && <button className="btn-ghost btn-sm min-h-[40px]" onClick={reset}>Reset</button>}
-              {(isCode || (isTrace && traceVizOpen) || (a.kind === 'memory' && ev)) && <button className="btn-outline btn-sm min-h-[40px]" onClick={doRun}>▶ Run &amp; Visualize</button>}
+              {(isCode || (isPredict && vizOpen)) && <button className="btn-outline btn-sm min-h-[40px]" onClick={doRun}>▶ Run &amp; Visualize</button>}
               {(isCode || isTrace) && <button className="btn-primary btn-sm min-h-[40px]" onClick={doSubmit} disabled={busy || readOnly || (isTrace && !prediction.trim())} data-testid="check-skill">{busy ? 'Checking…' : isTrace ? 'Check my prediction' : 'Check My Skill'}</button>}
             </div>
           </div>
           <div className="min-h-[260px] flex-1">
             {a.kind === 'build' ? (
-              <div className="scroll-thin h-full overflow-auto p-4">{a.program && <CodeBlock code={a.program} lines className="mb-3" />}<p className="mb-3 text-sm">{a.build?.prompt}</p><TokenBuilder tokens={a.build?.tokens ?? []} disabled={busy || readOnly} label="Check My Skill" onSubmit={(tokens) => void send({ kind: 'build', tokens })} /></div>
+              <div className="scroll-thin h-full overflow-auto p-4">{a.starter && <CodeBlock code={a.starter} lines className="mb-3" />}<p className="mb-3 text-sm">{a.build?.prompt}</p><TokenBuilder tokens={a.build?.tokens ?? []} disabled={busy || readOnly} label="Check My Skill" onSubmit={(tokens) => void send({ kind: 'build', tokens })} /></div>
             ) : a.kind === 'memory' ? (
               <div className="scroll-thin h-full overflow-auto p-4"><p className="mb-3 text-sm">{a.memory?.prompt}</p><MemoryBoxes code={a.memory?.program} cells={a.memory?.cells ?? []} disabled={busy || readOnly} label="Check My Skill" onSubmit={(cells) => void send({ kind: 'memory', cells })} /></div>
             ) : (
@@ -224,7 +224,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
                   {ev.trace.missingLines > 0 && <li className="text-rose-700 dark:text-rose-400">✗ {ev.trace.missingLines} more line(s) are printed</li>}
                 </ol>
               )}
-              {!traceVizOpen && <p className="mt-1 text-[11px] text-slate-500">The visualizer unlocks after a correct prediction or after two wrong tries, so the prediction is your own. The expected output is never shown.</p>}
+              {!vizOpen && <p className="mt-1 text-[11px] text-slate-500">The visualizer unlocks after a correct prediction or after two wrong tries, so the prediction is your own. The expected output is never shown.</p>}
             </div>
           )}
           {/* bottom drawer */}
@@ -258,9 +258,9 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
           <Tabs className="px-2" value={rightTab} onChange={setRightTab} tabs={[{ id: 'viz', label: 'Memory visualizer' }, { id: 'tutor', label: 'AI tutor' }, { id: 'transcript', label: 'Transcript' }]} />
           <div className="min-h-0 flex-1 overflow-hidden p-3">
             {rightTab === 'viz' && (
-              isTrace && !traceVizOpen ? (
+              isPredict && !vizOpen ? (
                 <div className="space-y-3">
-                  <Notice tone="slate">Predict the output first. The step-by-step visualizer unlocks after a correct prediction or after two wrong tries.</Notice>
+                  <Notice tone="slate">{a.kind === 'memory' ? 'Predict the memory boxes first' : 'Predict the output first'}. The step-by-step visualizer unlocks after a correct prediction or after two wrong tries.</Notice>
                   {!readOnly && <button className="btn-outline btn-sm" onClick={openVisualizerEarly}>Open the visualizer now (this try becomes guided)</button>}
                 </div>
               ) : run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard} />

@@ -1,9 +1,36 @@
 // Sub-skill diagnosis from all five signals (§8), using the real grader on deliberately wrong submissions.
 import { describe, expect, it } from 'vitest'
 import { ACT } from '../src/content/bank'
+import type { Activity } from '../src/content/dsl'
 import { grade } from '../src/engine/grading/evaluate'
 import { diagnose } from '../src/engine/grading/diagnose'
 import type { Submission } from '../src/services/api/types'
+
+/** A small hand-made activity, for cases the bank does not isolate (e.g. only a hidden test failing). */
+function synthetic(so: string, ref: string, tests: { main: string; hidden: boolean }[]): Activity {
+  return {
+    id: `x-${so}`, so: so as Activity['so'], diff: 'hard', n: 1, kind: 'code', title: 'synthetic', scenario: '', task: '', requirements: [], competencies: [],
+    mode: 'function', starter: '', ref, checks: [], signatures: [], skillsUsed: ['2.2.write-through-param'], constraints: [], expectedBehavior: '',
+    tests: tests.map((t, i) => ({ id: `x-T${i + 1}`, name: `Test ${i + 1}`, main: t.main, hidden: t.hidden, isSample: i === 0, skills: ['2.2.write-through-param'] })),
+  }
+}
+
+describe('hidden tests never leak through diagnostics', () => {
+  it('a crash that only a hidden test triggers keeps its code and the student’s line, not the hidden test’s details', () => {
+    const a = synthetic('3.5', 'int first(int *a) {\n    if (a == NULL) return -1;\n    return a[0];\n}\n', [
+      { main: 'int v[] = {4};\nprintf("%d\\n", first(v));', hidden: false },
+      { main: 'int *hiddenPtr = NULL;\nprintf("%d\\n", first(hiddenPtr));', hidden: true },
+    ])
+    const e = grade({ activity: { ...a, skillsUsed: ['3.5.null-guard'] }, submission: { kind: 'code', code: 'int first(int *a) {\n    return a[0];\n}\n' }, context: 'practice', submissionNo: 1, id: 't', now: '' })
+    expect(e.tests.map((t) => t.passed)).toEqual([true, false])
+    const d = e.diagnostics.find((x) => x.code === 'E_NULL_DEREF')!
+    expect(d.message).toMatch(/A hidden test stopped with a runtime error/)
+    expect(d.line).toBe(2)
+    expect(e.tests[1].error).toBeUndefined()
+    expect(e.diagnosis.subSkill).toBe('3.5.null-guard')
+    expect(JSON.stringify(e)).not.toContain('hiddenPtr')
+  })
+})
 
 const ev = (id: string, code: string) => grade({ activity: ACT[id], submission: { kind: 'code', code } as Submission, context: 'practice', submissionNo: 1, id: 't', now: '' })
 const fn = (id: string, body: string) => ACT[id].starter.replace(/\/\/ TODO[^\n]*\n/, body + '\n')
@@ -61,8 +88,18 @@ describe('signal 4 — execution-trace divergence (code runs but behaves wrongly
     expect(d).toMatchObject({ subSkill: '1.6.smaller-call', signal: 'trace_divergence' })
   })
   it('hidden-test divergence never names anything from the hidden test or an expected value', () => {
-    const d = ev('2.2-M1', fn('2.2-M1', '    int t = *a;\n    t = *b;')).diagnosis
-    expect(d.reason).not.toMatch(/\b8\b|\b3\b/)
+    // visible test passes (5 stays 5), only the hidden test (-7 must become 0) fails
+    const a = synthetic('2.2', 'void clampNeg(int *p) {\n    if (*p < 0) *p = 0;\n}\n', [
+      { main: 'int x = 5;\nclampNeg(&x);\nprintf("%d\\n", x);', hidden: false },
+      { main: 'int secretVar = -7;\nclampNeg(&secretVar);\nprintf("%d\\n", secretVar);', hidden: true },
+    ])
+    const e = grade({ activity: a, submission: { kind: 'code', code: 'void clampNeg(int *p) {\n    int t = *p;\n    if (t < 0) t = 0;\n}\n' }, context: 'practice', submissionNo: 1, id: 't', now: '' })
+    expect(e.tests.map((t) => t.passed)).toEqual([true, false])
+    expect(e.diagnosis).toMatchObject({ signal: 'trace_divergence', subSkill: '2.2.write-through-param' })
+    expect(e.diagnosis.reason).toContain('In a hidden test')
+    const json = JSON.stringify(e)
+    expect(json).not.toContain('secretVar')
+    expect(json).not.toMatch(/-7/)
   })
 })
 

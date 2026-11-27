@@ -190,3 +190,17 @@ The trade-offs are listed in the contract (§0). The decision belongs to the bac
 - **Branch layout:** `CARCUEVA_BRANCH` on the new remote held only `README.md`; `main` has `BACKEND/`, `FRONTEND/` and `DOCUMENTS/`. A fast-forward merge of `origin/main` is possible if wanted.
 
 **Left for Phases 5–7:** Workspace polish (predict-first on Easy code tasks, a custom stdin box), the remaining page work and accessibility pass, demo scenarios A–E replayed through the real engine, Playwright end-to-end flows (diagnostic → path, Scenario C/D/E, reset), and the final docs.
+
+### Phase 4 — fixes found in a pre-review check (separate commit)
+- **Memory activities now follow the predict-first rules too.** Before the fix, Run & Visualize opened after any check, even a failed one, which showed the final memory. Now:
+  - the visualizer unlocks only after a correct prediction or two wrong tries;
+  - opening it earlier needs a confirmation and makes the try guided;
+  - two wrong memory predictions count as a reveal, in the engine and in the assistance computation alike.
+  The Workspace gate itself has no automated test yet (Phase 7 end-to-end); the engine rules are unit-tested.
+- **Hidden-test diagnostics no longer leak.** A compiler, runtime or warning message raised while running a hidden test now keeps only its code, severity, location and the student's own line number, with a generic message. Before the fix, it could quote names from the hidden `main()`.
+- **Two tests now test what they claim:**
+  - hidden-test divergence uses a case where only the hidden test fails;
+  - the slip test is deterministic (2 items: the first right keeps `confirm`, the second right gives `slip`).
+- **The API contract is unchanged since Phase 1.** A Phase 3 use of `ActivityDTO.program` for build activities was reverted; build activities show their code from `starter`, which the DTO already had. Only the `types.ts` comment was corrected: `program` serves trace *and* memory activities, as it already did in Phase 1.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 71/71 ✔ · content validator 0 problems ✔ · build ✔ · Playwright 3/3 ✔
