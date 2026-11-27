@@ -5,7 +5,7 @@ import type { ActivityDTO, ActivitySummaryDTO, CatalogDTO, ItemDTO, ModuleDTO, O
 import type { Activity } from './dsl'
 import { ACTIVITIES } from './bank'
 import { MODULES, OBJ, OBJECTIVES, SEQUENCE } from './objectives'
-import { SUBSKILLS, SUBSKILLS_BY_OBJECTIVE } from './subskills'
+import { SUBSKILL, SUBSKILLS, SUBSKILLS_BY_OBJECTIVE } from './subskills'
 import { ERROR_PATTERNS } from './misconceptions'
 import { ITEMS, type Item } from './items'
 import { expectedOutput } from '../engine/grading/evaluate'
@@ -52,6 +52,36 @@ function criteria(a: Activity): string[] {
   ]
 }
 
+/** Context-free hints for one activity (levels 1–3), from its primary sub-skill. Never corrected code. */
+export function activityHints(a: Activity): [string, string, string] {
+  if (a.hints) return a.hints
+  const o = OBJ[a.so]
+  const s = a.skillsUsed.map((id) => SUBSKILL[id]).find(Boolean)
+  const fn = a.signatures[0] ? ` in ${a.signatures[0].replace(/\s*\{.*$/, '')}` : ''
+  return [
+    `${o.hints[0]}${s ? ` In this activity, focus on “${s.label}”${fn}.` : ''}`,
+    s ? `${s.explanation} ${o.hints[1]}` : o.hints[1],
+    s ? s.guidingQuestion : o.hints[2],
+  ]
+}
+
+function constraints(a: Activity): string[] {
+  const out = [...a.constraints, ...a.checks.filter((c) => !c.must && !c.special).map((c) => c.msg)]
+  if (a.diff === 'hard') out.push('No hints, no voiceover and no tutor questions while you work — this verifies independent skill.')
+  if (a.tests.some((t) => t.hidden)) out.push('Some tests are hidden: only their result and the sub-skill they check are shown.')
+  return [...new Set(out)]
+}
+
+function expectedBehavior(a: Activity, sample: ActivityDTO['sample']): string {
+  if (a.expectedBehavior) return a.expectedBehavior
+  if (a.kind === 'trace') return 'Predict the exact output, line by line, before running anything.'
+  if (a.kind === 'memory') return 'Predict the value of every memory box just before main returns.'
+  if (a.kind === 'build') return 'Arrange the pieces into a construction that compiles and does what the prompt says.'
+  if (sample?.call) return `For the sample test, the program prints exactly the sample output. The same must hold for every test${a.tests.some((t) => t.hidden) ? ', including hidden ones' : ''}.`
+  if (sample?.input !== undefined) return `For the sample input the program prints exactly the sample output; other inputs are checked the same way.`
+  return 'The program prints exactly the expected output.'
+}
+
 export function toActivityDTO(a: Activity): ActivityDTO {
   const o = OBJ[a.so]
   const sampleTest = a.tests.find((t) => t.isSample && !t.hidden)
@@ -61,12 +91,12 @@ export function toActivityDTO(a: Activity): ActivityDTO {
     ...activitySummary(a),
     task: a.task,
     requirements: a.requirements,
-    constraints: a.constraints,
-    expectedBehavior: a.expectedBehavior || (a.kind === 'trace' ? 'Predict the exact output, line by line, before running anything.' : a.task),
+    constraints: constraints(a),
+    expectedBehavior: expectedBehavior(a, sample),
     competencies: a.competencies.length ? a.competencies : o.competencies,
     prerequisiteSkills: o.prereqs.flatMap((p) => (SUBSKILLS_BY_OBJECTIVE[p] ?? []).map((s) => s.id)),
     evaluationCriteria: criteria(a),
-    hints: a.hints ?? o.hints,
+    hints: activityHints(a),
     starter: a.kind === 'trace' ? '' : a.starter,
     signatures: a.signatures,
     sample,
@@ -82,7 +112,7 @@ export function toActivityDTO(a: Activity): ActivityDTO {
         }))
       : [],
     checks: a.checks.map((c) => ({ id: c.id!, description: c.msg, skills: c.skills ?? [] })),
-    program: a.kind === 'trace' || a.kind === 'memory' ? a.ref : undefined,
+    program: a.kind === 'trace' || a.kind === 'memory' ? a.ref : a.kind === 'build' ? a.starter : undefined,
     build: a.build ? { prompt: a.build.prompt, tokens: shuffleSeeded([...a.build.answer, ...a.build.distractors], a.id) } : undefined,
     memory: a.memory ? { prompt: a.memory.prompt, program: a.ref, cells: a.memory.cells.map(({ name, owner }) => ({ name, owner })) } : undefined,
   }

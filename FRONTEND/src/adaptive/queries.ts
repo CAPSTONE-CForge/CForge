@@ -1,7 +1,7 @@
 // Read-only questions asked of a LearnerModel: locks, access, context, recommendations, path, indicators.
 // Pure functions of (model, content).
 import type { AttemptContext, Difficulty, ObjectiveId, SubSkillId } from '../services/api/types'
-import { activitiesFor, dependentsOf } from './content'
+import { dependentsOf, practicePool } from './content'
 import { STATUS_LABEL, STATUS_RANK } from './fold'
 import type { ActivityAccess, EngineActivity, EngineContent, LearnerModel, Recommendation } from './types'
 
@@ -53,11 +53,12 @@ const diffRank = (d: Difficulty) => DIFFS.indexOf(d)
 export function reinforcementPath(m: LearnerModel, c: EngineContent): EngineActivity[] {
   const r = m.remediation
   if (!r) return []
-  const all = activitiesFor(c, r.subSkill).filter((a) => a.id !== r.originActivityId)
-  const own = all.filter((a) => a.objective === r.objective)
-  const contextual = all.filter((a) => a.objective === r.originObjective || (c.objectives[a.objective]?.kind === 'integrated' && c.closure[a.objective]?.has(r.objective)))
+  const { own, contextual } = practicePool(c, r.subSkill, r.originObjective, r.originActivityId)
+  // The sub-skill's own objective first; activities from objectives the student has not unlocked are left out.
+  const reachable = (a: EngineActivity) => a.objective === r.objective || a.objective === r.originObjective || c.objectives[a.objective].prereqs.every((p) => atLeastApplying(m, p) || p === r.objective)
+  const ownFirst = [...own.filter((a) => a.objective === r.objective), ...own.filter((a) => a.objective !== r.objective && reachable(a))]
   // Prefer contextualized activities when the skill was already demonstrated in isolation.
-  let pool = r.contextual ? [...contextual, ...own] : own.length ? own : all
+  let pool = r.contextual ? [...contextual, ...ownFirst] : [...ownFirst, ...contextual]
   pool = pool.filter((a) => a.difficulty !== 'hard' || pool.every((x) => x.difficulty === 'hard'))
   const seen = new Set<string>()
   return pool
@@ -70,8 +71,10 @@ export function reinforcementPath(m: LearnerModel, c: EngineContent): EngineActi
 export function integrationPath(m: LearnerModel, c: EngineContent): EngineActivity[] {
   const r = m.remediation
   if (!r) return []
-  let pool = activitiesFor(c, r.subSkill).filter((a) => a.id !== r.originActivityId && (a.objective === r.originObjective || (c.objectives[a.objective]?.kind === 'integrated' && c.closure[a.objective]?.has(r.originObjective))))
-  if (!pool.length) pool = (c.byObjective[r.originObjective] ?? []).filter((a) => a.id !== r.originActivityId)
+  // the reinforced sub-skill applied inside the original objective (the fold counts successes on the same pool)
+  const { contextual, own } = practicePool(c, r.subSkill, r.originObjective, r.originActivityId)
+  let pool = contextual.length ? contextual : own.filter((a) => a.objective === r.originObjective)
+  if (!pool.length) pool = own
   return [...pool].sort((x, y) => Number(m.passedActivities.has(x.id)) - Number(m.passedActivities.has(y.id)) || diffRank(x.difficulty) - diffRank(y.difficulty)).slice(0, 4)
 }
 

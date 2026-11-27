@@ -1,5 +1,6 @@
 // Builds the engine's content index from the public catalogue (no reference solutions needed).
 import type { CatalogDTO, ObjectiveId, SubSkillId } from '../services/api/types'
+// (practicePool and activitiesFor below are shared by the fold and the queries so both use one pool)
 import type { EngineActivity, EngineContent, EngineObjective } from './types'
 
 export function indexContent(c: Pick<CatalogDTO, 'sequence' | 'objectives' | 'subSkills' | 'activities' | 'items'>): EngineContent {
@@ -37,10 +38,24 @@ export function dependentsOf(content: EngineContent, id: ObjectiveId): Objective
   return content.sequence.filter((o) => content.closure[o]?.has(id))
 }
 
-/** Activities that exercise a sub-skill. Falls back to the sub-skill's own objective when nothing is tagged. */
+/** Reinforcement pool for a remediation: the sub-skill on its own (`own`) and applied in the original
+ *  objective's context (`contextual`: activities of that objective exercising the sub-skill or a sub-skill
+ *  founded on it, e.g. 2.2 “passes &var” for 3.1 “gets an address with &”). */
+export function practicePool(content: EngineContent, subSkill: SubSkillId, originObjective: ObjectiveId, exclude?: string) {
+  const own = activitiesFor(content, subSkill).filter((a) => a.id !== exclude)
+  const applies = (id: string) => [...(content.activitySkills[id] ?? [])].some((x) => x === subSkill || content.subSkills[x]?.foundation === subSkill)
+  const contextual = (content.byObjective[originObjective] ?? []).filter((a) => a.id !== exclude && applies(a.id))
+  return { own, contextual }
+}
+
+const MIN_POOL = 4
+/** Activities that exercise a sub-skill (tagged). When fewer than four are tagged, the pool is topped up with
+ *  Easy/Medium activities of the sub-skill's own objective, so reinforcement can use different activities.
+ *  The adaptive engine counts reinforcement successes on exactly this pool. */
 export function activitiesFor(content: EngineContent, subSkill: SubSkillId): EngineActivity[] {
   const tagged = Object.values(content.activities).filter((a) => content.activitySkills[a.id]?.has(subSkill))
-  if (tagged.length) return tagged
+  if (tagged.length >= MIN_POOL) return tagged
   const obj = content.subSkills[subSkill]?.objective
-  return obj ? content.byObjective[obj] ?? [] : []
+  const own = obj ? (content.byObjective[obj] ?? []).filter((a) => a.difficulty !== 'hard' && !tagged.includes(a)) : []
+  return [...tagged, ...own.slice(0, MIN_POOL - tagged.length)]
 }

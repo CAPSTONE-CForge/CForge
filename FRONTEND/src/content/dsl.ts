@@ -57,6 +57,8 @@ export type Activity = {
   hints?: [string, string, string]
   build?: Spec['build']
   memory?: Spec['memory']
+  /** Tags stated explicitly in the spec (they override the rule-based tagger in content/tagging.ts). */
+  explicit?: { skills?: SubSkillId[]; testSkills?: SubSkillId[][] }
 }
 
 export const must = (re: string, msg: string, mis?: string, flags = 'm'): Check => ({ re, must: true, msg, mis, flags })
@@ -165,6 +167,7 @@ export function build(so: SOId, specs: Spec[]): Activity[] {
       hints: sp.hints,
       build: sp.build,
       memory: sp.memory,
+      explicit: { skills: sp.skills, testSkills: sp.testSkills },
     }
   })
 }

@@ -12,7 +12,7 @@ export function SimulatedDisclosure() {
         <li><b>AI tutor — {mode === 'mock' ? 'rule-based (mock mode)' : 'provided by the backend'}.</b> {mode === 'mock' ? 'Hints and answers are produced by rules from your code, the diagnostics and the execution steps. No generative AI model is connected.' : ''} Voiceover uses the browser’s text-to-speech.</li>
         <li><b>Backend and database — {mode === 'mock' ? 'mock' : 'connected'}.</b> {mode === 'mock' ? 'Accounts, progress, grading and the tutor run in this browser and are stored locally until the team’s Spring Boot API is connected. The mock login is not secure, and in mock mode the reference solutions are part of the downloaded app, so a determined student could find them. Where grading runs in API mode is still being agreed with the backend team.' : 'Where grading runs is decided by the backend team (see the API contract).'}</li>
         <li><b>Thresholds — provisional.</b> All adaptive thresholds are demonstration values, subject to research and instructor validation.</li>
-        <li><b>Content — needs instructor review.</b> The {total} activities, sub-skill tags, hints and skill-check items were written for this prototype and have not been validated by instructors.</li>
+        <li><b>Content — needs instructor review.</b> The {total} activities and skill-check items were written for this prototype; sub-skill tags are inferred by rules and per-activity hints are generated from each activity’s main sub-skill. None of it has been validated by instructors yet.</li>
       </ul>
     </Card>
   )

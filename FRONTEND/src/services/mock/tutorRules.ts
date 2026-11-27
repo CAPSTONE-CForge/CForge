@@ -6,8 +6,7 @@ type Server = typeof import('../../content/server')
 type Act = Server['ACT'][string]
 
 export function hintFor(s: Server, a: Act, level: 1 | 2 | 3, ev?: EvaluationDTO, line?: number): HintDTO {
-  const o = s.OBJ[a.so]
-  const base = a.hints ?? o.hints
+  const base = s.activityHints(a)
   const d = ev?.diagnosis
   const skill = d?.subSkill ? s.SUBSKILL[d.subSkill] : undefined
   const failed = ev?.tests.find((t) => !t.passed && !t.hidden)

@@ -204,7 +204,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
           </div>
           <div className="min-h-[260px] flex-1">
             {a.kind === 'build' ? (
-              <div className="p-4"><p className="mb-3 text-sm">{a.build?.prompt}</p><TokenBuilder tokens={a.build?.tokens ?? []} disabled={busy || readOnly} label="Check My Skill" onSubmit={(tokens) => void send({ kind: 'build', tokens })} /></div>
+              <div className="scroll-thin h-full overflow-auto p-4">{a.program && <CodeBlock code={a.program} lines className="mb-3" />}<p className="mb-3 text-sm">{a.build?.prompt}</p><TokenBuilder tokens={a.build?.tokens ?? []} disabled={busy || readOnly} label="Check My Skill" onSubmit={(tokens) => void send({ kind: 'build', tokens })} /></div>
             ) : a.kind === 'memory' ? (
               <div className="scroll-thin h-full overflow-auto p-4"><p className="mb-3 text-sm">{a.memory?.prompt}</p><MemoryBoxes code={a.memory?.program} cells={a.memory?.cells ?? []} disabled={busy || readOnly} label="Check My Skill" onSubmit={(cells) => void send({ kind: 'memory', cells })} /></div>
             ) : (

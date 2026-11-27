@@ -95,3 +95,46 @@ The trade-offs are listed in the contract (§0). The decision belongs to the bac
 - Type errors are still detected while running, so only executed paths are checked. This is documented.
 - No program-mode activity uses stdin yet. Phase 3 converts some, so they get several tests.
 - The Workspace has no free "standard input" box for custom runs yet (Phase 5).
+
+---
+
+## Phase 3 — Content model and sub-skill tagging (done)
+
+**What changed**
+- **Sub-skill tagging** (`src/content/tagging.ts`):
+  - Every activity has `skillsUsed`, and every test and concept check has at least one sub-skill tag. All 345 activities and 851 tests are tagged.
+  - Tags are inferred by transparent rules from the reference solution, the test drivers and the check patterns. Per-test refinement uses what the test checks: a passed address, a variable printed after the call, a returned value, NULL, an empty string, a base-case input.
+  - Explicit overrides live in `bank/conversions.ts`.
+  - A tag may only name a sub-skill the objective is allowed to use: its own, its direct prerequisites', or the closure for integrated objectives.
+- **New activity kinds**, keeping 5/5/5 per objective and 345 in total:
+  - **5 build activities:** 1.1-E3, 1.1-E5, 3.1-E5, 3.3-E2, 2.6-E2.
+  - **6 memory activities:** 1.5-E1, 2.1-E1, 3.1-E1, 3.4-E1, 2.5-E1, 3.2-E1. Their answers are computed by running an instrumented copy of the program.
+  - Kinds are now trace 31, code 229, fix 74, build 5, memory 6.
+- **Stdin tests:** 17 value-based whole-program activities now read their values with `scanf` and have 3 tests each, so a hard-coded answer fails. 18 program-mode activities keep one output test, as a documented exception:
+  - pointer-repair programs, where a given `scanf(&x)` would reveal the `&` being taught;
+  - call-order programs, whose output is fixed by their structure.
+  The validator lists them.
+- **Items:**
+  - 7 new diagnostic items, so every technical sub-topic has at least 2 (34 in total), now covering all 7 types including **params** and **mini-task**.
+  - 39 dedicated **quick-check items**, one for each sub-skill another objective builds on.
+  - Corrected sub-skill tags on 10 prototype items.
+- **Per-activity fields:** 3-level hints generated from the primary sub-skill, constraints, expected behaviour and evaluation criteria. Build activities show their code context.
+- **Reinforcement pool:**
+  - *Own pool:* activities tagged with the sub-skill. When fewer than 4 are tagged, Easy/Medium activities of its own objective top it up.
+  - *Contextual pool:* activities of the original objective that exercise the sub-skill or a sub-skill founded on it (e.g. 2.2 “passes &var” for 3.1 “gets an address with &”).
+  - The path and the engine's success counting use the same pool.
+- **Validator** (`npm run validate:content`), which now exits non-zero on any problem. It checks:
+  - every reference solution on every test, stdin included;
+  - that no starter already passes under the real grader, no-leak check included;
+  - tags present and allowed;
+  - build answers available, and memory answers re-computed;
+  - ≥2 diagnostic items per sub-topic, a quick check for every suspectable sub-skill, all 7 item types;
+  - every item answer: repair code really broken, mini-task references pass, memory and arrow answers probed with the interpreter, order answers matched against real program output;
+  - lab demos that exist.
+- **Disclosures:** tags are rule-inferred and hints are generated; both need instructor review.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 37/37 ✔ (including the validator as a test) · content validator 0 problems ✔ · build ✔ · Playwright 3/3 ✔
+
+**Known issues / left for later**
+- Per-test tags differ within an activity in only 28 activities. In most activities the tests share the activity's tags, so the test signal (§8.2) singles out a sub-skill mainly when tests are single-tagged or tagged differently. Trace divergence (Phase 4) covers the rest.
+- Hand-authored per-activity hints are still missing; the generated ones are used.

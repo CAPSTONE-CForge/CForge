@@ -3,7 +3,7 @@
 // is never imported by the app (the content can be exported for the backend: scripts/export-content.ts).
 export { ACT, ACTIVITIES } from './bank'
 export { ITEM, ITEMS } from './items'
-export { buildCatalog, toActivityDTO } from './catalog'
+export { activityHints, buildCatalog, toActivityDTO } from './catalog'
 export { grade, referenceRun } from '../engine/grading/evaluate'
 export { gradeItem } from '../engine/grading/items'
 export { OBJ } from './objectives'

@@ -11,7 +11,7 @@ import type {
   SubSkillId,
   Thresholds,
 } from '../services/api/types'
-import { activitiesFor } from './content'
+import { practicePool } from './content'
 import type {
   AttemptView,
   CompetencyRecord,
@@ -134,11 +134,10 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
     }
   }
 
-  const exercises = (activityId: string, s: SubSkillId, fallbackObjective: ObjectiveId) => {
-    const skills = content.activitySkills[activityId]
-    if (skills?.has(s)) return true
-    // Nothing tagged with this sub-skill anywhere: count activities of its own objective.
-    return activitiesFor(content, s).some((a) => a.id === activityId) && content.activities[activityId]?.objective === fallbackObjective
+  /** Does this activity count as practice of sub-skill s? Same pool as the reinforcement path. */
+  const exercises = (activityId: string, rem: Remediation) => {
+    const p = practicePool(content, rem.subSkill, rem.originObjective, rem.originActivityId)
+    return [...p.own, ...p.contextual].some((a) => a.id === activityId)
   }
 
   const pickQuickCheck = (s: SubSkillId): string[] => {
@@ -345,7 +344,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
         // ---- remediation progress
         const rem = R.active as Remediation | null
         if (rem) {
-          if (rem.stage === 'reinforce' && p.context === 'remediation' && independent && exercises(act.id, rem.subSkill, rem.objective)) {
+          if (rem.stage === 'reinforce' && p.context === 'remediation' && independent && exercises(act.id, rem)) {
             rem.achieved++
             objectives[rem.objective].reinforcement.achieved = rem.achieved
             if (rem.achieved >= rem.needed) {
@@ -353,7 +352,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
               finishReinforcement(rem, ts, `developed after ${rem.achieved} independent successes`)
               log({ ts, kind: 'resume_challenge', objective: rem.originObjective, subSkill: rem.subSkill, activityId: rem.originActivityId, remediationId: rem.id, reason: `“${label(rem.subSkill)}” developed (${rem.achieved} independent successes). Resume your original ${title(rem.originObjective)} challenge — your saved code is restored — to show you can apply it in context.` })
             }
-          } else if (rem.stage === 'integration' && p.context === 'integration' && independent && exercises(act.id, rem.subSkill, rem.objective)) {
+          } else if (rem.stage === 'integration' && p.context === 'integration' && independent && exercises(act.id, rem)) {
             rem.integrationAchieved++
             if (rem.integrationAchieved >= rem.integrationNeeded) {
               rem.stage = 'resume'
