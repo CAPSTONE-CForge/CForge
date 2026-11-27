@@ -1,0 +1,316 @@
+import type { ModuleId, SOId } from './objectives'
+
+export type Control =
+  | { key: string; label: string; type: 'number'; min: number; max: number; def: number }
+  | { key: string; label: string; type: 'select'; options: { value: string; label: string }[]; def: string }
+  | { key: string; label: string; type: 'toggle'; def: boolean }
+export type Vals = Record<string, string | number | boolean>
+export type Experiment = { id: string; title: string; so: SOId[]; intro: string; observe: string; controls: Control[]; code: (v: Vals) => string }
+
+const H = '#include <stdio.h>\n#include <stdlib.h>\n\n'
+
+export const LABS: Record<ModuleId, { title: string; intro: string; experiments: Experiment[] }> = {
+  functions: {
+    title: 'Functions Laboratory',
+    intro: 'Change arguments, switch between return and printf, toggle the base case — then step through and watch frames appear and disappear.',
+    experiments: [
+      {
+        id: 'args', title: 'Arguments in, value out', so: ['1.2', '1.3'], intro: 'Change the arguments and watch them get copied into the parameters of add().', observe: 'A new frame for add() appears with its own a and b. When it returns, the frame disappears and r receives the value.',
+        controls: [{ key: 'x', label: 'first argument', type: 'number', min: -20, max: 20, def: 4 }, { key: 'y', label: 'second argument', type: 'number', min: -20, max: 20, def: 5 }],
+        code: (v) => `${H}int add(int a, int b) {
+    int s = a + b;
+    return s;
+}
+
+int main(void) {
+    int r = add(${v.x}, ${v.y});
+    printf("%d\\n", r);
+    return 0;
+}`,
+      },
+      {
+        id: 'retprint', title: 'return versus printf', so: ['1.4'], intro: 'Switch the helper between returning its result and only printing it.', observe: 'When the helper only prints, main has nothing to store — r stays 0. When it returns, the value travels back into r.',
+        controls: [{ key: 'mode', label: 'helper style', type: 'select', options: [{ value: 'return', label: 'returns the value' }, { value: 'print', label: 'only prints the value' }], def: 'print' }, { key: 'n', label: 'n', type: 'number', min: 0, max: 50, def: 7 }],
+        code: (v) => v.mode === 'return' ? `${H}int twice(int x) {
+    return x * 2;
+}
+
+int main(void) {
+    int r = 0;
+    r = twice(${v.n});
+    printf("r = %d\\n", r);
+    return 0;
+}` : `${H}void twice(int x) {
+    printf("%d\\n", x * 2);
+}
+
+int main(void) {
+    int r = 0;
+    twice(${v.n});
+    printf("r = %d\\n", r);
+    return 0;
+}`,
+      },
+      {
+        id: 'scope', title: 'Same names, separate frames', so: ['1.5'], intro: 'Both functions have a variable named count. Choose whether bump() uses its own local, a static local, or a global.', observe: 'Locals live in their own frame and vanish on return. A static or global keeps its value across calls.',
+        controls: [{ key: 'kind', label: 'count inside bump()', type: 'select', options: [{ value: 'local', label: 'local variable' }, { value: 'static', label: 'static local' }, { value: 'global', label: 'global variable' }], def: 'local' }],
+        code: (v) => v.kind === 'global' ? `${H}int count = 0;
+
+void bump(void) {
+    count++;
+}
+
+int main(void) {
+    bump();
+    bump();
+    printf("%d\\n", count);
+    return 0;
+}` : `${H}int bump(void) {
+    ${v.kind === 'static' ? 'static ' : ''}int count = 0;
+    count++;
+    return count;
+}
+
+int main(void) {
+    int count = 100;
+    bump();
+    int last = bump();
+    printf("%d %d\\n", count, last);
+    return 0;
+}`,
+      },
+      {
+        id: 'rec', title: 'Recursion and the base case', so: ['1.6'], intro: 'Change n and switch the base case off to see what happens without it (learn by breaking).', observe: 'Each call adds a frame. With the base case, frames return one by one. Without it, frames pile up until a stack overflow.',
+        controls: [{ key: 'n', label: 'n', type: 'number', min: 1, max: 6, def: 3 }, { key: 'base', label: 'keep the base case', type: 'toggle', def: true }],
+        code: (v) => `${H}int fact(int n) {
+${v.base ? '    if (n <= 1) return 1;\n' : ''}    return n * fact(n - 1);
+}
+
+int main(void) {
+    printf("%d\\n", fact(${v.n}));
+    return 0;
+}`,
+      },
+      {
+        id: 'order', title: 'Trace the call order', so: ['1.3'], intro: 'Choose how deep the calls nest.', observe: 'The caller pauses at the call and continues after the callee returns — output order follows the stack, not the file order.',
+        controls: [{ key: 'deep', label: 'nested levels', type: 'number', min: 1, max: 3, def: 2 }],
+        code: (v) => `${H}void c(void) {
+    printf("  in c\\n");
+}
+
+void b(void) {
+    printf(" b start\\n");
+${+v.deep >= 3 ? '    c();\n' : ''}    printf(" b end\\n");
+}
+
+void a(void) {
+    printf("a start\\n");
+${+v.deep >= 2 ? '    b();\n' : ''}    printf("a end\\n");
+}
+
+int main(void) {
+    a();
+    return 0;
+}`,
+      },
+    ],
+  },
+  pointers: {
+    title: 'Pointers Laboratory',
+    intro: 'Aim pointers, move them through arrays, allocate and release heap blocks — and break things on purpose to see invalid memory access.',
+    experiments: [
+      {
+        id: 'aim', title: 'Aim a pointer', so: ['3.1'], intro: 'Choose which variable p points to and what value to write through it.', observe: 'The arrow starts at p and ends at the chosen box. *p = value changes that box, not p.',
+        controls: [{ key: 't', label: 'p points to', type: 'select', options: ['a', 'b', 'c'].map((x) => ({ value: x, label: x })), def: 'b' }, { key: 'val', label: 'write *p =', type: 'number', min: -99, max: 99, def: 42 }],
+        code: (v) => `${H}int main(void) {
+    int a = 1, b = 2, c = 3;
+    int *p = &${v.t};
+    *p = ${v.val};
+    printf("%d %d %d\\n", a, b, c);
+    printf("p holds %p, *p is %d\\n", p, *p);
+    return 0;
+}`,
+      },
+      {
+        id: 'arith', title: 'Pointer arithmetic', so: ['3.2'], intro: 'Move p by k elements. The array has 4 elements: try k = 4 to step outside it.', observe: 'p + k jumps k × sizeof(int) = 4k bytes. The last valid element is a + 3.',
+        controls: [{ key: 'k', label: 'offset k', type: 'number', min: 0, max: 5, def: 2 }],
+        code: (v) => `${H}int main(void) {
+    int a[4] = {10, 20, 30, 40};
+    int *p = a;
+    int *q = p + ${v.k};
+    printf("a[%d] via pointer = %d\\n", ${v.k}, *q);
+    return 0;
+}`,
+      },
+      {
+        id: 'heap', title: 'Allocate and free', so: ['3.3'], intro: 'Choose how many ints to allocate, whether to free them, and whether to (wrongly) use the block after free.', observe: 'malloc creates a block in the heap that outlives the line. free releases it; using it afterwards is an error; forgetting free is a leak.',
+        controls: [{ key: 'n', label: 'number of ints', type: 'number', min: 1, max: 6, def: 3 }, { key: 'free', label: 'call free', type: 'toggle', def: true }, { key: 'uaf', label: 'read after free (bug)', type: 'toggle', def: false }],
+        code: (v) => `${H}int main(void) {
+    int n = ${v.n};
+    int *a = malloc(n * sizeof(int));
+    for (int i = 0; i < n; i++) a[i] = (i + 1) * 10;
+    printf("last = %d\\n", a[n - 1]);
+${v.free ? '    free(a);\n' : ''}${v.uaf ? '    printf("after free: %d\\n", a[0]);\n' : ''}    return 0;
+}`,
+      },
+      {
+        id: 'dbl', title: 'Pointer to a pointer', so: ['3.4'], intro: 'Choose whether retarget() receives the pointer (int *) or its address (int **).', observe: 'With int *, the function only changes its own copy of the pointer. With int **, *pp is the caller’s pointer, so it really moves.',
+        controls: [{ key: 'mode', label: 'parameter type', type: 'select', options: [{ value: 'single', label: 'int *p (copy of pointer)' }, { value: 'double', label: 'int **pp (address of pointer)' }], def: 'single' }],
+        code: (v) => v.mode === 'double' ? `${H}int y = 99;
+
+void retarget(int **pp) {
+    *pp = &y;
+}
+
+int main(void) {
+    int x = 1;
+    int *p = &x;
+    retarget(&p);
+    printf("%d\\n", *p);
+    return 0;
+}` : `${H}int y = 99;
+
+void retarget(int *p) {
+    p = &y;
+}
+
+int main(void) {
+    int x = 1;
+    int *p = &x;
+    retarget(p);
+    printf("%d\\n", *p);
+    return 0;
+}`,
+      },
+      {
+        id: 'break', title: 'Break it: pointer faults', so: ['3.5'], intro: 'Pick a fault and watch how the simulator detects it.', observe: 'Each fault has a different cause: no address yet, NULL, a dead frame, or a block released twice.',
+        controls: [{ key: 'f', label: 'fault', type: 'select', options: [{ value: 'none', label: 'no fault' }, { value: 'uninit', label: 'uninitialized pointer' }, { value: 'null', label: 'NULL dereference' }, { value: 'dangling', label: 'dangling pointer (dead frame)' }, { value: 'double', label: 'double free' }], def: 'uninit' }],
+        code: (v) => {
+          if (v.f === 'dangling') return `${H}int *make(void) {
+    int local = 5;
+    return &local;
+}
+
+int main(void) {
+    int *p = make();
+    printf("%d\\n", *p);
+    return 0;
+}`
+          if (v.f === 'double') return `${H}int main(void) {
+    int *p = malloc(sizeof(int));
+    *p = 3;
+    free(p);
+    free(p);
+    return 0;
+}`
+          return `${H}int main(void) {
+    int value = 7;
+    int *p${v.f === 'uninit' ? '' : v.f === 'null' ? ' = NULL' : ' = &value'};
+    *p = 8;
+    printf("%d\\n", value);
+    return 0;
+}`
+        },
+      },
+    ],
+  },
+  params: {
+    title: 'Parameter Passing Laboratory',
+    intro: 'Compare copies with addresses, pass arrays, structs and callbacks, and see exactly which box a function can change.',
+    experiments: [
+      {
+        id: 'copy', title: 'Copy or address?', so: ['2.1', '2.2'], intro: 'Switch addTen between receiving a copy (int) and an address (int *).', observe: 'With int, the parameter is a separate box: score in main stays the same. With int *, the arrow reaches main’s box and *p changes it.',
+        controls: [{ key: 'mode', label: 'parameter', type: 'select', options: [{ value: 'value', label: 'int x (copy)' }, { value: 'addr', label: 'int *p (address)' }], def: 'value' }, { key: 'v', label: 'starting score', type: 'number', min: 0, max: 100, def: 50 }],
+        code: (v) => v.mode === 'addr' ? `${H}void addTen(int *p) {
+    *p = *p + 10;
+}
+
+int main(void) {
+    int score = ${v.v};
+    addTen(&score);
+    printf("%d\\n", score);
+    return 0;
+}` : `${H}void addTen(int x) {
+    x = x + 10;
+}
+
+int main(void) {
+    int score = ${v.v};
+    addTen(score);
+    printf("%d\\n", score);
+    return 0;
+}`,
+      },
+      {
+        id: 'arr', title: 'Arrays travel as addresses', so: ['2.4'], intro: 'Choose whether the function changes an element, and compare sizeof inside and outside.', observe: 'The parameter is a pointer to nums[0]. Changes stay, and sizeof(a) inside is the pointer size (8).',
+        controls: [{ key: 'w', label: 'function writes a[0]', type: 'toggle', def: true }],
+        code: (v) => `${H}void use(int a[], int n) {
+    printf("inside: sizeof(a) = %d, n = %d\\n", (int)sizeof(a), n);
+${v.w ? '    a[0] = 0;\n' : ''}}
+
+int main(void) {
+    int nums[3] = {5, 6, 7};
+    printf("outside: sizeof(nums) = %d\\n", (int)sizeof(nums));
+    use(nums, 3);
+    printf("%d %d %d\\n", nums[0], nums[1], nums[2]);
+    return 0;
+}`,
+      },
+      {
+        id: 'struct', title: 'Struct copy or struct pointer', so: ['2.5'], intro: 'Pass the struct itself or its address.', observe: 'By value, the whole struct is copied into the new frame. With a pointer, p->x reaches the caller’s struct.',
+        controls: [{ key: 'mode', label: 'pass', type: 'select', options: [{ value: 'value', label: 'Point p (copy)' }, { value: 'ptr', label: 'Point *p (address)' }], def: 'value' }],
+        code: (v) => `${H}typedef struct {
+    int x;
+    int y;
+} Point;
+
+${v.mode === 'ptr' ? 'void moveRight(Point *p) {\n    p->x = p->x + 5;\n}' : 'void moveRight(Point p) {\n    p.x = p.x + 5;\n}'}
+
+int main(void) {
+    Point a = {1, 2};
+    moveRight(${v.mode === 'ptr' ? '&a' : 'a'});
+    printf("%d %d\\n", a.x, a.y);
+    return 0;
+}`,
+      },
+      {
+        id: 'const', title: 'const keeps data read-only', so: ['2.3'], intro: 'Mark the parameter const and try writing through it.', observe: 'const int *p allows reading *p but turns writes into compile errors — the caller’s data is protected.',
+        controls: [{ key: 'c', label: 'parameter is const', type: 'toggle', def: true }, { key: 'w', label: 'function writes *p', type: 'toggle', def: true }],
+        code: (v) => `${H}int peek(${v.c ? 'const ' : ''}int *p) {
+${v.w ? '    *p = 0;\n' : ''}    return *p + 1;
+}
+
+int main(void) {
+    int secret = 41;
+    printf("%d\\n", peek(&secret));
+    printf("%d\\n", secret);
+    return 0;
+}`,
+      },
+      {
+        id: 'cb', title: 'Callbacks', so: ['2.6'], intro: 'Choose which function to pass to apply().', observe: 'apply receives the address of a function and calls it. The same apply works with any matching function.',
+        controls: [{ key: 'f', label: 'pass', type: 'select', options: [{ value: 'square', label: 'square' }, { value: 'negate', label: 'negate' }, { value: 'twice', label: 'twice' }], def: 'square' }, { key: 'v', label: 'value', type: 'number', min: -9, max: 9, def: 3 }],
+        code: (v) => `${H}int square(int x) {
+    return x * x;
+}
+
+int negate(int x) {
+    return -x;
+}
+
+int twice(int x) {
+    return 2 * x;
+}
+
+int apply(int (*f)(int), int v) {
+    return f(v);
+}
+
+int main(void) {
+    printf("%d\\n", apply(${v.f}, ${v.v}));
+    return 0;
+}`,
+      },
+    ],
+  },
+}

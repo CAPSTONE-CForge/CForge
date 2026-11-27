@@ -1,0 +1,285 @@
+# CForge API Contract (v1)
+
+> **Draft — to be agreed with the backend team.** Nothing here is final until the backend team accepts it. The frontend's mock services implement this draft so the app works on its own in the meantime.
+
+For the backend team (Spring Boot + Supabase PostgreSQL). The frontend already runs fully against a **mock** implementation of exactly this contract (`VITE_API_MODE=mock`). Switching to your server is one line in `FRONTEND/.env`:
+
+```
+VITE_API_MODE=api
+VITE_API_BASE_URL=https://your-backend.example   # origin only; the client adds /api/v1
+```
+
+- **Source of truth for every type:** [`FRONTEND/src/services/api/types.ts`](../src/services/api/types.ts). The DTO names below match it exactly.
+- **Contract version:** `v1`. Base path `/api/v1`. Every event carries `schemaVersion: 1`; the catalogue carries `version`.
+- **Ownership:** the database schema is yours. This document only says what the API must return.
+
+---
+
+## 0. Open decision — where grading runs
+
+Grading means two things:
+- running the student's C code in CForge's interpreter and comparing it with the reference solution;
+- diagnosing the weak sub-skill from compiler and runtime diagnostics, tagged tests, concept checks, trace divergence and signature mismatch.
+
+In the frontend this is defined by these DOM-free TypeScript modules:
+
+| Module | What it does |
+|---|---|
+| `FRONTEND/src/engine/c/` | the C-subset interpreter |
+| `FRONTEND/src/engine/grading/` | `grade()` for submissions, `gradeItem()` for skill-check items, diagnosis, harness |
+| `FRONTEND/src/content/server.ts` | entry point that bundles content + graders |
+| `FRONTEND/src/adaptive/` | the pure adaptive engine (see §6) |
+
+**Where grading runs in API mode is the backend team's decision.** The options, in no particular order:
+
+| Option | What it means | Trade-off |
+|---|---|---|
+| **(a) Keep grading in the browser** for the prototype | The client grades with the modules above and sends the result. The backend stores events and serves content. | No server grading work. Reference solutions and hidden tests stay in the downloaded app, and results can be faked by a modified client. |
+| **(b) The backend calls a separate grading service** | Spring Boot forwards the submission to a service that runs the grading logic and returns an `EvaluationDTO`. | Answers stay on the server. One more service to deploy and operate. |
+| **(c) The backend team re-implements grading** | The interpreter, grader and diagnosis rules are rewritten in the backend's own stack. | Answers stay on the server, with a single stack. It is a large rewrite, and both implementations must give identical results. |
+
+The endpoints below are written for options (b) and (c), where the server grades. Under option (a), `POST /evaluations` and `POST /evaluations/items` would instead accept a client-computed result. That change would need agreeing first.
+
+Whichever option is chosen, the content can be exported with:
+
+```
+cd FRONTEND && npm run export:content
+# export/catalog.public.json     → what GET /content/catalog returns
+# export/activities.public.json  → what GET /content/activities/{id} returns
+# export/content.server.json     → SERVER ONLY: reference solutions, hidden tests, check patterns, item answers
+```
+
+---
+
+## 1. Conventions
+
+| Topic | Rule |
+|---|---|
+| Auth | `Authorization: Bearer <JWT>` on every endpoint except register/login. The token comes from `SessionDTO.token`. |
+| Content type | JSON in and out (`application/json`). Dates are ISO-8601 strings in UTC. |
+| IDs | Student, event and evaluation ids are UUID strings. Content ids are fixed strings (`2.2-E1`, `1.4.store-return`, `d3.1a`). |
+| Errors | Every non-2xx response has the body `ApiErrorBody`: `{ "error": { "code": "VALIDATION", "message": "Readable text shown to the student", "details": {} } }` |
+| On 401 | The client drops the token and shows the sign-in screen. |
+| CORS | Allow the frontend origin, the `Authorization` header and methods GET/POST/PUT/DELETE. |
+
+**Error codes** (`ApiErrorCode`):
+
+| HTTP | code | When |
+|---|---|---|
+| 400 | `BAD_REQUEST` | malformed JSON |
+| 401 | `UNAUTHORIZED` | missing/expired token, wrong password |
+| 403 | `FORBIDDEN` | e.g. a hint level not allowed at this difficulty |
+| 404 | `NOT_FOUND` | unknown activity/item id |
+| 409 | `CONFLICT` | email already registered |
+| 422 | `VALIDATION` | well-formed but invalid (wrong submission kind, skipping a quick check, posting a server-only event type) |
+| 500 | `INTERNAL` | anything else |
+
+---
+
+## 2. Endpoints
+
+### Auth
+
+| # | Method & path | Request | Success | Errors | Screen |
+|---|---|---|---|---|---|
+| A1 | `POST /auth/register` | `RegisterRequest` | `201 SessionDTO` | 409, 422 | Create account; Settings → demo scenarios (sends `demo`) |
+| A2 | `POST /auth/login` | `LoginRequest` | `200 SessionDTO` | 401 | Sign in |
+| A3 | `POST /auth/logout` | — | `204` | 401 | Settings → Sign out |
+| A4 | `GET /auth/me` | — | `200 StudentDTO` | 401 | App start (restore session) |
+
+```jsonc
+// RegisterRequest
+{ "displayName": "Ana Cruz", "email": "ana@example.com", "password": "min 8 chars",
+  "demo": { "scenario": "C", "title": "Cross-module pointer reinforcement" } }   // demo is optional
+// SessionDTO
+{ "token": "<jwt>", "expiresAt": "2026-12-28T00:00:00.000Z",
+  "student": { "id": "uuid", "displayName": "Ana Cruz", "email": "ana@example.com", "createdAt": "…", "demo": null } }
+```
+
+Validation: `displayName` is non-empty, `email` is valid and stored lower-case, and `password` has at least 8 characters.
+
+### Content (public: never contains reference solutions, hidden test code, item answers or check patterns)
+
+| # | Method & path | Success | Errors | Screen |
+|---|---|---|---|---|
+| C1 | `GET /content/catalog` | `200 CatalogDTO` | 401 | App start; used by every page (dashboard, path, modules, objectives, integrated, analytics, diagnostic, quick check) |
+| C2 | `GET /content/activities/{id}` | `200 ActivityDTO` | 401, 404 | Workspace |
+
+`CatalogDTO` contains:
+- `modules`, `objectives` (with `prereqs`) and `sequence`;
+- `subSkills` (with `reinforcementActivityIds` and `quickCheckItemIds`);
+- `errorPatterns`;
+- `activities` as `ActivitySummaryDTO[]`, which carry the sub-skill tags per test and check;
+- `items` (diagnostic and quick-check items, presentation only).
+
+`ActivityDTO` adds the problem text, starter code, sample I/O and the visible tests. Hidden tests appear only as `{ id, name, hidden: true, isSample: false, skills }`, with no `main` or `stdin`.
+
+Laboratory experiments are **bundled with the frontend** (their code is generated in the browser from control values). There is no labs endpoint.
+
+### Progress (append-only event log)
+
+| # | Method & path | Request | Success | Errors | Screen |
+|---|---|---|---|---|---|
+| P1 | `GET /progress/events` | — | `200 ProgressEventDTO[]` ordered by `ts` | 401 | App start (every page derives from it) |
+| P2 | `POST /progress/events` | `{ "events": ClientEventInput[] }` | `201 ProgressEventDTO[]` | 401, 422 | Workspace (visualizer used before passing), Diagnostic (completed / retake), Labs (lab run) |
+| P3 | `GET /progress/drafts` | — | `200 DraftDTO[]` | 401 | Workspace |
+| P4 | `PUT /progress/drafts/{activityId}` | `{ "code": "…" }` | `200 DraftDTO` | 401, 404 | Workspace editor (saved about 400 ms after typing stops) |
+| P5 | `DELETE /progress` | — | `204` | 401 | Settings → Reset progress |
+| P6 | `GET /me/settings` | — | `200 SettingsDTO` (defaults if none saved) | 401 | App start |
+| P7 | `PUT /me/settings` | `SettingsDTO` | `200 SettingsDTO` | 401, 422 | Settings (theme, voice, provisional thresholds), header theme toggle, sidebar collapse, visualizer voice |
+
+- **P2 accepts only** `assist`, `diagnostic_completed`, `diagnostic_reset` and `lab_run`. It answers `422` for `attempt`, `diagnostic_response` and `quickcheck_response`, which only the server writes, as a side effect of E1/E2.
+- **P5** restores the new-student state: it deletes the student's events, drafts and stored evaluations, and **keeps** settings.
+- **P7:** `DEFAULT_SETTINGS` and `DEFAULT_THRESHOLDS` in `types.ts` are the defaults. Accept threshold integers in these ranges:
+
+  | Thresholds | Range |
+  |---|---|
+  | `indepForApplying`, `hardForDemonstrated`, `failsToStepDown`, `successesToStepUp`, `reinforceSuccesses` | 1–6 |
+  | `integrationSuccesses` | 1–4 |
+  | `quickCheckItems` | 1–2 |
+
+**Event envelope** (`ProgressEventDTO`):
+
+```jsonc
+{ "id": "uuid", "studentId": "uuid", "ts": "2026-11-28T03:05:14.123Z", "schemaVersion": 1,
+  "type": "attempt" | "assist" | "diagnostic_response" | "diagnostic_completed" | "diagnostic_reset" | "quickcheck_response" | "lab_run",
+  "payload": { /* ProgressEventPayloads[type] */ } }
+```
+
+**The server assigns `id` and `ts`.** Within a student, `ts` must be **strictly increasing** in the order events are written: add 1 ms if two writes land in the same millisecond. The adaptive engine replays events in `ts` order.
+
+### Evaluation (single write path for attempts)
+
+| # | Method & path | Request | Success | Errors | Screen |
+|---|---|---|---|---|---|
+| E1 | `POST /evaluations` | `EvaluationRequest` | `201 EvaluationResponse` | 401, 404, 422 | Workspace → **Check My Skill** / Check my prediction |
+| E2 | `POST /evaluations/items` | `ItemEvaluationRequest` | `201 ItemEvaluationResponse` | 401, 404, 422 | Interactive skill check; remediation Quick check |
+
+**E1 server steps** (the mock does exactly this, in `src/services/mock/index.ts`):
+1. Load the activity. Answer `422` if `submission.kind` doesn't match: code/fix → `code`, trace → `trace`, build → `build`, memory → `memory`.
+2. `submissionNo` = the number of earlier `attempt` events for this student and activity, plus 1.
+3. Grade the submission into an `EvaluationDTO`. The reference behaviour is `grade()` in `engine/grading/evaluate.ts`; see §0 for where this runs.
+4. `assistance = computeAssistance(events, activityId, kind)`, as in `src/services/assistance.ts` (see §4).
+5. Append an `attempt` event whose payload is `AttemptPayload`, built from the evaluation. Include `code` for code submissions; it is needed to restore a challenge after remediation.
+6. Store the evaluation, so tutor hints can refer to it by `evaluationId`.
+7. Return `{ evaluation, event }`.
+
+`context` and `remediationId` come from the client's adaptive engine. Store them as given.
+
+**E2 server steps:**
+- Grade the response. The reference behaviour is `gradeItem(item, response)` in `engine/grading/items.ts`.
+- If `remediationId` is present, append `quickcheck_response`. Otherwise append `diagnostic_response`.
+- A `skip` response together with a `remediationId` is `422`: the quick check cannot be skipped.
+- Return `{ correct, skipped, feedback, output?, event }`.
+- `feedback` explains the idea behind the item and never states the answer.
+
+### Tutor
+
+| # | Method & path | Request | Success | Errors | Screen |
+|---|---|---|---|---|---|
+| T1 | `POST /tutor/hints` | `HintRequest` | `200 HintResponse` | 401, 403, 404 | Workspace → AI tutor → Open level n hint |
+| T2 | `POST /tutor/ask` | `TutorAskRequest` | `200 TutorAnswerDTO` | 401, 403, 404 | Workspace → AI tutor quick questions |
+
+**T1 rules:**
+- Allowed levels: Easy 1–3, Medium 1–2, Hard none. Anything else is `403`.
+- T1 appends an `assist` event `{ activityId, kind: "hint", level, source: "student" }`, so hint use is always recorded server-side.
+- The hint text never contains corrected code, a reference solution or an expected output. It can name the line number of the first mismatch, never that line's expected content.
+
+**T2:** answers `403` for Hard activities, because tutor questions are off while working on Hard.
+
+The mock tutor is rule-based (`src/services/mock/tutorRules.ts`). A future server-side AI may replace the text, but it must keep the same no-reveal rules.
+
+---
+
+## 3. Visibility rules for `EvaluationDTO` (no answers revealed)
+
+| Field / case | What the server may return |
+|---|---|
+| Sample test (`isSample: true`, visible) | `actualOutput`, `expectedOutput`, `error` |
+| Other visible tests, failed | `actualOutput`, `error`, `firstMismatch: { line, expected, actual }` (that one line only), **no `expectedOutput`** |
+| Hidden tests | `passed`, `skills` only, with no output, no error text and no mismatch |
+| Trace (`kind: trace`) | `trace.lines[{ index, status: correct\|wrong\|extra }]`, `missingLines`, `accuracy`, with **no expected output anywhere** (`tests[0]` is a hidden placeholder) |
+| Build / memory | `build.correct` + `firstWrongIndex`, or `cells[{ name, correct }]`, never the correct values |
+| `diagnosis` | `status` = `identified` \| `unidentified` \| `none`. `subSkill` is set only when the evidence names one; otherwise `status: "unidentified"` and the reason says CForge could not identify a specific sub-skill. |
+| Never | the reference solution, hidden test code, concept-check regexes, item answers |
+
+Example: Scenario C, the 2.2-E1 activity with the submission `int old = update(score);`:
+
+```jsonc
+{ "evaluation": {
+    "id": "uuid", "activityId": "2.2-E1", "objective": "2.2", "kind": "fix", "context": "practice", "submissionNo": 1,
+    "passed": false, "compiled": false,
+    "diagnostics": [{ "severity": "error", "code": "E_ARG_NOT_ADDRESS", "line": 13, "location": "student",
+                      "message": "passing argument 1 of 'update' makes pointer from integer: int * expected, but int given — …" }],
+    "tests": [], "checks": [], "bySubSkill": [],
+    "diagnosis": { "status": "identified", "subSkill": "3.1.address-of", "objective": "3.1", "signal": "compiler",
+                   "errorPattern": "M_ADDR_MISSING", "evidence": { "line": 13, "detail": "E_ARG_NOT_ADDRESS" }, "candidates": [],
+                   "reason": "Line 13 did not compile: “passing argument 1 of 'update' makes pointer from integer…”. This points to the sub-skill “gets an address with &” (SO 3.1 …)" },
+    "createdAt": "…" },
+  "event": { "id": "uuid", "type": "attempt", "ts": "…", "schemaVersion": 1, "studentId": "uuid", "payload": { /* AttemptPayload */ } } }
+```
+
+---
+
+## 4. Assistance (how "independent" is decided)
+
+The server computes `AttemptPayload.assistance` from the student's events for that activity (`src/services/assistance.ts`):
+
+| Field | Meaning |
+|---|---|
+| `hintMax` | the highest hint level in `assist` events since the previous `attempt` on this activity |
+| `visualizerBeforePass` | an `assist` event with `kind: "visualizer"` since the previous attempt |
+| `revealed` | an `assist` event with `kind: "reveal"` at any time, **or**, for trace activities, two or more earlier failed attempts (the visualizer unlocks after two wrong tries) |
+
+The adaptive engine then treats an attempt as **independent** only if all of these hold:
+- it passed;
+- `hintMax` is 0;
+- `visualizerBeforePass` is false;
+- `revealed` is false.
+
+Passing with hints is always **guided**.
+
+---
+
+## 5. Diagnosis signal order (implemented by `engine/grading/diagnose.ts`)
+
+1. Compiler and runtime diagnostics in the student's lines → error pattern → sub-skill (for example `E_ARG_NOT_ADDRESS` → `3.1.address-of`, `W_UNUSED_RETURN` → `1.4.store-return`).
+2. Failed tests → their sub-skill tags. A sub-skill is named only when the evidence singles one out.
+3. Failed concept checks → their sub-skill tags.
+4. Execution-trace divergence against the reference on the same test.
+5. Signature mismatch: diagnostics located in the test harness's `main()` (`location: "harness"`).
+
+If nothing matches: `status: "unidentified"`. Never invent a diagnosis.
+
+---
+
+## 6. Adaptive engine (where the rules run)
+
+The frontend computes everything adaptive from the event log with the pure module `src/adaptive`:
+- competency statuses;
+- unlocking;
+- difficulty changes;
+- remediation stages;
+- recommendations;
+- plain-language decisions.
+
+The call is `buildModel(events, indexContent(catalog), settings.thresholds)`.
+
+The backend **does not need** to compute any of this for v1. Server-side reporting (for example an instructor view) would need the same rules; how to provide them is the backend team's choice, as in §0. Changing a threshold recomputes a student's history under the new rule, which is intended while the thresholds are provisional.
+
+Remediation ids are deterministic (`rem-<id of the attempt event that triggered it>`), so `remediationId` in requests always refers to something the server can find in the event log.
+
+---
+
+## 7. What the server must store (suggestion, not a schema)
+
+| Data | Notes |
+|---|---|
+| students | id, displayName, email (unique, lower-case), password hash, createdAt, demo tag (nullable) |
+| settings | one JSON document per student (`SettingsDTO`) |
+| progress events | id, studentId, ts, schemaVersion, type, payload (JSON). Append-only, except `DELETE /progress`. |
+| drafts | studentId + activityId → code, updatedAt |
+| evaluations | id, studentId, `EvaluationDTO` JSON (needed by tutor hints; the last about 60 per student is enough) |
+| content | for example loaded from `export/content.server.json` (reference solutions and answers, never exposed to browsers) |
+
+Row-level security: a student only ever reads and writes their own rows.

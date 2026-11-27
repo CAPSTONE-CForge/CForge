@@ -1,0 +1,243 @@
+// Read-only questions asked of a LearnerModel: locks, access, context, recommendations, path, indicators.
+// Pure functions of (model, content).
+import type { AttemptContext, Difficulty, ObjectiveId, SubSkillId } from '../services/api/types'
+import { activitiesFor, dependentsOf } from './content'
+import { STATUS_LABEL, STATUS_RANK } from './fold'
+import type { ActivityAccess, EngineActivity, EngineContent, LearnerModel, Recommendation } from './types'
+
+const DIFFS: Difficulty[] = ['easy', 'medium', 'hard']
+const title = (c: EngineContent, o: ObjectiveId) => `SO ${o} ${c.objectives[o]?.title ?? ''}`
+const label = (c: EngineContent, s: SubSkillId) => c.subSkills[s]?.label ?? s
+export const statusOf = (m: LearnerModel, o: ObjectiveId) => m.objectives[o]?.status ?? 'not_assessed'
+export const atLeastApplying = (m: LearnerModel, o: ObjectiveId) => STATUS_RANK[statusOf(m, o)] >= 3
+
+/** Objectives locked because they build on the sub-skill being reinforced. */
+export function blockedByRemediation(m: LearnerModel, c: EngineContent): Set<ObjectiveId> {
+  const r = m.remediation
+  if (!r) return new Set()
+  return new Set(dependentsOf(c, r.objective))
+}
+
+/** Prerequisites (objectives, not modules) must be at Applying Independently or better. */
+export function isUnlocked(m: LearnerModel, c: EngineContent, o: ObjectiveId): boolean {
+  if (blockedByRemediation(m, c).has(o)) return false
+  const obj = c.objectives[o]
+  if (!obj) return false
+  if (!obj.prereqs.every((p) => atLeastApplying(m, p))) return false
+  // A prerequisite anywhere below that needs reinforcement keeps its dependents locked.
+  for (const p of c.closure[o]) if (statusOf(m, p) === 'needs_reinforcement') return false
+  return true
+}
+
+export function missingPrereqs(m: LearnerModel, c: EngineContent, o: ObjectiveId): ObjectiveId[] {
+  return (c.objectives[o]?.prereqs ?? []).filter((p) => !atLeastApplying(m, p))
+}
+
+export function lockReason(m: LearnerModel, c: EngineContent, o: ObjectiveId): string {
+  if (isUnlocked(m, c, o)) return ''
+  const r = m.remediation
+  if (r && blockedByRemediation(m, c).has(o)) return `Locked while you reinforce “${label(c, r.subSkill)}” (${title(c, r.objective)}) — ${title(c, o)} builds on it.`
+  const missing = missingPrereqs(m, c, o)
+  if (missing.length) return `Needs ${missing.map((p) => `SO ${p} (now ${STATUS_LABEL[statusOf(m, p)]})`).join(', ')} at Applying Independently or better.`
+  const weak = [...c.closure[o]].filter((p) => statusOf(m, p) === 'needs_reinforcement')
+  return `Locked until ${weak.map((p) => `SO ${p}`).join(', ')} is reinforced.`
+}
+
+export function moduleUnlocked(m: LearnerModel, c: EngineContent, module: string) {
+  return c.sequence.some((o) => c.objectives[o].module === module && isUnlocked(m, c, o))
+}
+
+const diffRank = (d: Difficulty) => DIFFS.indexOf(d)
+
+/** Activities offered while reinforcing the active remediation's sub-skill. */
+export function reinforcementPath(m: LearnerModel, c: EngineContent): EngineActivity[] {
+  const r = m.remediation
+  if (!r) return []
+  const all = activitiesFor(c, r.subSkill).filter((a) => a.id !== r.originActivityId)
+  const own = all.filter((a) => a.objective === r.objective)
+  const contextual = all.filter((a) => a.objective === r.originObjective || (c.objectives[a.objective]?.kind === 'integrated' && c.closure[a.objective]?.has(r.objective)))
+  // Prefer contextualized activities when the skill was already demonstrated in isolation.
+  let pool = r.contextual ? [...contextual, ...own] : own.length ? own : all
+  pool = pool.filter((a) => a.difficulty !== 'hard' || pool.every((x) => x.difficulty === 'hard'))
+  const seen = new Set<string>()
+  return pool
+    .filter((a) => (seen.has(a.id) ? false : (seen.add(a.id), true)))
+    .sort((x, y) => Number(m.passedActivities.has(x.id)) - Number(m.passedActivities.has(y.id)) || Number(m.revealed.has(x.id)) - Number(m.revealed.has(y.id)) || diffRank(x.difficulty) - diffRank(y.difficulty))
+    .slice(0, 6)
+}
+
+/** Integration-focused practice: the reinforced sub-skill combined with the original objective. */
+export function integrationPath(m: LearnerModel, c: EngineContent): EngineActivity[] {
+  const r = m.remediation
+  if (!r) return []
+  let pool = activitiesFor(c, r.subSkill).filter((a) => a.id !== r.originActivityId && (a.objective === r.originObjective || (c.objectives[a.objective]?.kind === 'integrated' && c.closure[a.objective]?.has(r.originObjective))))
+  if (!pool.length) pool = (c.byObjective[r.originObjective] ?? []).filter((a) => a.id !== r.originActivityId)
+  return [...pool].sort((x, y) => Number(m.passedActivities.has(x.id)) - Number(m.passedActivities.has(y.id)) || diffRank(x.difficulty) - diffRank(y.difficulty)).slice(0, 4)
+}
+
+/** Whether the student may open / submit an activity right now, and with which context. */
+export function activityAccess(m: LearnerModel, c: EngineContent, activityId: string): ActivityAccess {
+  const a = c.activities[activityId]
+  if (!a) return { allowed: false, readOnly: true, context: null, reason: 'Unknown activity.' }
+  const r = m.remediation
+  if (r) {
+    const sk = `“${label(c, r.subSkill)}”`
+    if (activityId === r.originActivityId) {
+      if (r.stage === 'resume') return { allowed: true, readOnly: false, context: 'resume', reason: 'Resume your original challenge — your saved code is restored.' }
+      return { allowed: true, readOnly: true, context: null, reason: `Your original challenge is saved and read-only. It reopens after you develop ${sk}.` }
+    }
+    if (r.stage === 'confirm') return { allowed: false, readOnly: true, context: null, reason: `Complete the quick check on ${sk} first.` }
+    if (r.stage === 'reinforce') {
+      if (reinforcementPath(m, c).some((x) => x.id === activityId)) return { allowed: true, readOnly: false, context: 'remediation', reason: `Reinforcement activity for ${sk}.` }
+      return { allowed: false, readOnly: true, context: null, reason: `Progress is paused until you develop ${sk}. Only the reinforcement activities are open.` }
+    }
+    if (r.stage === 'integration') {
+      if (integrationPath(m, c).some((x) => x.id === activityId)) return { allowed: true, readOnly: false, context: 'integration', reason: `Integration practice: combine ${sk} with ${title(c, r.originObjective)}.` }
+      return { allowed: false, readOnly: true, context: null, reason: `Finish the integration practice for ${sk} first.` }
+    }
+    return { allowed: false, readOnly: true, context: null, reason: 'Resume your original challenge first.' }
+  }
+  if (!isUnlocked(m, c, a.objective)) return { allowed: false, readOnly: true, context: null, reason: lockReason(m, c, a.objective) }
+  return { allowed: true, readOnly: false, context: contextFor(m, a), reason: '' }
+}
+
+function contextFor(m: LearnerModel, a: EngineActivity): AttemptContext {
+  const rec = m.objectives[a.objective]
+  if (a.difficulty === 'hard' && rec?.diagnostic?.strong && STATUS_RANK[rec.status] < 3) return 'verification'
+  return 'practice'
+}
+
+/** Next activity for an objective at a difficulty: fresh first, then previously failed, avoiding revealed traces. */
+export function pickActivity(m: LearnerModel, c: EngineContent, o: ObjectiveId, diff?: Difficulty, exclude?: string): EngineActivity | undefined {
+  const d = diff ?? m.objectives[o]?.recommendedDifficulty ?? 'easy'
+  const tried = new Map<string, string>()
+  for (const at of m.attempts) if (at.objective === o) tried.set(at.activityId, at.ts)
+  const weak = new Set((m.objectives[o]?.frequentErrors ?? []).map((e) => e.subSkill).concat(m.diagnostic.weakSubSkills))
+  const order = [...DIFFS].sort((x, y) => Math.abs(diffRank(x) - diffRank(d)) - Math.abs(diffRank(y) - diffRank(d)))
+  for (const dd of order) {
+    const list = (c.byObjective[o] ?? []).filter((a) => a.difficulty === dd && a.id !== exclude && !m.revealed.has(a.id))
+    const targeted = (a: EngineActivity) => [...(c.activitySkills[a.id] ?? [])].some((s) => weak.has(s))
+    const fresh = list.filter((a) => !tried.has(a.id))
+    const pick = fresh.find(targeted) ?? fresh[0]
+    if (pick) return pick
+    const failed = list.filter((a) => !m.passedActivities.has(a.id)).sort((x, y) => (tried.get(x.id) ?? '').localeCompare(tried.get(y.id) ?? ''))
+    if (failed[0]) return failed[0]
+  }
+  return (c.byObjective[o] ?? []).find((a) => a.id !== exclude)
+}
+
+const PRIORITY: Record<string, number> = { needs_reinforcement: 0, needs_development: 1, developing: 2, not_assessed: 3 }
+
+/** Objectives in the order this student should work on them (weakest unlocked skill first). */
+export function prioritizedObjectives(m: LearnerModel, c: EngineContent): ObjectiveId[] {
+  return c.sequence
+    .filter((o) => isUnlocked(m, c, o) && !atLeastApplying(m, o))
+    .sort((x, y) => (PRIORITY[statusOf(m, x)] ?? 9) - (PRIORITY[statusOf(m, y)] ?? 9) || Number(c.objectives[x].kind === 'integrated') - Number(c.objectives[y].kind === 'integrated') || c.sequence.indexOf(x) - c.sequence.indexOf(y))
+}
+
+export function recommend(m: LearnerModel, c: EngineContent): Recommendation {
+  const r = m.remediation
+  if (r) {
+    const sk = label(c, r.subSkill)
+    const origin = c.objectives[r.originObjective]?.title.toLowerCase()
+    if (r.stage === 'confirm') return { kind: 'quick_check', decision: 'revisit_prerequisite', title: `Quick check: ${sk}`, reason: `Your recent ${origin} activity suggests a possible weakness in “${sk}” (${title(c, r.objective)}). A short interactive check confirms whether it comes from this skill. Your original challenge and code are saved.`, action: 'Start the quick check', route: '/check', objective: r.objective, subSkill: r.subSkill }
+    if (r.stage === 'reinforce') {
+      const next = reinforcementPath(m, c).find((a) => !m.passedActivities.has(a.id)) ?? reinforcementPath(m, c)[0]
+      const left = r.needed - r.achieved
+      return { kind: 'reinforce', decision: 'revisit_prerequisite', title: next?.title ?? sk, reason: `Your recent ${origin} activity indicates a possible weakness in “${sk}”. Complete ${left} more ${c.objectives[r.objective]?.module === 'pointers' ? 'pointer ' : c.objectives[r.objective]?.module === 'functions' ? 'function ' : ''}reinforcement ${left === 1 ? 'activity' : 'activities'} without hints to develop this competency before resuming your original challenge.`, action: 'Continue reinforcement', route: next ? `/activity/${next.id}` : `/so/${r.objective}`, activityId: next?.id, objective: r.objective, subSkill: r.subSkill }
+    }
+    if (r.stage === 'integration') {
+      const next = integrationPath(m, c)[0]
+      return { kind: 'integration', decision: 'continue_practice', title: next?.title ?? 'Integration practice', reason: `You developed “${sk}” on its own, but the original challenge still failed. This practice combines it with ${title(c, r.originObjective)} before the challenge reopens.`, action: 'Start integration practice', route: next ? `/activity/${next.id}` : `/so/${r.originObjective}`, activityId: next?.id, objective: r.originObjective, subSkill: r.subSkill }
+    }
+    return { kind: 'resume', decision: 'resume_challenge', title: c.activities[r.originActivityId]?.title ?? 'Original challenge', reason: `You developed “${sk}”. Your original code is saved — resume the challenge to show you can integrate the skill.`, action: 'Resume original challenge', route: `/activity/${r.originActivityId}`, activityId: r.originActivityId, objective: r.originObjective, subSkill: r.subSkill }
+  }
+  if (!m.diagnostic.done && m.attempts.length === 0) {
+    return { kind: 'diagnostic', decision: 'continue_practice', title: 'Interactive skill check', reason: 'CForge has no information about your current skills yet. A short hands-on check (no multiple-choice questions) finds what you already know, so you do not repeat it.', action: 'Start skill check', route: '/diagnostic' }
+  }
+  const [o] = prioritizedObjectives(m, c)
+  if (!o) return { kind: 'done', decision: 'integrated_challenge', title: 'Every unlocked objective is at Applying Independently or better', reason: 'Keep the skills sharp with Hard integrated challenges; they check transfer to unfamiliar problems.', action: 'Open integrated challenges', route: '/integrated' }
+  const rec = m.objectives[o]
+  const obj = c.objectives[o]
+  const verification = !!rec.diagnostic?.strong && !atLeastApplying(m, o) && obj.kind === 'technical'
+  const a = pickActivity(m, c, o, verification ? 'hard' : undefined)
+  const diff = verification ? 'hard' : rec.recommendedDifficulty
+  let reason: string
+  let kind: Recommendation['kind'] = obj.kind === 'integrated' ? 'integrated' : 'practice'
+  let decision: Recommendation['decision'] = obj.kind === 'integrated' ? 'integrated_challenge' : 'continue_practice'
+  if (verification) {
+    kind = 'verification'
+    decision = 'increase_difficulty'
+    reason = `The skill check suggests you already understand ${obj.title.toLowerCase()}. One independent Hard activity can verify it, so you do not repeat easier activities.`
+  } else if (rec.status === 'needs_reinforcement') reason = `${title(c, o)} needs reinforcement: ${rec.reinforcement.reason ?? 'recent attempts were unsuccessful'}. Dependent objectives stay locked until it is reinforced.`
+  else if (obj.kind === 'integrated') reason = `You have the prerequisite skills for this integrated objective. It combines ${obj.prereqs.map((p) => `SO ${p}`).join(', ')} in one problem.`
+  else if (rec.status === 'needs_development') reason = `${rec.diagnostic && rec.diagnostic.correct < rec.diagnostic.answered ? 'The skill check' : 'Your recent attempts'} showed gaps in ${obj.title.toLowerCase()}, and later skills build on it. It comes first, at ${diff} level with more guidance.`
+  else if (rec.status === 'developing') reason = `You have ${rec.successes} successful attempt(s) in ${title(c, o)}, but not yet ${m.thresholds.indepForApplying} independent successes on different Medium or Hard activities. Recommended level: ${diff}.`
+  else reason = `This is the next skill in the sequence and its prerequisites are in place. Starting at ${diff} level.`
+  return { kind, decision, title: a?.title ?? obj.title, reason, action: verification ? 'Verify this skill' : 'Continue learning', route: a ? `/activity/${a.id}` : `/so/${o}`, activityId: a?.id, objective: o }
+}
+
+export type PathEntry = { objective: ObjectiveId; status: LearnerModel['objectives'][ObjectiveId]['status']; unlocked: boolean; skipped: boolean; difficulty: Difficulty; priority: number | null; reason: string }
+
+/** Every objective with its status, lock reason and skipped-because-demonstrated marker. */
+export function learningPath(m: LearnerModel, c: EngineContent): PathEntry[] {
+  const order = prioritizedObjectives(m, c)
+  return c.sequence.map((o) => {
+    const rec = m.objectives[o]
+    const unlocked = isUnlocked(m, c, o)
+    const skipped = atLeastApplying(m, o)
+    const reason = !unlocked
+      ? lockReason(m, c, o)
+      : skipped
+        ? `${rec.verifiedByHard ? 'Verified by an independent Hard activity' : 'Already applied independently'} — skipped; it is revisited only if later work shows a weakness.`
+        : rec.status === 'needs_reinforcement'
+          ? `Reinforcement needed: ${rec.reinforcement.reason ?? ''}`
+          : 'Open for practice.'
+    return { objective: o, status: rec.status, unlocked, skipped, difficulty: rec.recommendedDifficulty, priority: order.indexOf(o) >= 0 ? order.indexOf(o) + 1 : null, reason }
+  })
+}
+
+/** Weighted by competency status of the 23 objectives — a progress indicator, not a validated measure. */
+export function overall(m: LearnerModel, c: EngineContent) {
+  const W: Record<string, number> = { not_assessed: 0, needs_development: 0.15, needs_reinforcement: 0.4, developing: 0.4, applying: 0.75, demonstrated: 1 }
+  const statuses = c.sequence.map((o) => statusOf(m, o))
+  return {
+    demonstrated: statuses.filter((s) => s === 'demonstrated').length,
+    applying: statuses.filter((s) => s === 'applying').length,
+    completed: m.passedActivities.size,
+    total: c.totalActivities,
+    objectives: c.sequence.length,
+    progress: statuses.reduce((acc, s) => acc + W[s], 0) / c.sequence.length,
+  }
+}
+
+const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : null)
+
+/** Skill indicators computed only from recorded interactions. Compilation alone never counts. */
+export function indicators(m: LearnerModel, c: EngineContent) {
+  const at = m.attempts
+  const code = at.filter((a) => a.kind === 'code' || a.kind === 'fix')
+  const trace = at.filter((a) => a.kind === 'trace')
+  const fixes = at.filter((a) => a.kind === 'fix')
+  const perActivity = new Map<string, typeof at>()
+  for (const a of at) (perActivity.get(a.activityId) ?? perActivity.set(a.activityId, []).get(a.activityId)!).push(a)
+  const solved = [...perActivity.values()].filter((l) => l.some((x) => x.passed))
+  const arc = solved.length ? solved.reduce((acc, l) => acc + l.findIndex((x) => x.passed) + 1, 0) / solved.length : 0
+  const integ = at.filter((a) => c.objectives[a.objective]?.kind === 'integrated' || a.context === 'resume' || a.context === 'integration')
+  const hardFirst = at.filter((a) => a.difficulty === 'hard' && a.submissionNo === 1)
+  const items = m.diagnostic.responses.filter((r) => !r.skipped)
+  return {
+    functional: pct(code.reduce((x, a) => x + a.testsPassed, 0), code.reduce((x, a) => x + a.testsTotal, 0)),
+    conceptual: pct(items.filter((r) => r.correct).length + m.quickCheckAnswers.correct, items.length + m.quickCheckAnswers.total),
+    tracing: trace.length ? Math.round((trace.reduce((x, a) => x + (a.traceAccuracy ?? 0), 0) / trace.length) * 100) : null,
+    hlcr: pct(at.filter((a) => a.independent).length, at.filter((a) => a.passed).length),
+    arc: Math.round(arc * 10) / 10,
+    errorCorrection: pct(new Set(fixes.filter((a) => a.passed).map((a) => a.activityId)).size, new Set(fixes.map((a) => a.activityId)).size),
+    hintDependency: pct(at.filter((a) => a.assistance.hintMax > 0).length, at.length),
+    consistency: pct(solved.length, perActivity.size),
+    integration: pct(integ.filter((a) => a.passed).length, integ.length),
+    transfer: pct(hardFirst.filter((a) => a.passed).length, hardFirst.length),
+    guided: at.filter((a) => a.guided).length,
+    independent: at.filter((a) => a.independent).length,
+  }
+}

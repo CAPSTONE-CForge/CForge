@@ -1,0 +1,70 @@
+import { useEffect, useRef } from 'react'
+import { EditorView, basicSetup } from 'codemirror'
+import { cpp } from '@codemirror/lang-cpp'
+import { EditorState, StateEffect, StateField, RangeSetBuilder } from '@codemirror/state'
+import { Decoration, type DecorationSet, keymap } from '@codemirror/view'
+import { indentWithTab } from '@codemirror/commands'
+import { oneDark } from '@codemirror/theme-one-dark'
+
+const setLines = StateEffect.define<{ hl?: number; err?: number }>()
+const lineField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes)
+    for (const e of tr.effects) {
+      if (e.is(setLines)) {
+        const b = new RangeSetBuilder<Decoration>()
+        const doc = tr.state.doc
+        const items: [number, string][] = []
+        if (e.value.err && e.value.err <= doc.lines) items.push([e.value.err, 'cf-line-err'])
+        if (e.value.hl && e.value.hl <= doc.lines && e.value.hl !== e.value.err) items.push([e.value.hl, 'cf-line-hl'])
+        items.sort((a, c) => a[0] - c[0])
+        for (const [ln, cls] of items) b.add(doc.line(ln).from, doc.line(ln).from, Decoration.line({ class: cls }))
+        deco = b.finish()
+      }
+    }
+    return deco
+  },
+  provide: (f) => EditorView.decorations.from(f),
+})
+
+export default function Editor({ value, onChange, readOnly, dark, hlLine, errLine, height = '100%' }: { value: string; onChange?: (v: string) => void; readOnly?: boolean; dark?: boolean; hlLine?: number; errLine?: number; height?: string }) {
+  const host = useRef<HTMLDivElement>(null)
+  const view = useRef<EditorView | null>(null)
+  const cb = useRef(onChange)
+  cb.current = onChange
+  useEffect(() => {
+    const v = new EditorView({
+      parent: host.current!,
+      state: EditorState.create({
+        doc: value,
+        extensions: [
+          basicSetup,
+          keymap.of([indentWithTab]),
+          cpp(),
+          lineField,
+          EditorState.readOnly.of(!!readOnly),
+          EditorView.editable.of(!readOnly),
+          EditorView.updateListener.of((u) => { if (u.docChanged) cb.current?.(u.state.doc.toString()) }),
+          ...(dark ? [oneDark] : []),
+          EditorView.theme({ '&': { height } }),
+        ],
+      }),
+    })
+    view.current = v
+    return () => v.destroy()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readOnly, dark])
+  useEffect(() => {
+    const v = view.current
+    if (v && v.state.doc.toString() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } })
+  }, [value])
+  useEffect(() => {
+    view.current?.dispatch({ effects: setLines.of({ hl: hlLine, err: errLine }) })
+    if (hlLine && view.current && hlLine <= view.current.state.doc.lines) {
+      const pos = view.current.state.doc.line(hlLine).from
+      view.current.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'nearest' }) })
+    }
+  }, [hlLine, errLine, value])
+  return <div ref={host} className="h-full min-h-0 overflow-hidden" aria-label="C code editor" />
+}

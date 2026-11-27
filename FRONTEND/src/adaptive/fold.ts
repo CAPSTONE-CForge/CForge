@@ -1,0 +1,476 @@
+// The adaptive engine's core: a pure fold over the append-only event log.
+//   buildModel(events, content, thresholds) → LearnerModel
+// Every status, difficulty change, remediation stage and decision is derived from events, so the same
+// log always produces the same model (and the backend can run the same rules).
+// All thresholds are PROVISIONAL — subject to research and instructor validation.
+import type {
+  CompetencyStatus,
+  Difficulty,
+  ObjectiveId,
+  ProgressEventDTO,
+  SubSkillId,
+  Thresholds,
+} from '../services/api/types'
+import { activitiesFor } from './content'
+import type {
+  AttemptView,
+  CompetencyRecord,
+  Decision,
+  DiagnosticObjective,
+  EngineContent,
+  LearnerModel,
+  Remediation,
+  SubSkillRecord,
+} from './types'
+
+export const STATUS_RANK: Record<CompetencyStatus, number> = {
+  not_assessed: 0,
+  needs_development: 1,
+  needs_reinforcement: 2,
+  developing: 2,
+  applying: 3,
+  demonstrated: 4,
+}
+export const STATUS_LABEL: Record<CompetencyStatus, string> = {
+  not_assessed: 'Not Assessed',
+  needs_development: 'Needs Development',
+  developing: 'Developing',
+  applying: 'Applying Independently',
+  demonstrated: 'Demonstrated Competency',
+  needs_reinforcement: 'Needs Reinforcement',
+}
+const DIFFS: Difficulty[] = ['easy', 'medium', 'hard']
+export const ACTIVE_STAGES = new Set(['confirm', 'reinforce', 'integration', 'resume'])
+
+function emptyRecord(id: ObjectiveId, prereqs: ObjectiveId[]): CompetencyRecord {
+  return {
+    objective: id,
+    status: 'not_assessed',
+    recommendedDifficulty: 'easy',
+    activitiesAttempted: 0,
+    attempts: 0,
+    successes: 0,
+    failures: 0,
+    independentSuccesses: 0,
+    guidedSuccesses: 0,
+    independentByDifficulty: { easy: [], medium: [], hard: [] },
+    frequentErrors: [],
+    hintUsage: { tries: 0, maxLevel: 0 },
+    prerequisites: prereqs,
+    integrated: { resumed: 0, resumedPassed: 0 },
+    reachedApplying: false,
+    verifiedByHard: false,
+    reinforcement: { active: false, needed: 0, achieved: 0 },
+    reinforcementHistory: [],
+  }
+}
+
+export function buildModel(events: ProgressEventDTO[], content: EngineContent, T: Thresholds): LearnerModel {
+  const objectives = Object.fromEntries(content.sequence.map((id) => [id, emptyRecord(id, content.objectives[id].prereqs)])) as Record<ObjectiveId, CompetencyRecord>
+  const subSkills: Record<SubSkillId, SubSkillRecord & { lastIndependentAt?: string }> = Object.fromEntries(
+    Object.keys(content.subSkills).map((id) => [id, { id, independentSuccesses: 0, guidedSuccesses: 0, errors: 0, status: 'not_seen' as const }]),
+  )
+  const attempts: AttemptView[] = []
+  const byObjective = Object.fromEntries(content.sequence.map((id) => [id, [] as AttemptView[]])) as Record<ObjectiveId, AttemptView[]>
+  const levelRun = Object.fromEntries(content.sequence.map((id) => [id, [] as AttemptView[]])) as Record<ObjectiveId, AttemptView[]>
+  const errorCounts = Object.fromEntries(content.sequence.map((id) => [id, new Map<SubSkillId, number>()])) as Record<ObjectiveId, Map<SubSkillId, number>>
+  const decisions: Decision[] = []
+  const remediations: Remediation[] = []
+  const R: { active: Remediation | null } = { active: null }
+  const passed = new Set<string>()
+  const revealed = new Set<string>()
+  const traceFails = new Map<string, number>()
+  const pendingAssist: LearnerModel['pendingAssist'] = {}
+  const diagResponses = new Map<string, LearnerModel['diagnostic']['responses'][number]>()
+  let diagDone = false
+  let assistance: LearnerModel['diagnostic']['assistance'] = null
+  const quickCheckAnswers = { correct: 0, total: 0 }
+  let labRuns = 0
+
+  const log = (d: Decision) => decisions.push(d)
+  const title = (o: ObjectiveId) => `SO ${o} ${content.objectives[o]?.title ?? ''}`
+  const label = (s: SubSkillId) => content.subSkills[s]?.label ?? s
+  const objOf = (s: SubSkillId) => content.subSkills[s]?.objective
+
+  const diagFor = (o: ObjectiveId): DiagnosticObjective | undefined => {
+    const rs = [...diagResponses.values()].filter((r) => r.objective === o)
+    if (!rs.length) return undefined
+    const answered = rs.filter((r) => !r.skipped)
+    const correct = answered.filter((r) => r.correct).length
+    return { total: rs.length, answered: answered.length, correct, skipped: rs.length - answered.length, strong: answered.length >= 2 && correct === answered.length }
+  }
+
+  const computeStatus = (o: ObjectiveId): CompetencyStatus => {
+    const rec = objectives[o]
+    const at = byObjective[o]
+    const indepMH = new Set(at.filter((a) => a.independent && a.difficulty !== 'easy').map((a) => a.activityId))
+    const indepH = new Set(at.filter((a) => a.independent && a.difficulty === 'hard').map((a) => a.activityId))
+    const diag = rec.diagnostic
+    let st: CompetencyStatus
+    if (indepH.size >= T.hardForDemonstrated && indepMH.size >= T.indepForApplying) st = 'demonstrated'
+    else if (indepMH.size >= T.indepForApplying || (diag?.strong && indepH.size >= 1)) st = 'applying'
+    else {
+      // No single response changes a status by itself: at least two pieces of evidence are needed.
+      const evidence = at.length + (diag?.answered ?? 0)
+      const anySuccess = at.some((a) => a.passed) || (diag?.correct ?? 0) > 0
+      st = evidence < 2 ? 'not_assessed' : anySuccess ? 'developing' : 'needs_development'
+    }
+    if (STATUS_RANK[st] >= 3) {
+      rec.reachedApplying = true
+      if (st === 'applying' && indepMH.size < T.indepForApplying) rec.verifiedByHard = true
+    }
+    return rec.reinforcement.active ? 'needs_reinforcement' : st
+  }
+
+  const refreshStatuses = (ts: string, why: (o: ObjectiveId) => string | undefined) => {
+    for (const o of content.sequence) {
+      const rec = objectives[o]
+      rec.diagnostic = diagFor(o)
+      const next = computeStatus(o)
+      if (next !== rec.status) {
+        log({ ts, kind: 'status_change', objective: o, reason: `${title(o)}: ${STATUS_LABEL[rec.status]} → ${STATUS_LABEL[next]}${why(o) ? ` (${why(o)})` : ''}.` })
+        rec.status = next
+      }
+    }
+  }
+
+  const exercises = (activityId: string, s: SubSkillId, fallbackObjective: ObjectiveId) => {
+    const skills = content.activitySkills[activityId]
+    if (skills?.has(s)) return true
+    // Nothing tagged with this sub-skill anywhere: count activities of its own objective.
+    return activitiesFor(content, s).some((a) => a.id === activityId) && content.activities[activityId]?.objective === fallbackObjective
+  }
+
+  const pickQuickCheck = (s: SubSkillId): string[] => {
+    const answered = new Set(diagResponses.keys())
+    const used = new Set(remediations.flatMap((r) => r.quickCheck.items))
+    const all = Object.values(content.items).filter((i) => i.subSkills.includes(s))
+    const ordered = [
+      ...all.filter((i) => i.purpose === 'quickcheck' && !used.has(i.id)),
+      ...all.filter((i) => i.purpose === 'quickcheck' && used.has(i.id)),
+      ...all.filter((i) => i.purpose === 'diagnostic' && !answered.has(i.id)),
+      ...all.filter((i) => i.purpose === 'diagnostic' && answered.has(i.id)),
+    ]
+    return [...new Set(ordered.map((i) => i.id))].slice(0, Math.max(1, Math.min(2, T.quickCheckItems)))
+  }
+
+  const confirmWeakness = (rem: Remediation, ts: string) => {
+    rem.stage = 'reinforce'
+    const rec = objectives[rem.objective]
+    const reason = `weakness in “${label(rem.subSkill)}” confirmed during the ${title(rem.originObjective)} challenge`
+    rec.reinforcement = { active: true, reason, since: ts, source: 'remediation', needed: rem.needed, achieved: 0 }
+    rec.reinforcementHistory.push({ remediationId: rem.id, subSkill: rem.subSkill, reason, startedAt: ts })
+    rec.recommendedDifficulty = 'easy'
+    levelRun[rem.objective] = []
+    log({ ts, kind: 'revisit_prerequisite', objective: rem.objective, subSkill: rem.subSkill, remediationId: rem.id, reason: `Weakness confirmed: “${label(rem.subSkill)}” (${title(rem.objective)}). Progress is paused while you develop only this sub-skill — not the whole module. Your original challenge and code are saved.` })
+    log({ ts, kind: 'explain_concept', objective: rem.objective, subSkill: rem.subSkill, remediationId: rem.id, reason: `A targeted explanation of “${label(rem.subSkill)}” is shown before the reinforcement activities.` })
+    if (content.subSkills[rem.subSkill]?.demo) log({ ts, kind: 'interactive_demo', objective: rem.objective, subSkill: rem.subSkill, remediationId: rem.id, reason: `An interactive demonstration (laboratory) for “${label(rem.subSkill)}” is available as part of the reinforcement.` })
+  }
+
+  const finishReinforcement = (rem: Remediation, ts: string, outcome: string) => {
+    const rec = objectives[rem.objective]
+    if (rec.reinforcement.active && rec.reinforcement.source === 'remediation') {
+      rec.reinforcement = { active: false, needed: 0, achieved: 0 }
+      const h = rec.reinforcementHistory.find((x) => x.remediationId === rem.id)
+      if (h) { h.endedAt = ts; h.outcome = outcome }
+    }
+  }
+
+  const openRemediation = (a: AttemptView, suspect: SubSkillId, ts: string) => {
+    const o = objOf(suspect)!
+    const items = pickQuickCheck(suspect)
+    const rem: Remediation = {
+      id: `rem-${a.eventId}`,
+      originAttemptId: a.eventId,
+      originActivityId: a.activityId,
+      originObjective: a.objective,
+      originCode: a.code ?? '',
+      subSkill: suspect,
+      objective: o,
+      diagnosedSubSkill: a.diagnosis.subSkill ?? suspect,
+      reason: a.diagnosis.reason,
+      stage: items.length ? 'confirm' : 'reinforce',
+      quickCheck: { items, responses: [] },
+      contextual: objectives[o].reachedApplying,
+      needed: T.reinforceSuccesses,
+      achieved: 0,
+      integrationNeeded: T.integrationSuccesses,
+      integrationAchieved: 0,
+      resumeAttempts: 0,
+      startedAt: ts,
+    }
+    remediations.push(rem)
+    R.active = rem
+    const isolation = rem.contextual ? ` You had applied ${title(o)} on its own before, so the difficulty seems to appear when combining it with ${title(a.objective)}; practice will use this context.` : ''
+    log({ ts, kind: 'revisit_prerequisite', objective: o, subSkill: suspect, activityId: a.activityId, remediationId: rem.id, reason: `Your recent ${content.objectives[a.objective]?.title.toLowerCase()} attempt suggests a possible weakness in “${label(suspect)}” (${title(o)}).${isolation} ${items.length ? 'A short quick check will confirm it before anything changes.' : ''} Your original challenge and code are saved.`.replace(/\s+/g, ' ').trim() })
+    if (!items.length) confirmWeakness(rem, ts)
+  }
+
+  /** The prerequisite sub-skill that explains a diagnosis, or null if the cause is in the activity's own objective. */
+  const suspectFor = (activityObjective: ObjectiveId, s: SubSkillId | null): SubSkillId | null => {
+    if (!s || !content.subSkills[s]) return null
+    const closure = content.closure[activityObjective]
+    const o = objOf(s)!
+    if (o !== activityObjective && closure.has(o)) return s
+    const f = content.subSkills[s].foundation
+    if (f && content.subSkills[f] && closure.has(objOf(f)!)) return f
+    return null
+  }
+
+  const sorted = events.map((e, i) => ({ e, i })).sort((x, y) => (x.e.ts < y.e.ts ? -1 : x.e.ts > y.e.ts ? 1 : x.i - y.i)).map((x) => x.e)
+
+  for (const ev of sorted) {
+    const ts = ev.ts
+    switch (ev.type) {
+      case 'lab_run':
+        labRuns++
+        break
+      case 'assist': {
+        const p = ev.payload
+        if (p.kind === 'reveal') { revealed.add(p.activityId); break }
+        const cur = (pendingAssist[p.activityId] ??= { hintMax: 0, visualizer: false })
+        if (p.kind === 'hint' && p.level) cur.hintMax = Math.max(cur.hintMax, p.level) as 0 | 1 | 2 | 3
+        if (p.kind === 'visualizer') cur.visualizer = true
+        break
+      }
+      case 'diagnostic_reset':
+        diagResponses.clear()
+        diagDone = false
+        assistance = null
+        refreshStatuses(ts, () => 'skill check restarted')
+        break
+      case 'diagnostic_response': {
+        const p = ev.payload
+        diagResponses.set(p.itemId, { itemId: p.itemId, objective: p.objective, subSkills: p.subSkills, correct: p.correct, skipped: p.skipped })
+        if (!p.correct && !p.skipped) for (const s of p.subSkills) if (subSkills[s]) { subSkills[s].errors++; subSkills[s].lastErrorAt = ts }
+        refreshStatuses(ts, () => 'skill check evidence')
+        break
+      }
+      case 'diagnostic_completed': {
+        diagDone = true
+        let c = 0
+        let n = 0
+        for (const o of content.sequence) {
+          const d = diagFor(o)
+          if (!d) continue
+          n += d.answered
+          c += d.correct
+          if (byObjective[o].length === 0) {
+            objectives[o].recommendedDifficulty = d.strong ? 'hard' : d.answered >= 2 && d.correct / d.answered >= 0.5 ? 'medium' : 'easy'
+            levelRun[o] = []
+          }
+        }
+        const pct = n ? c / n : 0
+        assistance = pct < 0.4 ? 'full' : pct < 0.75 ? 'moderate' : 'light'
+        const strong = content.sequence.filter((o) => diagFor(o)?.strong)
+        log({ ts, kind: 'diagnostic', reason: `Skill check finished: ${c} of ${n} answered items correct. Starting points were set per objective; nothing was marked as mastered.${strong.length ? ` Strong evidence in ${strong.map((o) => `SO ${o}`).join(', ')}: one independent Hard activity can verify each.` : ''}` })
+        refreshStatuses(ts, () => 'skill check')
+        break
+      }
+      case 'quickcheck_response': {
+        const p = ev.payload
+        quickCheckAnswers.total++
+        if (p.correct) quickCheckAnswers.correct++
+        const rem = remediations.find((r) => r.id === p.remediationId)
+        if (!rem || rem !== R.active || rem.stage !== 'confirm') break
+        rem.quickCheck.responses.push({ itemId: p.itemId, correct: p.correct })
+        if (!p.correct) {
+          log({ ts, kind: 'quick_check', objective: rem.objective, subSkill: rem.subSkill, remediationId: rem.id, reason: `Quick check on “${label(rem.subSkill)}” was not passed — the weakness is confirmed.` })
+          confirmWeakness(rem, ts)
+        } else if (rem.quickCheck.responses.length >= rem.quickCheck.items.length) {
+          rem.stage = 'slip'
+          rem.endedAt = ts
+          rem.outcome = 'Quick check passed — treated as a slip.'
+          R.active = null
+          const cur = (pendingAssist[rem.originActivityId] ??= { hintMax: 0, visualizer: false })
+          cur.hintMax = Math.max(cur.hintMax, 1) as 0 | 1 | 2 | 3
+          log({ ts, kind: 'quick_check', objective: rem.originObjective, subSkill: rem.subSkill, activityId: rem.originActivityId, remediationId: rem.id, reason: `Quick check on “${label(rem.subSkill)}” passed, so the error looks like a slip in the ${title(rem.originObjective)} challenge, not a gap in ${title(rem.objective)}. You stay on the original challenge with a targeted Level 1 hint (this try now counts as guided).` })
+        }
+        refreshStatuses(ts, () => undefined)
+        break
+      }
+      case 'attempt': {
+        const p = ev.payload
+        const act = content.activities[p.activityId]
+        if (!act) break
+        const o = p.objective
+        const rec = objectives[o]
+        const isRevealed = revealed.has(p.activityId) || p.assistance.revealed
+        const hintMax = Math.max(p.assistance.hintMax, pendingAssist[p.activityId]?.hintMax ?? 0)
+        const visualizer = p.assistance.visualizerBeforePass || !!pendingAssist[p.activityId]?.visualizer
+        const independent = p.passed && hintMax === 0 && !visualizer && !isRevealed
+        const a: AttemptView = { ...p, eventId: ev.id, ts, independent, guided: p.passed && !independent }
+        delete pendingAssist[p.activityId]
+        attempts.push(a)
+        byObjective[o]?.push(a)
+        // per-objective counters
+        rec.attempts++
+        rec.activitiesAttempted = new Set(byObjective[o].map((x) => x.activityId)).size
+        if (p.passed) rec.successes++
+        else rec.failures++
+        if (independent) {
+          rec.independentSuccesses++
+          if (!rec.independentByDifficulty[act.difficulty].includes(act.id)) rec.independentByDifficulty[act.difficulty].push(act.id)
+        } else if (p.passed) rec.guidedSuccesses++
+        if (hintMax > 0) { rec.hintUsage.tries++; rec.hintUsage.maxLevel = Math.max(rec.hintUsage.maxLevel, hintMax) }
+        if (p.passed) passed.add(p.activityId)
+        if (!p.passed && p.diagnosis.subSkill) {
+          const m = errorCounts[o]
+          m.set(p.diagnosis.subSkill, (m.get(p.diagnosis.subSkill) ?? 0) + 1)
+          rec.frequentErrors = [...m.entries()].sort((x, y) => y[1] - x[1]).map(([subSkill, count]) => ({ subSkill, count }))
+          const sr = subSkills[p.diagnosis.subSkill]
+          if (sr) { sr.errors++; sr.lastErrorAt = ts }
+        }
+        if (p.passed) {
+          for (const s of content.activitySkills[act.id] ?? []) {
+            const sr = subSkills[s]
+            if (!sr) continue
+            if (independent) { sr.independentSuccesses++; sr.lastIndependentAt = ts } else sr.guidedSuccesses++
+          }
+        }
+        // trace reveal: after two wrong predictions the visualizer unlocks and the answer counts as revealed
+        if (act.kind === 'trace' && !p.passed) {
+          const n = (traceFails.get(act.id) ?? 0) + 1
+          traceFails.set(act.id, n)
+          if (n >= 2) revealed.add(act.id)
+        }
+        if (p.passed && !independent) {
+          const why = hintMax ? `hints up to level ${hintMax}` : visualizer ? 'the visualizer was used before a correct prediction' : 'the answer had been revealed'
+          log({ ts, kind: 'guided_success', objective: o, activityId: act.id, reason: `Passed “${act.title}” with guidance (${why}). It counts as a guided success, not as independent competency.` })
+        }
+        if (independent && p.context === 'verification' && act.difficulty === 'hard') {
+          log({ ts, kind: 'verification', objective: o, activityId: act.id, reason: `Independent Hard success after strong skill-check evidence verifies ${title(o)} without repeating easier activities.` })
+        }
+
+        // ---- remediation progress
+        const rem = R.active as Remediation | null
+        if (rem) {
+          if (rem.stage === 'reinforce' && p.context === 'remediation' && independent && exercises(act.id, rem.subSkill, rem.objective)) {
+            rem.achieved++
+            objectives[rem.objective].reinforcement.achieved = rem.achieved
+            if (rem.achieved >= rem.needed) {
+              rem.stage = 'resume'
+              finishReinforcement(rem, ts, `developed after ${rem.achieved} independent successes`)
+              log({ ts, kind: 'resume_challenge', objective: rem.originObjective, subSkill: rem.subSkill, activityId: rem.originActivityId, remediationId: rem.id, reason: `“${label(rem.subSkill)}” developed (${rem.achieved} independent successes). Resume your original ${title(rem.originObjective)} challenge — your saved code is restored — to show you can apply it in context.` })
+            }
+          } else if (rem.stage === 'integration' && p.context === 'integration' && independent && exercises(act.id, rem.subSkill, rem.objective)) {
+            rem.integrationAchieved++
+            if (rem.integrationAchieved >= rem.integrationNeeded) {
+              rem.stage = 'resume'
+              log({ ts, kind: 'resume_challenge', objective: rem.originObjective, activityId: rem.originActivityId, remediationId: rem.id, reason: `Integration practice complete. Try your original ${title(rem.originObjective)} challenge again.` })
+            }
+          } else if (rem.stage === 'resume' && p.context === 'resume' && act.id === rem.originActivityId) {
+            rem.resumeAttempts++
+            objectives[rem.originObjective].integrated.resumed++
+            if (p.passed) {
+              rem.stage = 'done'
+              rem.endedAt = ts
+              rem.outcome = `Integrated competency confirmed: “${label(rem.subSkill)}” applied inside the ${title(rem.originObjective)} challenge.`
+              objectives[rem.originObjective].integrated.resumedPassed++
+              R.active = null
+              log({ ts, kind: 'integration_confirmed', objective: rem.originObjective, subSkill: rem.subSkill, activityId: act.id, remediationId: rem.id, reason: rem.outcome })
+            } else {
+              const other = suspectFor(o, p.diagnosis.subSkill)
+              if (other && other !== rem.subSkill) {
+                rem.stage = 'superseded'
+                rem.endedAt = ts
+                rem.outcome = `The resumed challenge failed on a different sub-skill (“${label(other)}”).`
+                R.active = null
+                openRemediation({ ...a, code: a.code ?? rem.originCode }, other, ts)
+              } else {
+                rem.stage = 'integration'
+                rem.integrationAchieved = 0
+                log({ ts, kind: 'continue_practice', objective: rem.originObjective, subSkill: rem.subSkill, remediationId: rem.id, reason: `The original challenge still fails after reinforcement, so the difficulty is in combining “${label(rem.subSkill)}” with ${title(rem.originObjective)}. Integration-focused practice comes next, then the challenge reopens.` })
+              }
+            }
+          }
+        }
+        // ---- cross-module remediation trigger
+        if (!R.active && !p.passed && (p.context === 'practice' || p.context === 'verification') && p.diagnosis.status === 'identified') {
+          const suspect = suspectFor(o, p.diagnosis.subSkill)
+          if (suspect) openRemediation(a, suspect, ts)
+          else if (p.diagnosis.subSkill) log({ ts, kind: 'continue_practice', objective: o, subSkill: p.diagnosis.subSkill, activityId: act.id, reason: `The evidence points to “${label(p.diagnosis.subSkill)}”, which belongs to this objective. Keep practising it here with targeted feedback.` })
+        }
+
+        // ---- difficulty adaptation (per objective, at the current level)
+        if (p.context !== 'resume' && act.difficulty === rec.recommendedDifficulty) {
+          levelRun[o].push(a)
+          const run = levelRun[o]
+          const di = DIFFS.indexOf(rec.recommendedDifficulty)
+          const lastFails = run.slice(-T.failsToStepDown)
+          const lastWins = run.slice(-T.successesToStepUp)
+          if (di > 0 && lastFails.length === T.failsToStepDown && lastFails.every((x) => !x.passed)) {
+            rec.recommendedDifficulty = DIFFS[di - 1]
+            levelRun[o] = []
+            log({ ts, kind: 'easier_activities', objective: o, reason: `${T.failsToStepDown} unsuccessful ${DIFFS[di]} attempts in a row on ${title(o)} → recommending ${rec.recommendedDifficulty} activities with more guidance.` })
+            log({ ts, kind: 'explain_concept', objective: o, reason: `A conceptual explanation of ${title(o)} is shown before the next activity.` })
+            log({ ts, kind: 'interactive_demo', objective: o, reason: `An interactive demonstration in the laboratory is recommended for ${title(o)}.` })
+          } else if (di < 2 && lastWins.length === T.successesToStepUp && lastWins.every((x) => x.independent)) {
+            rec.recommendedDifficulty = DIFFS[di + 1]
+            levelRun[o] = []
+            log({ ts, kind: 'increase_difficulty', objective: o, reason: `${T.successesToStepUp} independent successes in a row at ${DIFFS[di]} level on ${title(o)} → increasing difficulty to ${rec.recommendedDifficulty}.` })
+            log({ ts, kind: 'reduce_assistance', objective: o, reason: `Assistance is reduced at ${rec.recommendedDifficulty} level${rec.recommendedDifficulty === 'hard' ? ' (no hints or voiceover)' : ' (hint levels 1–2)'}.` })
+          }
+        }
+
+        // ---- regression after reaching Applying Independently
+        if (rec.reinforcement.active && rec.reinforcement.source === 'regression') {
+          if (independent) {
+            rec.reinforcement.achieved++
+            if (rec.reinforcement.achieved >= rec.reinforcement.needed) {
+              const h = rec.reinforcementHistory[rec.reinforcementHistory.length - 1]
+              if (h && !h.endedAt) { h.endedAt = ts; h.outcome = 'reinforced' }
+              rec.reinforcement = { active: false, needed: 0, achieved: 0 }
+            }
+          }
+        } else if (!rec.reinforcement.active && rec.reachedApplying && p.context !== 'remediation') {
+          const last = byObjective[o].slice(-2)
+          if (last.length === 2 && last.every((x) => !x.passed && x.submissionNo === 1)) {
+            const reason = 'two unsuccessful first attempts in a row after reaching Applying Independently'
+            rec.reinforcement = { active: true, reason, since: ts, source: 'regression', needed: T.reinforceSuccesses, achieved: 0 }
+            rec.reinforcementHistory.push({ remediationId: '', subSkill: last[1].diagnosis.subSkill ?? '', reason, startedAt: ts })
+          }
+        }
+        refreshStatuses(ts, (x) => (x === o ? (p.passed ? (independent ? 'independent success' : 'guided success') : 'unsuccessful attempt') : undefined))
+        break
+      }
+    }
+  }
+
+  // sub-skill status
+  const act = R.active as Remediation | null
+  for (const sr of Object.values(subSkills)) {
+    const lastInd = sr.lastIndependentAt
+    if (act && act.subSkill === sr.id && (act.stage === 'reinforce' || act.stage === 'integration')) sr.status = 'reinforcing'
+    else if (sr.lastErrorAt && (!lastInd || lastInd < sr.lastErrorAt)) sr.status = 'weak'
+    else if (sr.independentSuccesses >= T.reinforceSuccesses) sr.status = 'developed'
+    else if (sr.independentSuccesses + sr.guidedSuccesses > 0) sr.status = 'shown'
+    else sr.status = 'not_seen'
+    delete sr.lastIndependentAt
+  }
+
+  const responses = [...diagResponses.values()]
+  const weakSubSkills = [...new Set(responses.filter((r) => !r.correct && !r.skipped).flatMap((r) => r.subSkills))]
+  const perObjective: LearnerModel['diagnostic']['perObjective'] = {}
+  for (const o of content.sequence) { const d = diagFor(o); if (d) perObjective[o] = d }
+  const missingPrerequisites = content.sequence.filter((o) => {
+    const d = perObjective[o]
+    return d && d.answered > 0 && d.correct === 0 && content.sequence.some((x) => content.objectives[x].prereqs.includes(o))
+  })
+
+  return {
+    thresholds: T,
+    attempts,
+    objectives,
+    subSkills,
+    diagnostic: { done: diagDone, responses, perObjective, weakSubSkills, missingPrerequisites, assistance },
+    remediations,
+    remediation: R.active && ACTIVE_STAGES.has((R.active as Remediation).stage) ? R.active : null,
+    decisions,
+    passedActivities: passed,
+    revealed,
+    pendingAssist,
+    quickCheckAnswers,
+    labRuns,
+  }
+}

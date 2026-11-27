@@ -1,0 +1,4 @@
+# Normalize line endings inside FRONTEND/ for a mixed Windows/macOS/Linux team.
+* text=auto eol=lf
+*.png binary
+*.ico binary

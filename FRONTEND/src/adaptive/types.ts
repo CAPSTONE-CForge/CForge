@@ -1,0 +1,169 @@
+// Types for the adaptive engine. The engine is a pure function:
+//   buildModel(events, content, thresholds) → LearnerModel
+// It imports nothing from React, storage or the content bank, so the backend can run the same rules.
+import type {
+  ActivityKind,
+  AttemptContext,
+  AttemptPayload,
+  CompetencyStatus,
+  Difficulty,
+  ItemPurpose,
+  ModuleId,
+  ObjectiveId,
+  SubSkillId,
+  Thresholds,
+} from '../services/api/types'
+
+export type EngineObjective = { id: ObjectiveId; module: ModuleId; kind: 'technical' | 'integrated'; title: string; prereqs: ObjectiveId[] }
+export type EngineSubSkill = { id: SubSkillId; objective: ObjectiveId; label: string; foundation?: SubSkillId; demo?: string }
+export type EngineActivity = { id: string; objective: ObjectiveId; difficulty: Difficulty; kind: ActivityKind; title: string; skillsUsed: SubSkillId[]; testSkills: SubSkillId[][]; checkSkills: SubSkillId[][] }
+export type EngineItem = { id: string; purpose: ItemPurpose; objective: ObjectiveId; subSkills: SubSkillId[] }
+
+/** Content as the engine sees it, with precomputed indices. Build it with `indexContent`. */
+export type EngineContent = {
+  sequence: ObjectiveId[]
+  objectives: Record<ObjectiveId, EngineObjective>
+  subSkills: Record<SubSkillId, EngineSubSkill>
+  activities: Record<string, EngineActivity>
+  items: Record<string, EngineItem>
+  byObjective: Record<ObjectiveId, EngineActivity[]>
+  /** All prerequisites, direct and indirect. */
+  closure: Record<ObjectiveId, Set<ObjectiveId>>
+  /** Every sub-skill an activity exercises (skillsUsed ∪ test tags ∪ check tags). */
+  activitySkills: Record<string, Set<SubSkillId>>
+  totalActivities: number
+}
+
+export type AttemptView = AttemptPayload & {
+  eventId: string
+  ts: string
+  /** Passed without hints, without the visualizer before passing, and without a revealed answer. */
+  independent: boolean
+  guided: boolean
+}
+
+export type DiagnosticObjective = { total: number; answered: number; correct: number; skipped: number; strong: boolean }
+
+export type DiagnosticSummary = {
+  done: boolean
+  responses: { itemId: string; objective: ObjectiveId; subSkills: SubSkillId[]; correct: boolean; skipped: boolean }[]
+  perObjective: Partial<Record<ObjectiveId, DiagnosticObjective>>
+  weakSubSkills: SubSkillId[]
+  missingPrerequisites: ObjectiveId[]
+  assistance: 'full' | 'moderate' | 'light' | null
+}
+
+export type ReinforcementEntry = { remediationId: string; subSkill: SubSkillId; reason: string; startedAt: string; endedAt?: string; outcome?: string }
+
+export type CompetencyRecord = {
+  objective: ObjectiveId
+  status: CompetencyStatus
+  recommendedDifficulty: Difficulty
+  activitiesAttempted: number
+  attempts: number
+  successes: number
+  failures: number
+  independentSuccesses: number
+  guidedSuccesses: number
+  /** Distinct activities passed independently, by difficulty. */
+  independentByDifficulty: Record<Difficulty, string[]>
+  frequentErrors: { subSkill: SubSkillId; count: number }[]
+  hintUsage: { tries: number; maxLevel: number }
+  prerequisites: ObjectiveId[]
+  integrated: { resumed: number; resumedPassed: number }
+  reachedApplying: boolean
+  verifiedByHard: boolean
+  diagnostic?: DiagnosticObjective
+  /** Set while the objective needs reinforcement, with the reason shown to the student. */
+  reinforcement: { active: boolean; reason?: string; since?: string; source?: 'remediation' | 'regression'; needed: number; achieved: number }
+  reinforcementHistory: ReinforcementEntry[]
+}
+
+export type SubSkillRecord = {
+  id: SubSkillId
+  independentSuccesses: number
+  guidedSuccesses: number
+  errors: number
+  lastErrorAt?: string
+  status: 'not_seen' | 'shown' | 'weak' | 'reinforcing' | 'developed'
+}
+
+export type RemediationStage = 'confirm' | 'reinforce' | 'integration' | 'resume' | 'done' | 'slip' | 'superseded'
+
+export type Remediation = {
+  id: string
+  originAttemptId: string
+  originActivityId: string
+  originObjective: ObjectiveId
+  originCode: string
+  subSkill: SubSkillId
+  objective: ObjectiveId
+  /** The sub-skill the evidence named before it was traced to a prerequisite (may equal subSkill). */
+  diagnosedSubSkill: SubSkillId
+  reason: string
+  stage: RemediationStage
+  quickCheck: { items: string[]; responses: { itemId: string; correct: boolean }[] }
+  /** The skill had been applied independently before, so contextualized practice is preferred. */
+  contextual: boolean
+  needed: number
+  achieved: number
+  integrationNeeded: number
+  integrationAchieved: number
+  resumeAttempts: number
+  startedAt: string
+  endedAt?: string
+  outcome?: string
+}
+
+export type DecisionKind =
+  | 'continue_practice'
+  | 'explain_concept'
+  | 'interactive_demo'
+  | 'easier_activities'
+  | 'increase_difficulty'
+  | 'reduce_assistance'
+  | 'revisit_prerequisite'
+  | 'integrated_challenge'
+  | 'resume_challenge'
+  // records that are not recommendations
+  | 'status_change'
+  | 'diagnostic'
+  | 'quick_check'
+  | 'guided_success'
+  | 'verification'
+  | 'integration_confirmed'
+
+export type Decision = { ts: string; kind: DecisionKind; reason: string; objective?: ObjectiveId; subSkill?: SubSkillId; activityId?: string; remediationId?: string }
+
+export type LearnerModel = {
+  thresholds: Thresholds
+  attempts: AttemptView[]
+  objectives: Record<ObjectiveId, CompetencyRecord>
+  subSkills: Record<SubSkillId, SubSkillRecord>
+  diagnostic: DiagnosticSummary
+  remediations: Remediation[]
+  /** The active remediation (stage confirm/reinforce/integration/resume), if any. */
+  remediation: Remediation | null
+  decisions: Decision[]
+  passedActivities: Set<string>
+  /** Trace activities whose answer has been revealed (visualizer unlocked after repeated wrong tries). */
+  revealed: Set<string>
+  /** Assistance opened since the last attempt, per activity. */
+  pendingAssist: Record<string, { hintMax: 0 | 1 | 2 | 3; visualizer: boolean }>
+  quickCheckAnswers: { correct: number; total: number }
+  labRuns: number
+}
+
+export type Recommendation = {
+  kind: 'diagnostic' | 'quick_check' | 'reinforce' | 'integration' | 'resume' | 'practice' | 'verification' | 'integrated' | 'done'
+  decision: DecisionKind
+  title: string
+  reason: string
+  action: string
+  route: string
+  activityId?: string
+  objective?: ObjectiveId
+  subSkill?: SubSkillId
+}
+
+export type ActivityAccess = { allowed: boolean; readOnly: boolean; context: AttemptContext | null; reason: string }

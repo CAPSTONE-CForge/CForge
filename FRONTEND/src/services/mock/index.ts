@@ -1,0 +1,193 @@
+// Mock implementations of every service. They behave like the real API (same DTOs, same errors, same
+// single write path for attempts) but store everything in this browser.
+import type {
+  AttemptPayload,
+  CatalogDTO,
+  ClientEventInput,
+  DraftDTO,
+  EvaluationRequest,
+  EvaluationResponse,
+  HintRequest,
+  HintResponse,
+  ItemEvaluationRequest,
+  ItemEvaluationResponse,
+  LoginRequest,
+  ProgressEventDTO,
+  RegisterRequest,
+  SessionDTO,
+  SettingsDTO,
+  StudentDTO,
+  TutorAnswerDTO,
+  TutorAskRequest,
+} from '../api/types'
+import type { AuthService, ContentService, EvaluationService, ProgressService, Services, TutorService } from '../interfaces'
+import { computeAssistance } from '../assistance'
+import { MockDb, browserStore, hashPassword, uuid, type KeyValueStore } from './db'
+import { hintFor, answerFor } from './tutorRules'
+import { LABS } from '../../content/labs'
+
+type Server = typeof import('../../content/server')
+let serverP: Promise<Server> | undefined
+const server = () => (serverP ??= import('../../content/server'))
+
+const CLIENT_EVENTS = new Set(['assist', 'diagnostic_completed', 'diagnostic_reset', 'lab_run'])
+const SESSION_DAYS = 30
+
+class MockAuth implements AuthService {
+  db: MockDb
+  constructor(db: MockDb) { this.db = db }
+  async register(req: RegisterRequest): Promise<SessionDTO> {
+    const email = req.email.trim().toLowerCase()
+    const displayName = req.displayName.trim()
+    if (!displayName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) this.db.fail('VALIDATION', 'Enter your name and a valid email address.', 422)
+    if (req.password.length < 8) this.db.fail('VALIDATION', 'Use a password with at least 8 characters.', 422)
+    const accounts = this.db.accounts()
+    if (accounts.some((a) => a.email === email)) this.db.fail('CONFLICT', 'An account with this email already exists. Sign in instead.', 409)
+    const salt = uuid()
+    const student: StudentDTO = { id: uuid(), displayName, email, createdAt: new Date().toISOString(), demo: req.demo ?? null }
+    accounts.push({ ...student, salt, passwordHash: await hashPassword(req.password, salt) })
+    this.db.saveAccounts(accounts)
+    return this.start(student)
+  }
+  async login(req: LoginRequest): Promise<SessionDTO> {
+    const email = req.email.trim().toLowerCase()
+    const acc = this.db.accounts().find((a) => a.email === email)
+    if (!acc || (await hashPassword(req.password, acc.salt)) !== acc.passwordHash) this.db.fail('UNAUTHORIZED', 'The email or password is not correct.', 401)
+    const { passwordHash: _h, salt: _s, ...student } = acc
+    return this.start(student)
+  }
+  private start(student: StudentDTO): SessionDTO {
+    const expiresAt = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString()
+    const token = uuid()
+    this.db.setSession({ token, studentId: student.id, expiresAt })
+    return { token, expiresAt, student }
+  }
+  async logout() { this.db.setSession(null) }
+  async current() { return this.db.currentStudent() }
+}
+
+class MockContent implements ContentService {
+  db: MockDb
+  private cache?: CatalogDTO
+  constructor(db: MockDb) { this.db = db }
+  async catalog() {
+    if (!this.cache) this.cache = (await server()).buildCatalog()
+    return this.cache
+  }
+  async activity(id: string) {
+    const s = await server()
+    const a = s.ACT[id]
+    if (!a) this.db.fail('NOT_FOUND', `Activity ${id} does not exist.`, 404)
+    return s.toActivityDTO(a)
+  }
+  async labs() { return LABS }
+}
+
+class MockProgress implements ProgressService {
+  db: MockDb
+  constructor(db: MockDb) { this.db = db }
+  async events() { return this.db.events(this.db.requireStudent().id) }
+  async append(list: ClientEventInput[]): Promise<ProgressEventDTO[]> {
+    const id = this.db.requireStudent().id
+    for (const e of list) if (!CLIENT_EVENTS.has(e.type)) this.db.fail('VALIDATION', `Event type ${e.type} is written by the server.`, 422)
+    return list.map((e) => this.db.append(id, e.type, e.payload as never))
+  }
+  async drafts() { return this.db.drafts(this.db.requireStudent().id) }
+  async saveDraft(activityId: string, code: string): Promise<DraftDTO> {
+    const d = { activityId, code, updatedAt: new Date().toISOString() }
+    this.db.saveDraft(this.db.requireStudent().id, d)
+    return d
+  }
+  async settings() { return this.db.settings(this.db.requireStudent().id) }
+  async saveSettings(s: SettingsDTO) {
+    this.db.saveSettings(this.db.requireStudent().id, s)
+    return s
+  }
+  async reset() { this.db.resetProgress(this.db.requireStudent().id) }
+}
+
+const SUBMISSION_FOR: Record<string, string> = { code: 'code', fix: 'code', trace: 'trace', build: 'build', memory: 'memory' }
+
+class MockEvaluation implements EvaluationService {
+  db: MockDb
+  constructor(db: MockDb) { this.db = db }
+  async evaluate(req: EvaluationRequest): Promise<EvaluationResponse> {
+    const student = this.db.requireStudent()
+    const s = await server()
+    const a = s.ACT[req.activityId]
+    if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
+    if (SUBMISSION_FOR[a.kind] !== req.submission.kind) this.db.fail('VALIDATION', `A ${a.kind} activity expects a ${SUBMISSION_FOR[a.kind]} submission.`, 422)
+    const events = this.db.events(student.id)
+    const submissionNo = events.filter((e) => e.type === 'attempt' && e.payload.activityId === a.id).length + 1
+    const evaluation = s.grade({ activity: a, submission: req.submission, context: req.context, submissionNo, id: uuid(), now: new Date().toISOString() })
+    const payload: AttemptPayload = {
+      evaluationId: evaluation.id,
+      activityId: a.id,
+      objective: a.so,
+      difficulty: a.diff,
+      kind: a.kind,
+      context: req.context,
+      ...(req.remediationId ? { remediationId: req.remediationId } : {}),
+      submissionNo,
+      passed: evaluation.passed,
+      compiled: evaluation.compiled,
+      testsPassed: evaluation.tests.filter((t) => t.passed).length,
+      testsTotal: evaluation.tests.length,
+      checksPassed: evaluation.checks.filter((c) => c.passed).length,
+      checksTotal: evaluation.checks.length,
+      passedSkills: evaluation.bySubSkill.filter((x) => x.failed === 0).map((x) => x.subSkill),
+      failedSkills: evaluation.bySubSkill.filter((x) => x.failed > 0).map((x) => x.subSkill),
+      diagnosis: evaluation.diagnosis,
+      ...(evaluation.trace ? { traceAccuracy: evaluation.trace.accuracy } : {}),
+      ...(req.submission.kind === 'code' ? { code: req.submission.code } : {}),
+      assistance: computeAssistance(events, a.id, a.kind),
+    }
+    const event = this.db.append(student.id, 'attempt', payload)
+    this.db.saveEvaluation(student.id, evaluation)
+    return { evaluation, event }
+  }
+  async evaluateItem(req: ItemEvaluationRequest): Promise<ItemEvaluationResponse> {
+    const student = this.db.requireStudent()
+    const s = await server()
+    const item = s.ITEM[req.itemId]
+    if (!item) this.db.fail('NOT_FOUND', `Item ${req.itemId} does not exist.`, 404)
+    if (req.response.kind !== 'skip' && req.response.kind !== item.type) this.db.fail('VALIDATION', `Item ${item.id} expects a ${item.type} response.`, 422)
+    if (req.remediationId && req.response.kind === 'skip') this.db.fail('VALIDATION', 'The quick check cannot be skipped.', 422)
+    const g = s.gradeItem(item, req.response)
+    const event = req.remediationId
+      ? this.db.append(student.id, 'quickcheck_response', { remediationId: req.remediationId, itemId: item.id, subSkill: item.subSkills[0], correct: g.correct, response: g.response })
+      : this.db.append(student.id, 'diagnostic_response', { itemId: item.id, objective: item.so, subSkills: item.subSkills, correct: g.correct, skipped: g.skipped, response: g.response })
+    return { correct: g.correct, skipped: g.skipped, feedback: g.feedback, output: g.output, event }
+  }
+}
+
+class MockTutor implements TutorService {
+  db: MockDb
+  constructor(db: MockDb) { this.db = db }
+  async hint(req: HintRequest): Promise<HintResponse> {
+    const student = this.db.requireStudent()
+    const s = await server()
+    const a = s.ACT[req.activityId]
+    if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
+    const max = a.diff === 'easy' ? 3 : a.diff === 'medium' ? 2 : 0
+    if (req.level > max) this.db.fail('FORBIDDEN', a.diff === 'hard' ? 'Hints are switched off for Hard activities so the result shows independent skill.' : `Hint level ${req.level} is not available at ${a.diff} level.`, 403)
+    const ev = req.evaluationId ? this.db.evaluations(student.id).find((e) => e.id === req.evaluationId) : undefined
+    const hint = hintFor(s, a, req.level, ev, req.line)
+    const event = this.db.append(student.id, 'assist', { activityId: a.id, kind: 'hint', level: req.level, source: 'student' })
+    return { hint, event }
+  }
+  async ask(req: TutorAskRequest): Promise<TutorAnswerDTO> {
+    const student = this.db.requireStudent()
+    const s = await server()
+    const a = s.ACT[req.activityId]
+    if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
+    if (a.diff === 'hard') this.db.fail('FORBIDDEN', 'Tutor questions are switched off while you work on a Hard activity.', 403)
+    const ev = req.evaluationId ? this.db.evaluations(student.id).find((e) => e.id === req.evaluationId) : undefined
+    return { text: answerFor(s, a, req, ev), simulated: true }
+  }
+}
+
+export function createMockServices(kv: KeyValueStore = browserStore()): Services & { content: MockContent; db: MockDb } {
+  const db = new MockDb(kv)
+  return { mode: 'mock', db, auth: new MockAuth(db), content: new MockContent(db), progress: new MockProgress(db), evaluation: new MockEvaluation(db), tutor: new MockTutor(db) }
+}
