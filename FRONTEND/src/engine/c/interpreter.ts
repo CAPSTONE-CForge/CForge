@@ -43,6 +43,15 @@ export type Snapshot = {
   out: string
   kind: 'stmt' | 'enter' | 'return' | 'cond' | 'error' | 'end'
 }
+/** Structured execution events (always collected, even without snapshots). Used to compare a student's
+ *  run with the reference run step by step (trace-divergence diagnosis). */
+export type TraceEvent =
+  | { k: 'call'; fn: string; depth: number; line: number; args: string[]; viaPointer?: boolean }
+  | { k: 'ret'; fn: string; depth: number; line: number; value?: string }
+  | { k: 'write'; fn: string; depth: number; line: number; target: string; owner: string; value: string; via: 'direct' | 'pointer' | 'init'; region: 'stack' | 'heap' | 'global' | 'str' | 'code' }
+  | { k: 'out'; fn: string; depth: number; line: number; text: string }
+  | { k: 'heap'; fn: string; depth: number; line: number; op: 'malloc' | 'calloc' | 'realloc' | 'free'; size?: number; block: string }
+  | { k: 'input'; fn: string; depth: number; line: number; target: string; value: string }
 export type RunResult = {
   ok: boolean
   compileErrors: Diag[]
@@ -53,6 +62,7 @@ export type RunResult = {
   truncated: boolean
   exitCode?: number
   leaks: number
+  trace: TraceEvent[]
 }
 
 const GARBAGE_PTR = 0xcccccccc
@@ -77,7 +87,7 @@ class ContSig {}
 
 const BUILTINS = new Set([
   'printf', 'puts', 'putchar', 'malloc', 'calloc', 'realloc', 'free', 'strlen', 'strcpy', 'strncpy', 'strcmp', 'strcat',
-  'abs', 'toupper', 'tolower', 'isdigit', 'isalpha', 'isupper', 'islower', 'isspace', 'sqrt', 'pow', 'fabs', 'exit', 'scanf', 'memset',
+  'abs', 'toupper', 'tolower', 'isdigit', 'isalpha', 'isupper', 'islower', 'isspace', 'sqrt', 'pow', 'fabs', 'exit', 'scanf', 'getchar', 'memset',
 ])
 
 export function hex(a: number) {
@@ -101,7 +111,7 @@ function fmtNum(t: CType, v: number) {
 export type RunOptions = { maxSteps?: number; maxSnapshots?: number; record?: boolean; stdin?: string }
 
 export function runC(src: string, opts: RunOptions = {}): RunResult {
-  const res: RunResult = { ok: false, compileErrors: [], warnings: [], output: '', snapshots: [], truncated: false, leaks: 0 }
+  const res: RunResult = { ok: false, compileErrors: [], warnings: [], output: '', snapshots: [], truncated: false, leaks: 0, trace: [] }
   let prog: Program
   try {
     prog = parse(src)
@@ -238,12 +248,21 @@ class Machine {
   curLine = 0
   out = ''
 
+  input = ''
+  inPos = 0
+  /** Record a structured trace event (fn/depth/line default to the current position). */
+  ev(e: Record<string, unknown>) {
+    if (this.res.trace.length > 20000) return
+    this.res.trace.push({ fn: this.frame?.fn.name ?? 'main', depth: this.frames.length, line: this.curLine, ...e } as TraceEvent)
+  }
+
   constructor(p: Program, res: RunResult, opts: RunOptions) {
     this.p = p
     this.res = res
     this.maxSteps = opts.maxSteps ?? 200000
     this.maxSnaps = opts.maxSnapshots ?? 1200
     this.record = opts.record ?? true
+    this.input = opts.stdin ?? ''
     let a = CODE_BASE
     for (const name of p.funcs.keys()) {
       this.fnAddr.set(name, a)
@@ -503,6 +522,19 @@ class Machine {
     if (t.k === 'ptr') return this.ptrText(c.v)
     return fmtNum(t, c.v)
   }
+  /** Address-free representation of a value, so student and reference runs can be compared. */
+  repr(t: CType, v: Val): string {
+    if (t.k === 'ptr') return this.ptrRepr(v.v)
+    if (t.k === 'struct') return v.sv ? `{${v.sv.join(',')}}` : '{…}'
+    return fmtNum(t, v.v)
+  }
+  ptrRepr(v: number) {
+    if (v === 0) return 'NULL'
+    if (v === GARBAGE_PTR) return '?'
+    const fn = this.fnByAddr.get(v)
+    if (fn) return `&${fn}`
+    return `&${this.labelOf(v)}`
+  }
   ptrText(v: number) {
     if (v === 0) return 'NULL'
     if (v === GARBAGE_PTR) return '? (garbage)'
@@ -553,6 +585,7 @@ class Machine {
         res.compileErrors.push({ code: e.code, msg: e.message, line: e.line, severity: 'error' })
         res.snapshots = []
         res.output = ''
+        res.trace = []
         return
       } else if (e instanceof ExitSig) {
         res.ok = true
@@ -802,6 +835,7 @@ class Machine {
         ? 'Program starts in main'
         : `Called ${fd.name}: a new stack frame is created${parts.length ? '. Parameters receive copies: ' + parts.join(', ') : ''}`,
     )
+    this.ev({ k: 'call', fn: fd.name, depth: this.frames.length, line, args: fd.params.map((p, i) => this.repr(p.t, conv[i])) })
     this.snap('enter', fd.line)
     let ret: Val | undefined
     try {
@@ -822,6 +856,7 @@ class Machine {
         throw e
       }
     }
+    this.ev({ k: 'ret', fn: fd.name, depth: this.frames.length, line: this.curLine, value: ret && fd.ret.k !== 'void' ? this.repr(fd.ret, ret) : undefined })
     // pop frame
     for (const sc of f.scopes) for (const b of sc.values()) if (b.region.kind === 'stack') b.region.alive = false
     for (const r of this.regions) if (r.frameId === f.id) r.alive = false
@@ -898,10 +933,18 @@ class Machine {
         const s = this.format(fmt, vals.slice(1), e)
         this.out += s
         this.events.push(`Printed ${JSON.stringify(s)}`)
+        this.ev({ k: 'out', text: s, line })
         return { t: { k: 'int' }, v: s.length }
       }
-      case 'puts': { const s = this.cstr(a()[0].v) + '\n'; this.out += s; this.events.push(`Printed ${JSON.stringify(s)}`); return { t: { k: 'int' }, v: 1 } }
-      case 'putchar': { const c = a()[0].v; const s = String.fromCharCode(c & 0xff); this.out += s; this.events.push(`Printed ${JSON.stringify(s)}`); return { t: { k: 'int' }, v: c } }
+      case 'puts': { const s = this.cstr(a()[0].v) + '\n'; this.out += s; this.events.push(`Printed ${JSON.stringify(s)}`); this.ev({ k: 'out', text: s, line }); return { t: { k: 'int' }, v: 1 } }
+      case 'putchar': { const c = a()[0].v; const s = String.fromCharCode(c & 0xff); this.out += s; this.events.push(`Printed ${JSON.stringify(s)}`); this.ev({ k: 'out', text: s, line }); return { t: { k: 'int' }, v: c } }
+      case 'getchar': {
+        if (this.inPos >= this.input.length) { this.events.push('getchar() reached the end of the input (EOF = -1)'); return { t: { k: 'int' }, v: -1 } }
+        const c = this.input.charCodeAt(this.inPos++)
+        this.events.push(`getchar() read ${JSON.stringify(String.fromCharCode(c))} from the input`)
+        return { t: { k: 'int' }, v: c }
+      }
+      case 'scanf': return this.scanf(e)
       case 'malloc': case 'calloc': {
         const vals = a()
         const n = name === 'calloc' ? vals[0].v * vals[1].v : vals[0].v
@@ -910,6 +953,7 @@ class Machine {
         const r = this.newRegion('heap', n, 8, String(this.heapSeq++))
         if (name === 'calloc') for (let i = 0; i < n; i++) this.cells.set(r.base + i, { t: { k: 'char' }, v: 0 })
         this.events.push(`${name} reserved ${n} bytes on the heap at ${hex(r.base)} (block #${r.label})`)
+        this.ev({ k: 'heap', op: name, size: n, block: `#${r.label}`, line })
         if (name === 'malloc' && e.args[0] && !/sizeof/.test(exprText(e.args[0]))) {
           this.res.warnings.push({ code: 'W_MALLOC_NO_SIZEOF', msg: `malloc(${exprText(e.args[0])}) asks for ${n} bytes. If you need ${n} elements, multiply by sizeof(type).`, line, severity: 'warning' })
         }
@@ -926,6 +970,7 @@ class Machine {
           old.alive = false
         }
         this.events.push(`realloc moved the data into a new ${n}-byte block at ${hex(r.base)}${old ? ` and released the old block #${old.label}` : ''}`)
+        this.ev({ k: 'heap', op: 'realloc', size: n, block: `#${r.label}`, line })
         return { t: { k: 'ptr', to: { k: 'void' } }, v: r.base }
       }
       case 'free': {
@@ -934,6 +979,7 @@ class Machine {
         const r = this.heapBlock(pv, 'free')
         r.alive = false
         this.events.push(`Released heap block #${r.label} (${r.size} bytes) at ${hex(r.base)}. Pointers to it are now dangling.`)
+        this.ev({ k: 'heap', op: 'free', size: r.size, block: `#${r.label}`, line })
         return { t: { k: 'void' }, v: 0 }
       }
       case 'strlen': return { t: { k: 'int' }, v: this.cstr(a()[0].v).length }
@@ -965,10 +1011,67 @@ class Machine {
       case 'islower': { const c = a()[0].v; return { t: { k: 'int' }, v: c >= 97 && c <= 122 ? 1 : 0 } }
       case 'isspace': { const c = a()[0].v; return { t: { k: 'int' }, v: c === 32 || (c >= 9 && c <= 13) ? 1 : 0 } }
       case 'exit': throw new ExitSig(a()[0]?.v ?? 0)
-      case 'scanf': throw new CompileError('E_UNSUPPORTED', 'scanf (keyboard input) is not available in the CForge simulator — the tests call your functions with prepared values instead', line)
     }
     throw new CompileError('E_UNDECLARED', `unknown function '${name}'`, line)
   }
+  /** scanf with %d %i %u %ld %f %lf %c %s and literal text. Reads from RunOptions.stdin. */
+  scanf(e: Expr & { k: 'call' }): Val {
+    const line = e.line
+    if (!e.args.length) throw new CompileError('E_ARG_COUNT', 'scanf needs a format string', line)
+    const fmt = this.cstr(this.rv(e.args[0]).v)
+    const specs = [...fmt.matchAll(/%(\*?)(\d*)(hh|h|ll|l|L)?([diufFeEgGcs%])/g)].filter((m) => m[4] !== '%' && !m[1])
+    // every conversion needs an address — check them all before reading anything (like a compiler would)
+    const targets = specs.map((m, i) => {
+      const argE = e.args[i + 1]
+      if (!argE) throw new CompileError('E_ARG_COUNT', `scanf: '%${m[4]}' has no matching argument`, line)
+      const v = this.rv(argE)
+      if (v.t.k !== 'ptr') {
+        throw new CompileError('E_SCANF_NOT_ADDRESS', `scanf argument ${i + 2} must be an address: scanf stores what it reads into a variable, so it needs &${argE.k === 'id' ? argE.name : 'variable'}, not its value`, line)
+      }
+      return { v, spec: m[4], width: m[2] ? +m[2] : undefined, argE }
+    })
+    const inp = this.input
+    let count = 0
+    let ti = 0
+    const skipWs = () => { while (this.inPos < inp.length && /\s/.test(inp[this.inPos])) this.inPos++ }
+    for (let i = 0; i < fmt.length; i++) {
+      const ch = fmt[i]
+      if (/\s/.test(ch)) { skipWs(); continue }
+      if (ch !== '%') { if (inp[this.inPos] === ch) { this.inPos++; continue } break }
+      const m = /^%(\*?)(\d*)(hh|h|ll|l|L)?([diufFeEgGcs%])/.exec(fmt.slice(i))
+      if (!m) break
+      i += m[0].length - 1
+      if (m[4] === '%') { skipWs(); if (inp[this.inPos] === '%') { this.inPos++; continue } break }
+      const tgt = m[1] ? undefined : targets[ti++]
+      if (m[4] !== 'c') skipWs()
+      if (this.inPos >= inp.length) return { t: { k: 'int' }, v: count === 0 ? -1 : count }
+      let text = ''
+      if (m[4] === 'c') text = inp[this.inPos++]
+      else if (m[4] === 's') { while (this.inPos < inp.length && !/\s/.test(inp[this.inPos]) && (!m[2] || text.length < +m[2])) text += inp[this.inPos++] }
+      else {
+        const re = /[diu]/.test(m[4]) ? /^[+-]?\d+/ : /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/
+        const mm = re.exec(inp.slice(this.inPos))
+        if (!mm) break
+        text = mm[0]
+        this.inPos += text.length
+      }
+      if (!tgt) continue
+      const to = (tgt.v.t as { to: CType }).to
+      const label = m[4] === 's' ? this.labelOf(tgt.v.v).replace(/\[0\]$/, '') : this.labelOf(tgt.v.v)
+      if (m[4] === 's') {
+        for (let k = 0; k < text.length; k++) this.writeScalar(tgt.v.v + k, { k: 'char' }, text.charCodeAt(k))
+        this.writeScalar(tgt.v.v + text.length, { k: 'char' }, 0)
+      } else {
+        const num = m[4] === 'c' ? text.charCodeAt(0) : Number(text)
+        this.storeRaw({ addr: tgt.v.v, t: to.k === 'void' ? { k: 'int' } : to, isConst: false, name: label }, { t: /[fFeEgG]/.test(m[4]) ? { k: 'double' } : { k: 'int' }, v: num }, tgt.argE)
+      }
+      this.ev({ k: 'input', target: label, value: text, line })
+      this.events.push(`scanf read ${JSON.stringify(text)} from the input into ${label}`)
+      count++
+    }
+    return { t: { k: 'int' }, v: count }
+  }
+
   heapBlock(pv: number, who: string): Region {
     const r = this.regionAt(pv)
     if (!r || r.kind !== 'heap') throw new RuntimeErr('E_FREE_INVALID', `${who}() was given ${this.ptrText(pv)}, which is not memory from malloc()`, this.curLine)
@@ -1129,6 +1232,8 @@ class Machine {
     if (l.t.k === 'struct') {
       const cv = this.convertFor(l.t, v, e, 'assign')
       this.writeStruct(l.addr, l.t, cv.sv!)
+      const r = this.regionAt(l.addr)
+      this.ev({ k: 'write', target: this.labelOf(l.addr), owner: r?.owner ?? r?.kind ?? '?', value: this.repr(l.t, cv), via: this.quiet ? 'init' : 'direct', region: r?.kind ?? 'stack' })
       return
     }
     const cv = this.convertFor(l.t, v, e, 'assign')
@@ -1143,6 +1248,7 @@ class Machine {
     const newText = l.t.k === 'ptr' ? this.ptrText(cv.v) : fmtNum(l.t, cv.v)
     const oldText = before === undefined ? '?' : l.t.k === 'ptr' ? this.ptrText(before) : fmtNum(l.t, before)
     const viaPtr = (r.kind === 'stack' && cur && r.frameId !== cur.id) || r.kind === 'heap'
+    this.ev({ k: 'write', target: label, owner: r.owner ?? r.kind, value: l.t.k === 'ptr' ? this.ptrRepr(cv.v) : fmtNum(l.t, cv.v), via: this.quiet ? 'init' : viaPtr ? 'pointer' : 'direct', region: r.kind })
     if (this.quiet) return
     if (viaPtr) this.events.push(`Wrote ${newText} into ${label}${r.kind === 'stack' ? ` (owned by ${r.owner})` : ''} through a pointer — the original memory changed`)
     else this.events.push(`${label} changed: ${oldText} → ${newText}`)

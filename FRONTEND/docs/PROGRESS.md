@@ -75,3 +75,23 @@ The trade-offs are listed in the contract (§0). The decision belongs to the bac
 - Quick checks reuse diagnostic items tagged with the sub-skill until Phase 3 adds dedicated ones.
 - The main JS chunk is about 960 kB (mostly CodeMirror). It will be split in Phase 6.
 - Vitest 5 officially supports Node 22, 24 and 26. Local runs on Node 25 work but print an engine warning; use Node 24.
+
+---
+
+## Phase 2 — C interpreter extensions (done)
+
+**What changed**
+- **`scanf` and `getchar`:**
+  - They read the test's prepared standard input (`RunOptions.stdin`; tests already carry an optional `stdin`).
+  - `scanf` supports `%d %i %u %ld %f %lf %c %s`, literal text and `%*` (skip), and returns the number of items read, or `-1` at the end of input.
+  - A conversion without an address, e.g. `scanf("%d", x)`, is a compile-time-style error, `E_SCANF_NOT_ADDRESS`, mapped to the sub-skill “gets an address with &”.
+- **Structured trace events**, collected on every run, even without snapshots: `call` (arguments), `ret` (value), `write` (target, owner, via `direct`/`pointer`/`init`), `out`, `heap` (malloc/calloc/realloc/free) and `input`. Pointer values are recorded by what they point to (`&score`), not by simulated address, so a student's run and the reference run can be compared step by step. Phase 4 uses this for trace-divergence diagnosis.
+- **Tests:** the print-only smoke script `scripts/t1.ts` is replaced by `tests/interpreter.test.ts`, with 21 tests covering execution, snapshots, compile diagnostics, runtime faults, warnings, `scanf`/`getchar` and trace events.
+- **Disclosures** (in-app and `SIMULATED_FEATURES.md`) are updated: input is supported from prepared stdin; there is no interactive keyboard.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 27/27 ✔ · content validator 345/345 ✔ · build ✔
+
+**Known issues / left for later**
+- Type errors are still detected while running, so only executed paths are checked. This is documented.
+- No program-mode activity uses stdin yet. Phase 3 converts some, so they get several tests.
+- The Workspace has no free "standard input" box for custom runs yet (Phase 5).
