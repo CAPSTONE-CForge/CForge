@@ -45,7 +45,7 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font-san
 .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
 .scroll-thin::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 8px; }
 @media (pointer: coarse) {
-  button, a, input, select, textarea, [role="tab"] { min-height: 44px; }
+  button, a, input, select, textarea, [role="tab"], .btn, .btn-sm { min-height: 44px; }
   .input { font-size: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {

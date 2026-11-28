@@ -110,7 +110,7 @@ export function LockNote({ so }: { so: ObjectiveId }) {
       <Icon name="lock" size={14} className="shrink-0" />
       <span>Locked · needs {missing.length} earlier skill{missing.length === 1 ? '' : 's'}</span>
       <Popover.Root>
-        <Popover.Trigger asChild><button className="btn btn-ghost btn-sm !min-h-[32px] px-2 text-accent">Why?</button></Popover.Trigger>
+        <Popover.Trigger asChild><button className="btn btn-ghost btn-sm px-2 text-accent" aria-label={`Why is SO ${so} locked?`}>Why?</button></Popover.Trigger>
         <Popover.Portal>
           <Popover.Content sideOffset={6} className="z-[60] w-80 rounded-md border border-line-strong bg-surface p-3 text-sm shadow-[var(--shadow-overlay)]">
             <p className="mb-2">SO {so} opens when each of these is at <b>Applying Independently</b> or better:</p>

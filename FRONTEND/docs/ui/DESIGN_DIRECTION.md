@@ -2,7 +2,7 @@
 
 A calm, focused learning workspace for first-year BSIT students. Every page answers three questions: **Where am I? What should I do next? Why?** Looks serve learning: colour carries meaning (status, difficulty, errors, valid or invalid pointers) and always comes with words.
 
-Skills used: `frontend-design` for visual direction, UI UX Pro Max for the review checklist, VectorLab UX skills for the audit.
+Skills used: `frontend-design` for visual direction; UI UX Pro Max for the palette and font pairing (v1) and its priority-1 and priority-2 rules (contrast, keyboard, 44px touch targets), checked by measurement; VectorLab `ux-audit` for the page audit. Measured checks: `ui-shots/audit.spec.ts` (overflow, hit targets with and without touch emulation, labels, text under 12px) and `ui-shots/keyboard.spec.ts`.
 
 ## What stays fixed
 
