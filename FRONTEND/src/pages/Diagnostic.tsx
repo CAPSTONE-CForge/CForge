@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ItemDTO, ItemResponse, ModuleId } from '../services/api/types'
 import { answerItem, appendEvents, useApp } from '../state/store'
 import { STATUS_LABEL } from '../adaptive'
@@ -26,6 +26,9 @@ export function DiagnosticPage() {
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string; output?: string } | null>(null)
   const [current, setCurrent] = useState<ItemDTO | null>(null)
   const [busy, setBusy] = useState(false)
+  const fbRef = useRef<HTMLDivElement>(null)
+  // keep the result and the Next button in view after answering, even on a short screen
+  useEffect(() => { if (feedback) fbRef.current?.scrollIntoView({ block: 'nearest' }) }, [feedback])
   if (model.diagnostic.done) return <DiagnosticSummary />
   if (model.remediation) return <Notice tone="amber" title="Finish your reinforcement first">The skill check is paused while a reinforcement path is active.</Notice>
 
@@ -99,7 +102,7 @@ export function DiagnosticPage() {
         <h2 className="text-lg font-semibold leading-snug">{item.prompt}</h2>
         <ItemView key={item.id} item={item} disabled={!!feedback || busy} dark={dark} onSubmit={respond} />
         {feedback && (
-          <div className="space-y-3 border-t border-line pt-4">
+          <div ref={fbRef} className="scroll-mb-4 space-y-3 border-t border-line pt-4">
             <Callout tone={feedback.correct ? 'ok' : 'warn'} title={feedback.correct ? 'Correct' : 'Not quite. This is noted for your learning path.'}>{feedback.text}</Callout>
             {feedback.output && <pre className="code rounded border border-line bg-sunken p-2 text-[13px]">{feedback.output}</pre>}
             <button className="btn btn-primary" onClick={next}>Next →</button>

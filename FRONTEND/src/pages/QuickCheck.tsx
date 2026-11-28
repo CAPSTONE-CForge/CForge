@@ -1,5 +1,5 @@
 // Remediation quick check: one or two items on the suspected sub-skill only. It cannot be skipped.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ItemResponse } from '../services/api/types'
 import { answerItem, useApp } from '../state/store'
 import { recommend, reinforcementPath, type Remediation } from '../adaptive'
@@ -15,6 +15,8 @@ export default function QuickCheckPage() {
   const [resolved, setResolved] = useState<Remediation | null>(null)
   const [last, setLast] = useState<{ correct: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const fbRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (last) fbRef.current?.scrollIntoView({ block: 'nearest' }) }, [last])
   const rem = model.remediation && model.remediation.stage === 'confirm' ? model.remediation : null
   const shown = rem ?? resolved
   if (!shown) {
@@ -55,7 +57,7 @@ export default function QuickCheckPage() {
           <div className="text-sm text-ink-muted">{ITEM_TYPE_LABEL[item.type]} · item {rem!.quickCheck.responses.length + 1} of {rem!.quickCheck.items.length}</div>
           <h2 className="text-lg font-semibold leading-snug">{item.prompt}</h2>
           <ItemView key={item.id} item={item} disabled={busy} dark={dark} onSubmit={respond} />
-          {last?.correct && <p className="text-[15px] text-ok">Correct. One more item.</p>}
+          {last?.correct && <p ref={fbRef} className="scroll-mb-4 text-[15px] text-ok">Correct. One more item.</p>}
         </section>
       )}
       {now.stage === 'slip' && (
