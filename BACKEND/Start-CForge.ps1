@@ -1,0 +1,85 @@
+[CmdletBinding()]
+param()
+
+$ErrorActionPreference = 'Stop'
+$backend = Join-Path $PSScriptRoot 'cforge-backend'
+$grading = Join-Path $PSScriptRoot 'grading-service'
+
+foreach ($command in @('java', 'mvn', 'node', 'npm.cmd')) {
+    if (-not (Get-Command $command -ErrorAction SilentlyContinue)) {
+        throw "Required command not found: $command. Install Java 17, Maven and Node.js 22.12+ and reopen PowerShell."
+    }
+}
+
+foreach ($port in @(8080, 8081)) {
+    if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
+        throw "Port $port is already in use. Stop the existing process before starting CForge."
+    }
+}
+
+function New-CForgeSecret {
+    $bytes = New-Object byte[] 48
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $rng.GetBytes($bytes)
+        return [Convert]::ToBase64String($bytes)
+    } finally {
+        $rng.Dispose()
+    }
+}
+
+Write-Host 'Open CForge in Supabase > Connect > Session pooler (port 5432).'
+$poolerHost = (Read-Host 'Session pooler host (hostname only)').Trim()
+if ($poolerHost -notmatch '^[A-Za-z0-9.-]+\.pooler\.supabase\.com$') {
+    throw 'Enter the exact Session pooler hostname shown in Supabase, without the URL scheme or port.'
+}
+$username = (Read-Host 'Session pooler database username').Trim()
+if ($username -notmatch '^postgres\.xyunzrwmvwtnyqcrxdid$') {
+    throw 'Enter the Session pooler username for the CForge project.'
+}
+$password = Read-Host 'Supabase database password' -AsSecureString
+if ($password.Length -eq 0) { throw 'Database password cannot be empty.' }
+
+$keys = @('CFORGE_GRADING_SECRET', 'CFORGE_JWT_SECRET', 'SUPABASE_DB_URL',
+    'SUPABASE_DB_USERNAME', 'SUPABASE_DB_PASSWORD', 'CFORGE_GRADING_URL', 'CFORGE_CORS_ORIGIN')
+$previous = @{}
+foreach ($key in $keys) { $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
+
+try {
+    Push-Location $grading
+    try {
+        & npm.cmd ci
+        if ($LASTEXITCODE -ne 0) { throw 'Grading service dependency installation failed.' }
+    } finally { Pop-Location }
+
+    Push-Location $backend
+    try {
+        & mvn test
+        if ($LASTEXITCODE -ne 0) { throw 'Maven tests failed; services were not started.' }
+    } finally { Pop-Location }
+
+    # The grading process needs only its own shared secret, not database credentials.
+    foreach ($key in $keys) { [Environment]::SetEnvironmentVariable($key, $null, 'Process') }
+    $env:CFORGE_GRADING_SECRET = New-CForgeSecret
+    Start-Process -FilePath 'cmd.exe' -ArgumentList '/k', 'node_modules\.bin\tsx.cmd src/server-main.ts' -WorkingDirectory $grading
+
+    $env:CFORGE_JWT_SECRET = New-CForgeSecret
+    $env:SUPABASE_DB_URL = "jdbc:postgresql://${poolerHost}:5432/postgres?sslmode=require"
+    $env:SUPABASE_DB_USERNAME = $username
+    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($password)
+    try {
+        $env:SUPABASE_DB_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+    } finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+    }
+    $env:CFORGE_GRADING_URL = 'http://127.0.0.1:8081'
+    $env:CFORGE_CORS_ORIGIN = 'http://localhost:5173'
+    Start-Process -FilePath 'cmd.exe' -ArgumentList '/k', 'mvn spring-boot:run' -WorkingDirectory $backend
+    Write-Host 'Started two service windows. Wait for both startup messages before running Test-CForge.ps1.'
+    Write-Host 'Secrets were passed through process environment variables only. Restarting generates new JWT secrets and invalidates old tokens.'
+} finally {
+    foreach ($key in $keys) {
+        [Environment]::SetEnvironmentVariable($key, $previous[$key], 'Process')
+    }
+    $password.Dispose()
+}
