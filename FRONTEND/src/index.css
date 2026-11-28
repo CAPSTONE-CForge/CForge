@@ -47,6 +47,9 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font-san
 @media (pointer: coarse) {
   button, a, input, select, textarea, [role="tab"], .btn, .btn-sm { min-height: 44px; }
   .input { font-size: 1rem; }
+  /* standalone links (titles, list rows, back links) get a full-size target; links inside a sentence keep their inline size */
+  li > a, td > a, a.font-medium, a.font-semibold, a.tap { display: inline-flex; align-items: center; }
+  td > a { min-width: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .changed { animation: none; }

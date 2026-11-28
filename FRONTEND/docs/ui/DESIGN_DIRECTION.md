@@ -117,3 +117,23 @@ Built in Step 3. Panels are resizable (drag, or arrow keys on the handle). Measu
 | 375 | the same tabs | tab | full width | full width | pinned in the tab bar |
 
 The skill bar has no "Assistance" label or sub-skill row any more (both are in the Problem panel). The bottom panel is a plain region, collapsed to a tab bar until a run or a check.
+
+## Layout rules (applied on every page)
+
+- One content width: **1200px** (the Workspace is the only exception), centred, 12-column grid, 24px gaps, 20px panel padding, 32px between sections.
+- Cards in one row have equal height and pinned footers. No half-empty columns: when one side is short, the other spans the full width.
+- One filled button per screen. Banner buttons are outline. Details that belong elsewhere sit behind "View all →".
+- Exact status names only. Percentages only for real ratios and only when there is data.
+- Keyboard: roving tabindex for the Learning Path map, arrow-key splitters in the Workspace, Esc then Tab leaves the code editor, popovers return focus to their button.
+- Touch (coarse pointer): buttons and standalone links are at least 44px; links inside a sentence keep their inline size.
+
+## Components added in Step 3
+
+`RemediationSteps`, `ActivityRow` (both in `components/ui.tsx`), the Workspace `Splitter`, breadcrumbs and the grouped sidebar in the Shell. `LockNote` now always shows the short form with the engine sentence in its Why? popover.
+
+## Final checks (Step 4)
+
+- Page overflow is 0 at 375, 768, 820, 1024, 1366 and 1920 on Dashboard, Learning Path, Objective, Module, Laboratories, a laboratory, Integrated, Analytics, Settings, Workspace and skill check (`ui-shots/audit.spec.ts`, touch emulation).
+- With touch emulation the only small target is the visually hidden "Skip to content" link. No unlabelled controls, no text under 12px.
+- Type-check, lint (0 errors), 83 unit tests, content validator (0 problems) and 12 browser tests pass.
+- Not done: a screen-reader pass (no NVDA or VoiceOver run), and contrast was checked from the token values, not per rendered pixel.

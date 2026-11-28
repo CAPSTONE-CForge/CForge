@@ -95,7 +95,7 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
   return (
     <div className="min-w-0 space-y-8">
       <PageHeader
-        eyebrow={<Link to="/labs" className="hover:underline">← All laboratories</Link>}
+        eyebrow={<Link to="/labs" className="tap hover:underline">← All laboratories</Link>}
         title={lab.title}
         summary={e.title}
         actions={<div className="flex flex-wrap gap-1.5" role="group" aria-label="Experiments">

@@ -393,7 +393,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       {/* top bar: where I am, what this is, how this try counts. Deliberately no score. */}
       <div className="cf-panel flex flex-col gap-2 px-4 py-3" data-testid="skill-bar">
         <div className="min-w-0">
-          <Link to={`/so/${a.objective}`} className="text-sm text-ink-muted hover:text-ink hover:underline">← SO {a.objective} · {o.title}</Link>
+          <Link to={`/so/${a.objective}`} className="tap text-sm text-ink-muted hover:text-ink hover:underline">← SO {a.objective} · {o.title}</Link>
           <h1 className="text-xl font-semibold leading-tight">{a.title}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted">
