@@ -1,10 +1,13 @@
 import { useApp } from '../state/store'
-import { STATUS_LABEL, STATUS_RANK, indicators, isUnlocked, learningPath, lockReason, missingPrereqs, overall, recommend, reinforcementPath, statusOf } from '../adaptive'
+import { STATUS_LABEL, STATUS_RANK, isUnlocked, overall, recommend, statusOf } from '../adaptive'
 import type { CompetencyStatus, ObjectiveId } from '../services/api/types'
-import { DiffBadge, Link, Notice, Pill, STATUS_DOT, fmtTime } from '../components/primitives'
-import { EmptyState, PageHeader, Panel, ProgressRing, STATUS_VAR, StatusPill, TryPill } from '../components/ui'
+import { DiffBadge, Link, STATUS_DOT, fmtTime } from '../components/primitives'
+import { EmptyState, LockNote, PageHeader, Panel, STATUS_VAR, StatusPill, TryPill } from '../components/ui'
 
 export const STATUS_ORDER: CompetencyStatus[] = ['not_assessed', 'needs_development', 'developing', 'applying', 'demonstrated', 'needs_reinforcement']
+const OPEN = 'Applying Independently or higher'
+const REMEDIATION_STEPS = ['Weakness found', 'Quick check', 'Reinforce', 'Resume']
+const STEP_OF = { confirm: 1, reinforce: 2, integration: 2, resume: 3 } as const
 
 /** Non-zero status counts for a set of objectives, in status order. */
 function countStatuses(statuses: CompetencyStatus[]) {
@@ -19,18 +22,19 @@ function StatusBar({ counts, total }: { counts: { st: CompetencyStatus; n: numbe
     </div>
   )
 }
-function StatusCounts({ counts, testId }: { counts: { st: CompetencyStatus; n: number }[]; testId?: string }) {
+function StatusCounts({ counts, testId, column }: { counts: { st: CompetencyStatus; n: number }[]; testId?: string; column?: boolean }) {
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-muted" data-testid={testId}>
+    <ul className={`flex gap-x-4 gap-y-1 text-sm text-ink-muted ${column ? 'flex-col' : 'flex-wrap'}`} data-testid={testId}>
       {counts.map((c) => (
         <li key={c.st} className="flex items-center gap-1.5">
-          <span className={`h-2 w-2 rounded-full ${STATUS_DOT[c.st]}`} aria-hidden />
+          <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[c.st]}`} aria-hidden />
           <b className="font-semibold text-ink">{c.n}</b> {STATUS_LABEL[c.st]}
         </li>
       ))}
     </ul>
   )
 }
+const ViewAll = ({ to }: { to: string }) => <Link to={to} className="text-sm font-medium text-accent hover:underline">View all →</Link>
 
 export default function Dashboard() {
   const model = useApp((s) => s.model)!
@@ -39,11 +43,15 @@ export default function Dashboard() {
   const student = useApp((s) => s.student)!
   const o = overall(model, content)
   const rec = recommend(model, content)
-  const ind = indicators(model, content)
-  const path = learningPath(model, content)
   const rem = model.remediation
   const isNew = model.attempts.length === 0 && !model.diagnostic.done
   const skillLabel = (id: string) => content.subSkills[id]?.label ?? id
+
+  const statuses = content.sequence.map((so) => statusOf(model, so))
+  const atOpen = statuses.filter((st) => STATUS_RANK[st] >= 3).length
+  const inProgress = statuses.filter((st) => st !== 'not_assessed' && st !== 'demonstrated').length
+  const recSo: ObjectiveId | undefined = rec.activityId ? content.activities[rec.activityId].objective : rec.objective
+  const stage = recSo ? catalog.modules.findIndex((m) => m.id === content.objectives[recSo].module) + 1 : 0
 
   // weak sub-skills, grouped under the objective that owns them
   const weakSkills = Object.values(model.subSkills).filter((s) => s.status === 'weak' || s.status === 'reinforcing')
@@ -53,141 +61,147 @@ export default function Dashboard() {
     return st === 'needs_development' || st === 'needs_reinforcement' || weakBy(so).length > 0
   })
   const because = !rem && rec.objective ? weakBy(rec.objective).map((s) => skillLabel(s.id)) : []
-  const next = path.filter((p) => p.priority !== null).sort((a, b) => a.priority! - b.priority!).slice(0, 5)
-  const recent = [...model.attempts].reverse().slice(0, 5)
-  const integratedIds = content.sequence.filter((x) => content.objectives[x].kind === 'integrated')
-  const integratedReady = integratedIds.filter((id) => isUnlocked(model, content, id))
+  const allRecent = [...model.attempts].reverse()
+  // two columns only when both lists are long enough to balance (same number of rows); otherwise stack, so no column is left half empty
+  const both = attention.length >= 3 && allRecent.length >= 3
+  const recent = allRecent.slice(0, both ? Math.min(4, attention.length) : 4)
+
+  const attentionPanel = (
+    <Panel title="Needs attention" aside={<ViewAll to="/path" />}>
+      <ul className="divide-y divide-line">
+        {attention.slice(0, 4).map((so) => (
+          <li key={so} className="space-y-1 px-5 py-3" style={{ boxShadow: `inset 3px 0 0 ${STATUS_VAR[statusOf(model, so)]}` }}>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <Link to={`/so/${so}`} className="min-w-0 font-medium hover:underline">SO {so} {content.objectives[so].title}</Link>
+              <StatusPill status={statusOf(model, so)} />
+            </div>
+            <p className="text-sm text-ink-muted">
+              {weakBy(so).length
+                ? <>Weak sub-skill: <span className="text-ink">{weakBy(so).map((s) => skillLabel(s.id)).join(', ')}</span>{weakBy(so).some((s) => s.status === 'reinforcing') ? ' · being reinforced' : ''}</>
+                : `Not yet at ${OPEN}`}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+  const recentPanel = (
+    <Panel title="Recent activity" aside={<ViewAll to="/analytics" />}>
+      <ul className="divide-y divide-line">
+        {recent.map((a) => (
+          <li key={a.eventId} className="space-y-1 px-5 py-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <Link to={`/activity/${a.activityId}`} className="min-w-0 truncate font-medium hover:underline">{content.activities[a.activityId]?.title}</Link>
+              <span className="shrink-0 whitespace-nowrap text-sm text-ink-muted">{fmtTime(a.ts)}</span>
+            </div>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
+              <span className={a.passed ? 'text-ok' : 'text-error'}>{a.passed ? '✓ Passed' : '✗ Not yet'}</span>
+              <span>SO {a.objective}</span>
+              {a.passed && <TryPill kind={a.independent ? 'independent' : 'guided'} />}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
 
   return (
     <div className="space-y-8">
       <PageHeader
         title={`Welcome${isNew ? '' : ' back'}, ${student.displayName}`}
-        summary="Practise C functions, pointers and parameter passing, starting from what you already know."
-        actions={student.demo && <Pill tone="amber">Demo data — simulated student</Pill>}
+        summary={isNew
+          ? 'You have not taken the skill check yet. It shows what you already know, so you start in the right place.'
+          : `${stage ? `Stage ${stage} of ${catalog.modules.length} · ${catalog.modules[stage - 1].title}. ` : ''}${atOpen} of ${o.objectives} objectives at ${OPEN}.`}
       />
 
-      {/* the one main action on this screen */}
-      <section className="cf-panel grid overflow-hidden lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]" aria-label="Your next step">
-        <div className="p-6 shadow-[inset_4px_0_0_var(--accent)]">
-          <p className="text-sm font-medium text-accent">{rem ? 'Your next step · reinforcement' : 'Your next step'}</p>
-          {isNew && <p className="mt-1 text-[15px] text-ink-muted">You are starting with a brand-new profile</p>}
-          <h2 className="mt-1 text-2xl font-semibold leading-tight" data-testid="rec-title">{rec.title}</h2>
-          {rec.activityId && (
-            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
-              <span>SO {content.activities[rec.activityId].objective} · {content.objectives[content.activities[rec.activityId].objective].title}</span>
+      {/* the one next-step block, with the one main action */}
+      <section className="cf-panel flex flex-wrap items-center justify-between gap-x-8 gap-y-4 p-5 shadow-[inset_4px_0_0_var(--accent),var(--shadow-rest)]" aria-label="Your next step">
+        <div className="min-w-0 max-w-3xl space-y-1.5">
+          <p className="text-sm font-medium text-accent">
+            Your next step{isNew && <span className="font-normal text-ink-muted"> · You are starting with a brand-new profile</span>}
+          </p>
+          <h2 className="text-xl font-semibold leading-tight" data-testid="rec-title">{rec.title}</h2>
+          {recSo && rec.activityId && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
+              <span>SO {recSo} {content.objectives[recSo].title}</span>
+              <StatusPill status={statusOf(model, recSo)} />
               <DiffBadge d={content.activities[rec.activityId].difficulty} />
             </div>
           )}
-          {because.length > 0 && <p className="mt-3 text-[15px]">Because “{because.join('”, “')}” {because.length === 1 ? 'is' : 'are'} weak.</p>}
-          <p className="mt-3 max-w-2xl text-[15px] text-ink-muted" data-testid="rec-reason">{rec.reason}</p>
-          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
-            <Link to={rec.route} className="btn btn-primary">{rec.action}</Link>
-            {isNew && <Link to="/so/1.1" className="text-sm font-medium text-accent hover:underline">Skip and start SO 1.1</Link>}
-          </div>
+          {because.length > 0 && <p className="text-[15px]">Because “{because.join('”, “')}” {because.length === 1 ? 'is' : 'are'} weak.</p>}
+          <p className="text-[15px] text-ink-muted" data-testid="rec-reason">{rec.reason}</p>
+          {rem && (
+            <>
+              <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-sm" aria-label="Reinforcement steps">
+                {REMEDIATION_STEPS.map((s, i) => {
+                  const at = STEP_OF[rem.stage as keyof typeof STEP_OF] ?? 1
+                  return <li key={s} className={i === at ? 'font-semibold text-ink' : i < at ? 'text-ink-muted' : 'text-ink-faint'} aria-current={i === at ? 'step' : undefined}>{i < at ? '✓ ' : ''}{s}{i < 3 && <span aria-hidden className="ml-2 text-ink-faint">→</span>}</li>
+                })}
+              </ol>
+              <p className="text-sm text-ink-muted">Progress is paused until “{skillLabel(rem.subSkill)}” is developed. Objectives that build on it stay locked, and your challenge “{content.activities[rem.originActivityId]?.title}” is saved.</p>
+            </>
+          )}
         </div>
-        <div className="space-y-4 border-t border-line bg-canvas p-6 lg:border-l lg:border-t-0">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <div className="text-sm text-ink-muted">Objectives demonstrated</div>
-              <div className="text-2xl font-semibold" data-testid="stat-objectives">{o.demonstrated} / {o.objectives}</div>
-            </div>
-            <div>
-              <div className="text-sm text-ink-muted">Activities passed</div>
-              <div className="text-2xl font-semibold" data-testid="stat-activities">{o.completed} / {o.total}</div>
-            </div>
-          </div>
-          <div>
-            <div className="mb-1.5 text-sm text-ink-muted">Your {o.objectives} objectives</div>
-            <StatusCounts counts={countStatuses(content.sequence.map((so) => statusOf(model, so)))} testId="status-summary" />
-          </div>
+        <div className="flex flex-col items-start gap-2 sm:items-end">
+          <Link to={rec.route} className="btn btn-primary">{rec.action}</Link>
+          {isNew && <Link to="/so/1.1" className="text-sm font-medium text-accent hover:underline">Skip and start SO 1.1</Link>}
         </div>
       </section>
 
-      {rem && (
-        <Notice tone="amber" title="Progress is paused until this sub-skill is developed">
-          Only the reinforcement path is open: “{skillLabel(rem.subSkill)}” (SO {rem.objective}). {rem.stage === 'reinforce' && <>Activities: {reinforcementPath(model, content).map((a) => a.title).join(', ')}.</>} Objectives that build on it stay locked, and your original challenge “{content.activities[rem.originActivityId]?.title}” is saved.
-        </Notice>
-      )}
-
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Panel title="Your skills by module" aside={<Link to="/path" className="text-sm font-medium text-accent hover:underline">Learning path</Link>}>
-          <ul className="divide-y divide-line">
-            {catalog.modules.map((m) => {
-              const objs = content.sequence.filter((x) => content.objectives[x].module === m.id)
-              const statuses = objs.map((x) => statusOf(model, x))
-              const done = statuses.filter((st) => STATUS_RANK[st] >= 3).length
-              const unlockedHere = objs.filter((x) => isUnlocked(model, content, x))
-              const first = objs.find((x) => !isUnlocked(model, content, x))
-              return (
-                <li key={m.id} className="space-y-2.5 p-5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <Link to={`/module/${m.id}`} className="text-base font-semibold hover:underline">{m.title}</Link>
-                    <span className="text-sm text-ink-muted" data-testid={`module-${m.id}-state`}>
-                      {unlockedHere.length ? `${done}/${objs.length} at Applying or better` : `Locked — needs ${[...new Set(objs.flatMap((x) => missingPrereqs(model, content, x)))].filter((p) => content.objectives[p].module !== m.id).map((p) => `SO ${p}`).join(', ') || (first ? lockReason(model, content, first) : '')}`}
-                    </span>
-                  </div>
-                  <StatusBar counts={countStatuses(statuses)} total={objs.length} />
-                  <StatusCounts counts={countStatuses(statuses)} />
-                </li>
-              )
-            })}
-          </ul>
-        </Panel>
-
-        <Panel title="Needs attention">
-          {attention.length ? (
-            <ul className="divide-y divide-line">
-              {attention.map((so) => (
-                <li key={so} className="space-y-1.5 p-4" style={{ boxShadow: `inset 3px 0 0 ${STATUS_VAR[statusOf(model, so)]}` }}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Link to={`/so/${so}`} className="font-medium hover:underline">SO {so} {content.objectives[so].title}</Link>
-                    <StatusPill status={statusOf(model, so)} />
-                  </div>
-                  {weakBy(so).map((s) => <p key={s.id} className="text-sm text-ink-muted">Weak sub-skill: <span className="text-ink">{skillLabel(s.id)}</span>{s.status === 'reinforcing' ? ' · being reinforced' : ''}</p>)}
-                </li>
-              ))}
-            </ul>
-          ) : <EmptyState action={!isNew && <Link to="/path" className="btn btn-outline btn-sm">See your learning path</Link>}>Nothing needs attention right now. Weak sub-skills found in your work will be listed here.</EmptyState>}
-        </Panel>
-      </div>
-
-      <div className="grid gap-8 lg:grid-cols-2">
-        <Panel title="Coming up" aside={<span className="text-sm text-ink-muted">Ordered for you</span>}>
-          {rem ? <EmptyState>Your path continues after you develop “{skillLabel(rem.subSkill)}”.</EmptyState> : next.length ? (
-            <ol className="divide-y divide-line">
-              {next.map((p) => (
-                <li key={p.objective} className="flex items-center gap-3 px-5 py-3">
-                  <span className="w-5 text-sm text-ink-muted">{p.priority}</span>
-                  <Link to={`/so/${p.objective}`} className="min-w-0 flex-1 truncate hover:underline">SO {p.objective} {content.objectives[p.objective].title}</Link>
-                  <DiffBadge d={p.difficulty} />
-                </li>
-              ))}
-            </ol>
-          ) : <EmptyState action={<Link to="/integrated" className="btn btn-outline btn-sm">Open integrated challenges</Link>}>Everything unlocked is at Applying Independently or better.</EmptyState>}
-          {path.some((p) => p.skipped) && <p className="border-t border-line px-5 py-3 text-sm text-ink-muted">{path.filter((p) => p.skipped).length} objective(s) skipped because you already showed them.</p>}
-        </Panel>
-
-        <Panel title="Recent activity" aside={<Link to="/analytics" className="text-sm font-medium text-accent hover:underline">Analytics</Link>}>
-          {recent.length ? (
-            <ul className="divide-y divide-line">
-              {recent.map((a) => (
-                <li key={a.eventId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-sm">
-                  <span className={a.passed ? 'text-ok' : 'text-error'}>{a.passed ? '✓ Passed' : '✗ Not yet'}</span>
-                  <Link to={`/activity/${a.activityId}`} className="font-medium hover:underline">{content.activities[a.activityId]?.title}</Link>
-                  <span className="text-ink-muted">SO {a.objective}</span>
-                  {a.passed && <TryPill kind={a.independent ? 'independent' : 'guided'} />}
-                  <span className="ml-auto whitespace-nowrap text-ink-muted">{fmtTime(a.ts)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : <EmptyState>Your checked work will appear here, with whether it counted as independent or guided.</EmptyState>}
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line px-5 py-4 text-sm">
-            <span><b className="font-semibold">{ind.independent}</b> <span className="text-ink-muted">independent successes</span></span>
-            <span><b className="font-semibold">{ind.guided}</b> <span className="text-ink-muted">guided</span></span>
-            <Link to="/integrated" className="ml-auto hover:underline"><ProgressRing value={integratedReady.length} total={integratedIds.length} label="integrated challenges open" size={28} /></Link>
+      {/* overview: counts only, never one overall score */}
+      <section aria-label="Overview" className="cf-panel">
+        <div className="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
+          <div className="p-5">
+            <div className="text-2xl font-semibold" data-testid="stat-objectives">{o.demonstrated} / {o.objectives}</div>
+            <div className="mt-1 text-sm text-ink-muted">Objectives at Demonstrated Competency</div>
           </div>
-        </Panel>
-      </div>
+          <div className="p-5">
+            <div className="text-2xl font-semibold" data-testid="stat-activities">{o.completed} / {o.total}</div>
+            <div className="mt-1 text-sm text-ink-muted">Activities passed</div>
+          </div>
+          <div className="p-5">
+            <div className="text-2xl font-semibold">{inProgress}</div>
+            <div className="mt-1 text-sm text-ink-muted">Objectives in progress</div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line px-5 py-3">
+          <span className="text-sm text-ink-muted">Your {o.objectives} objectives</span>
+          <StatusCounts counts={countStatuses(statuses)} testId="status-summary" />
+        </div>
+      </section>
+
+      <Panel title="Your skills by module" aside={<ViewAll to="/path" />}>
+        <ul className="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
+          {catalog.modules.map((m, i) => {
+            const objs = content.sequence.filter((x) => content.objectives[x].module === m.id)
+            const sts = objs.map((x) => statusOf(model, x))
+            const done = sts.filter((st) => STATUS_RANK[st] >= 3).length
+            const open = objs.some((x) => isUnlocked(model, content, x))
+            return (
+              <li key={m.id} className="flex flex-col gap-3 p-5">
+                <div>
+                  <div className="text-sm text-ink-muted">Stage {i + 1}</div>
+                  <Link to={`/module/${m.id}`} className="text-lg font-semibold hover:underline">{m.title}</Link>
+                </div>
+                <StatusBar counts={countStatuses(sts)} total={objs.length} />
+                <StatusCounts counts={countStatuses(sts)} column />
+                <div className="mt-auto border-t border-line pt-3 text-sm text-ink-muted" data-testid={`module-${m.id}-state`}>
+                  {open ? <><b className="font-semibold text-ink">{done}</b> of {objs.length} at {OPEN}</> : <LockNote so={objs[0]} />}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </Panel>
+
+      {attention.length === 0 && recent.length === 0 ? (
+        <Panel><EmptyState>Your checked work, and any skill that needs attention, will appear here once you start.</EmptyState></Panel>
+      ) : (
+        <div className={both ? 'grid gap-6 lg:grid-cols-2' : 'space-y-8'}>
+          {attention.length > 0 ? attentionPanel : <p className="px-1 text-[15px] text-ink-muted">Nothing needs attention right now. Weak sub-skills found in your work will be listed here.</p>}
+          {recent.length > 0 ? recentPanel : <p className="px-1 text-[15px] text-ink-muted">Your checked work will appear here.</p>}
+        </div>
+      )}
     </div>
   )
 }

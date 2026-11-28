@@ -60,14 +60,14 @@ export function PageHeader({ eyebrow, title, summary, actions }: { eyebrow?: Rea
 /** A quiet section: title above, content on a surface. Fewer borders than a card with a header bar. */
 export function Panel({ title, aside, children, className = '', testId }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; testId?: string }) {
   return (
-    <section className={`min-w-0 ${className}`} data-testid={testId}>
+    <section className={`flex min-w-0 flex-col ${className}`} data-testid={testId}>
       {(title || aside) && (
         <div className="mb-2.5 flex items-baseline justify-between gap-3 px-1">
           {title && <h2 className="text-lg font-semibold leading-tight">{title}</h2>}
           {aside}
         </div>
       )}
-      <div className="cf-panel">{children}</div>
+      <div className="cf-panel flex-1">{children}</div>
     </section>
   )
 }

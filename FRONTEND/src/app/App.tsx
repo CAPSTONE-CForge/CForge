@@ -164,7 +164,7 @@ function Shell() {
           </DropdownMenu.Root>
         </header>
         <ConfirmHost />
-        <main id="main" className={`mx-auto p-4 ${wide ? 'max-w-[1800px]' : 'max-w-6xl'} sm:p-6`} style={wide ? { paddingBottom: 'var(--panel-space, 1.5rem)' } : undefined}>
+        <main id="main" className={`mx-auto p-4 ${wide ? 'max-w-[1800px]' : 'max-w-[1200px]'} sm:p-6`} style={wide ? { paddingBottom: 'var(--panel-space, 1.5rem)' } : undefined}>
           <Suspense fallback={<div className="space-y-3" role="status" aria-label="Loading page"><div className="h-10 w-1/3 animate-pulse rounded bg-sunken" /><div className="h-64 animate-pulse rounded-lg bg-sunken" /></div>}>{page}</Suspense>
         </main>
       </div>
