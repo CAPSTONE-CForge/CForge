@@ -22,8 +22,9 @@ test('the preview shows values from the real interpreter', async ({ page }) => {
   await page.goto('/')
   const card = page.getByTestId('auth-preview')
   await expect(card).toBeVisible()
-  // at step 3 (after score = score + 5) the real call stack shows main() myScore 80 and addBonus() score 85 (the old 80 may still be fading out)
-  await expect.poll(async () => { const t = (await card.innerText()).replace(/\s+/g, ' '); return t.includes('Step 3 of 6') ? t : '' }, { timeout: 20000 }).toMatch(/main\(\) myScore 80 result \? addBonus\(\) score (80 )?85/)
+  // at step 3 (after score = score + 5) the real call stack holds myScore = 80 and score = 85; read from data-value, not from text mid-transition
+  const vars = async () => card.locator('[data-var]').evaluateAll((els) => els.map((e) => `${e.getAttribute('data-var')}=${e.querySelector('[data-value]')?.getAttribute('data-value')}`).join(' '))
+  await expect.poll(async () => ((await card.innerText()).includes('Step 3 of 6') ? await vars() : ''), { timeout: 20000 }).toBe('main.myScore=80 main.result=? addBonus.score=85')
 })
 
 test('reduced motion shows one still frame', async ({ page }) => {

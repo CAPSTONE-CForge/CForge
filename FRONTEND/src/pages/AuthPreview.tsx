@@ -23,8 +23,8 @@ const NOTES: ((s: Snapshot) => string)[] = [
   (s) => `myScore starts at ${val(s, 'main', 'myScore')}.`,
   () => 'addBonus gets its own box. score is a copy of myScore.',
   (s) => `score becomes ${val(s, 'addBonus', 'score')}. Only the copy changes.`,
-  (s) => `addBonus returns ${s.frames.find((f) => f.fn === 'addBonus')?.retVal ?? '?'}, and its box goes away.`,
-  (s) => `result gets ${val(s, 'main', 'result')}.`,
+  (s) => `addBonus is done. It returns ${s.frames.find((f) => f.fn === 'addBonus')?.retVal ?? '?'}.`,
+  (s) => `result gets ${val(s, 'main', 'result')}, and addBonus's box goes away.`,
   (s) => `myScore is still ${val(s, 'main', 'myScore')}. The function changed its own copy.`,
 ]
 
@@ -35,7 +35,7 @@ function Value({ text }: { text: string }) {
   const [s, setS] = useState({ cur: text, old: '', n: 0 })
   if (text !== s.cur) setS({ cur: text, old: s.cur, n: s.n + 1 })
   return (
-    <span key={s.n} className={`relative flex h-8 w-[4.5rem] items-center justify-center overflow-hidden rounded border border-line-strong bg-canvas code text-[13px] ${s.n ? 'auth-flash' : ''}`}>
+    <span key={s.n} data-value={s.cur} className={`relative flex h-8 w-[4.5rem] items-center justify-center overflow-hidden rounded border border-line-strong bg-canvas code text-[13px] ${s.n ? 'auth-flash' : ''}`}>
       {s.old && <span className="auth-out absolute">{s.old}</span>}
       <span className={s.n ? 'auth-in' : ''}>{s.cur}</span>
     </span>
@@ -51,7 +51,7 @@ function Frame({ f, name, shown }: { f: FrameView | undefined; name: string; sho
       </div>
       <div style={{ minHeight: ROWS * 36 }} className="space-y-1">
         {(f?.vars ?? []).map((v: VarView) => (
-          <div key={v.name} className="auth-in flex h-8 items-center gap-2">
+          <div key={v.name} data-var={`${name}.${v.name}`} className="auth-in flex h-8 items-center gap-2">
             <span className="code w-16 shrink-0 text-[13px]">{v.name}</span>
             <Value text={v.display} />
           </div>
