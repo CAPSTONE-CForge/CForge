@@ -2,8 +2,8 @@ import { useState } from 'react'
 import type { Difficulty, ModuleId, ObjectiveId } from '../services/api/types'
 import { useApp } from '../state/store'
 import { STATUS_LABEL, activityAccess, isUnlocked, lockReason, pickActivity, reinforcementPath, statusOf } from '../adaptive'
-import { Card, DiffBadge, Link, Notice, Pill, StatusBadge, Tabs, fmtTime } from '../components/primitives'
-import { EmptyState, LockNote, PageHeader, ProgressRing, STATUS_VAR, StatusPill } from '../components/ui'
+import { DiffBadge, Link, Notice, Pill, Tabs, fmtTime } from '../components/primitives'
+import { ActivityRow, EmptyState, LockNote, PageHeader, Panel, ProgressRing, STATUS_VAR, StatusPill } from '../components/ui'
 
 const SKILL_TONE = { not_seen: 'slate', shown: 'sky', developed: 'emerald', weak: 'rose', reinforcing: 'amber' } as const
 const SKILL_LABEL = { not_seen: 'no evidence yet', shown: 'shown', developed: 'developed', weak: 'weak', reinforcing: 'reinforcing' } as const
@@ -65,6 +65,16 @@ export function ModulePage({ id }: { id: ModuleId }) {
   )
 }
 
+const STEPS = [
+  ['Explain', 'Read what the skill is and why it matters'],
+  ['Demonstrate', 'Watch how it works in a laboratory'],
+  ['Guide', 'Use hints while you practise'],
+  ['Explore', 'Try it yourself in a laboratory'],
+  ['Practice', 'Easy and Medium activities'],
+  ['Apply', 'Hard activities, without help'],
+  ['Assess', 'Your status updates from independent work'],
+] as const
+
 export function ObjectivePage({ so }: { so: ObjectiveId }) {
   const model = useApp((s) => s.model)!
   const content = useApp((s) => s.content)!
@@ -84,100 +94,122 @@ export function ObjectivePage({ so }: { so: ObjectiveId }) {
   const list = (content.byObjective[so] ?? []).filter((a) => a.difficulty === tab)
   const at = model.attempts.filter((a) => a.objective === so)
   const module = catalog.modules.find((m) => m.id === obj.module)!
+  // where the student is, from real data: no work yet -> Explain; below Applying Independently -> Practice; then Apply; Demonstrated -> Assess
+  const step = !at.length ? 0 : st === 'demonstrated' ? 6 : st === 'applying' ? 5 : 4
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <Link to={`/module/${obj.module}`} className="text-sm text-ink-muted hover:underline">← {module.title}</Link>
-          <h1 className="mt-1 text-2xl font-bold"><span className="code text-ink-muted">SO {so}</span> {obj.title}</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-2"><StatusBadge st={st} />{obj.kind === 'integrated' ? <Pill tone="violet">integrated performance objective</Pill> : <Pill tone="slate">technical sub-topic</Pill>}{un && <span className="text-xs text-ink-muted">recommended level <DiffBadge d={rec.recommendedDifficulty} /></span>}</div>
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow={<>Stage {module.stage} of {catalog.modules.length} · {module.title}</>}
+        title={<><span className="code text-xl text-ink-muted">SO {so}</span> {obj.title}</>}
+        summary={<span className="flex flex-wrap items-center gap-x-3 gap-y-1"><StatusPill status={st} />{un && <span>Recommended level <DiffBadge d={rec.recommendedDifficulty} /></span>}{obj.kind === 'integrated' && <span>Integrated objective</span>}</span>}
+        actions={next && !rem ? <Link to={`/activity/${next.id}`} className="btn btn-primary">Practice next activity</Link> : undefined}
+      />
+
+      <ol className="cf-panel grid divide-y divide-line sm:grid-cols-4 sm:divide-y-0 lg:grid-cols-7 lg:divide-x" aria-label="How this objective works">
+        {STEPS.map(([name, hint], i) => (
+          <li key={name} aria-current={i === step ? 'step' : undefined} className={`p-3 ${i === step ? 'bg-accent-soft' : ''}`}>
+            <div className={`text-sm ${i === step ? 'font-semibold' : 'font-medium'}`}><span className="text-ink-muted">{i + 1}</span> {name}{i === step && <span className="sr-only"> (you are here)</span>}</div>
+            <div className="mt-0.5 text-sm text-ink-muted">{hint}</div>
+          </li>
+        ))}
+      </ol>
+
+      {!un && (
+        <div className="cf-notice flex flex-wrap items-center gap-x-4 gap-y-1" data-tone="warn">
+          <LockNote so={so} />
+          <span className="text-sm">You can still read the overview and use the laboratory.</span>
         </div>
-        {next && !rem && <Link to={`/activity/${next.id}`} className="btn-primary">Practice next activity →</Link>}
-      </div>
-      {!un && <Notice tone="amber" title="Locked">{lockReason(model, content, so)} You can still read the overview and use the laboratory.</Notice>}
-      {remHere && rem && (
-        <Notice tone="amber" title={`Targeted reinforcement: “${content.subSkills[rem.subSkill]?.label}”`}>
-          <p>{catalog.subSkills.find((s) => s.id === rem.subSkill)?.explanation}</p>
-          <p className="mt-1">Strengthen only this sub-skill — not the whole module: {rem.achieved} of {rem.needed} independent successes. Then you resume your saved challenge.</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {content.subSkills[rem.subSkill]?.demo && <Link to={`/labs/${content.subSkills[rem.subSkill]!.demo}`} className="btn-outline btn-sm">Interactive demonstration (lab)</Link>}
-            {path.map((a) => <Link key={a.id} to={`/activity/${a.id}`} className="btn-primary btn-sm">{a.title}</Link>)}
-          </div>
-        </Notice>
       )}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card title="What you will develop"><p className="text-sm">{obj.what}</p><ul className="mt-2 space-y-1 text-sm">{obj.competencies.map((c) => <li key={c}>✓ {c}</li>)}</ul></Card>
-        <Card title="Why it matters"><p className="text-sm">{obj.why}</p></Card>
-        <Card title="How it connects">
-          <p className="text-sm">{obj.next}</p>
-          <div className="label mt-3">Prerequisites</div>
-          <div className="mt-1 flex flex-wrap gap-1">{obj.prereqs.length ? obj.prereqs.map((p) => <Link key={p} to={`/so/${p}`}><Pill tone="sky">SO {p} · {STATUS_LABEL[statusOf(model, p)]}</Pill></Link>) : <span className="text-xs text-ink-muted">None — starting skill</span>}</div>
-        </Card>
-      </div>
+      {remHere && rem && (
+        <section className="cf-panel space-y-3 p-5 shadow-[inset_4px_0_0_var(--warn),var(--shadow-rest)]" aria-label="Targeted reinforcement">
+          <h2 className="text-lg font-semibold">Targeted reinforcement: “{content.subSkills[rem.subSkill]?.label}”</h2>
+          <p className="text-[15px] text-ink-muted">{catalog.subSkills.find((s) => s.id === rem.subSkill)?.explanation}</p>
+          <p className="text-[15px]">Strengthen only this sub-skill, not the whole module: {rem.achieved} of {rem.needed} independent successes. Then you resume your saved challenge.</p>
+          <div className="flex flex-wrap gap-2">
+            {path.map((a, i) => <Link key={a.id} to={`/activity/${a.id}`} className={`btn btn-sm ${i === 0 ? 'btn-primary' : 'btn-outline'}`}>{a.title}</Link>)}
+            {content.subSkills[rem.subSkill]?.demo && <Link to={`/labs/${content.subSkills[rem.subSkill]!.demo}`} className="btn btn-outline btn-sm">Interactive demonstration (lab)</Link>}
+          </div>
+        </section>
+      )}
+
+      <Panel title="About this objective">
+        <div className="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
+          <div className="space-y-2 p-5">
+            <h3 className="font-semibold">What you will develop</h3>
+            <p className="text-[15px] text-ink-muted">{obj.what}</p>
+            <ul className="space-y-1 text-[15px]">{obj.competencies.map((c) => <li key={c}>✓ {c}</li>)}</ul>
+          </div>
+          <div className="space-y-2 p-5"><h3 className="font-semibold">Why it matters</h3><p className="text-[15px] text-ink-muted">{obj.why}</p></div>
+          <div className="space-y-2 p-5">
+            <h3 className="font-semibold">How it connects</h3>
+            <p className="text-[15px] text-ink-muted">{obj.next}</p>
+            <div className="text-sm font-medium">Needs first</div>
+            {obj.prereqs.length
+              ? <ul className="space-y-1.5">{obj.prereqs.map((p) => <li key={p} className="flex flex-wrap items-center justify-between gap-2 text-sm"><Link to={`/so/${p}`} className="hover:underline">SO {p}</Link><StatusPill status={statusOf(model, p)} /></li>)}</ul>
+              : <p className="text-sm text-ink-muted">Nothing. This is a starting skill.</p>}
+          </div>
+        </div>
+      </Panel>
+
       {skills.length > 0 && (
-        <Card title="Sub-skills" sub="The unit CForge diagnoses and reinforces">
-          <ul className="grid gap-2 sm:grid-cols-2">
+        <Panel title="Sub-skills" aside={<span className="text-sm text-ink-muted">CForge checks and reinforces these one by one</span>}>
+          <ul className={`grid divide-y divide-line md:divide-y-0 ${skills.length === 3 ? 'md:grid-cols-3 md:divide-x' : 'md:grid-cols-2'}`}>
             {skills.map((s) => {
               const r = model.subSkills[s.id]
               return (
-                <li key={s.id} className="rounded-lg border border-line p-2.5 text-sm dark:border-line" data-testid={`subskill-${s.id}`}>
-                  <div className="flex items-start justify-between gap-2"><span className="font-medium">{s.label}</span><Pill tone={SKILL_TONE[r.status]}>{SKILL_LABEL[r.status]}</Pill></div>
-                  <p className="mt-1 text-xs text-ink-muted">{s.explanation}</p>
-                  <div className="mt-1 text-sm text-ink-muted">independent {r.independentSuccesses} · guided {r.guidedSuccesses} · errors {r.errors}</div>
+                <li key={s.id} className={`space-y-1 p-5 ${skills.length === 3 ? '' : 'md:[&:nth-child(n+3)]:border-t md:[&:nth-child(n+3)]:border-line'}`} data-testid={`subskill-${s.id}`}>
+                  <div className="flex items-start justify-between gap-3"><span className="font-medium">{s.label}</span><span className="shrink-0 whitespace-nowrap"><Pill tone={SKILL_TONE[r.status]}>{SKILL_LABEL[r.status]}</Pill></span></div>
+                  <p className="text-[15px] text-ink-muted">{s.explanation}</p>
+                  <div className="text-sm text-ink-muted">Independent {r.independentSuccesses} · guided {r.guidedSuccesses} · errors {r.errors}</div>
                 </li>
               )
             })}
           </ul>
-        </Card>
+        </Panel>
       )}
       {combined.length > 0 && (
-        <Card title="Sub-skills this integrated objective combines">
-          <div className="flex flex-wrap gap-1.5">{combined.map((s) => <Pill key={s} tone="violet">{content.subSkills[s].label} · SO {content.subSkills[s].objective}</Pill>)}</div>
-        </Card>
+        <Panel title="Sub-skills this objective combines">
+          <div className="flex flex-wrap gap-2 p-5">{combined.map((s) => <Pill key={s} tone="violet">{content.subSkills[s].label} · SO {content.subSkills[s].objective}</Pill>)}</div>
+        </Panel>
       )}
-      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-        <Card title="Practical activities" sub="5 Easy · 5 Medium · 5 Hard — the engine suggests the next one">
-          <Tabs value={tab} onChange={setTab} tabs={(['easy', 'medium', 'hard'] as Difficulty[]).map((d) => ({ id: d, label: <span className="capitalize">{d} ({(content.byObjective[so] ?? []).filter((a) => a.difficulty === d && model.passedActivities.has(a.id)).length}/5)</span> }))} />
-          <ul className="mt-3 divide-y divide-line">
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Panel title="Activities" aside={<span className="text-sm text-ink-muted">5 Easy · 5 Medium · 5 Hard</span>}>
+          <div className="border-b border-line px-5 pt-3">
+            <Tabs value={tab} onChange={setTab} tabs={(['easy', 'medium', 'hard'] as Difficulty[]).map((d) => ({ id: d, label: <span className="capitalize">{d} ({(content.byObjective[so] ?? []).filter((a) => a.difficulty === d && model.passedActivities.has(a.id)).length}/5)</span> }))} />
+          </div>
+          <ul className="divide-y divide-line">
             {list.map((a) => {
               const tries = at.filter((x) => x.activityId === a.id)
               const ok = tries.find((x) => x.passed)
               const acc = activityAccess(model, content, a.id)
-              return (
-                <li key={a.id} className="flex flex-wrap items-center gap-2 py-2.5">
-                  <span className="w-5" aria-hidden>{ok ? (ok.independent ? '✅' : '☑️') : tries.length ? '⭕' : '·'}</span>
-                  {acc.allowed ? <Link to={`/activity/${a.id}`} className="font-medium hover:underline">{a.title}</Link> : <span className="font-medium text-ink-muted" title={acc.reason}>🔒 {a.title}</span>}
-                  <Pill tone="slate">{a.kind}</Pill>
-                  {next?.id === a.id && <Pill tone="violet">recommended</Pill>}
-                  {ok && <span className="sr-only">{ok.independent ? 'passed independently' : 'passed with guidance'}</span>}
-                  <span className="ml-auto text-xs text-ink-muted">{tries.length ? `${tries.length} submission(s)` : ''}</span>
-                </li>
-              )
+              return <ActivityRow key={a.id} title={a.title} to={acc.allowed ? `/activity/${a.id}` : undefined} lockedReason={acc.allowed ? undefined : acc.reason} kind={a.kind} recommended={next?.id === a.id} submissions={tries.length} state={ok ? (ok.independent ? 'independent' : 'guided') : tries.length ? 'tried' : 'new'} />
             })}
           </ul>
-        </Card>
-        <div className="space-y-4">
-          <Card title="Competency record">
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
-              <dt className="text-ink-muted">Status</dt><dd><StatusBadge st={st} small /></dd>
-              <dt className="text-ink-muted">Recommended level</dt><dd className="capitalize">{rec.recommendedDifficulty}</dd>
-              <dt className="text-ink-muted">Activities attempted</dt><dd>{rec.activitiesAttempted}</dd>
-              <dt className="text-ink-muted">Successful / unsuccessful</dt><dd>{rec.successes} / {rec.failures}</dd>
-              <dt className="text-ink-muted">Independent / guided</dt><dd>{rec.independentSuccesses} / {rec.guidedSuccesses}</dd>
-              <dt className="text-ink-muted">Hints used</dt><dd>{rec.hintUsage.tries} tries (max L{rec.hintUsage.maxLevel})</dd>
-              <dt className="text-ink-muted">Skill check</dt><dd>{rec.diagnostic ? `${rec.diagnostic.correct}/${rec.diagnostic.answered} correct${rec.diagnostic.skipped ? `, ${rec.diagnostic.skipped} not learned yet` : ''}` : '—'}</dd>
-              <dt className="text-ink-muted">Integrated use</dt><dd>{rec.integrated.resumed ? `${rec.integrated.resumedPassed}/${rec.integrated.resumed} resumed challenges passed` : '—'}</dd>
-              <dt className="text-ink-muted">Next activity</dt><dd className="truncate">{next ? <Link to={`/activity/${next.id}`} className="text-accent hover:underline dark:text-accent">{next.title}</Link> : '—'}</dd>
-            </dl>
-            <p className="mt-3 text-sm text-ink-muted">Status rules are provisional — subject to research and instructor validation.</p>
-          </Card>
-          <Card title="Frequent errors (by sub-skill)">
-            {rec.frequentErrors.length ? <ul className="space-y-1 text-sm">{rec.frequentErrors.slice(0, 5).map((e) => <li key={e.subSkill} className="flex justify-between gap-2"><span>{content.subSkills[e.subSkill]?.label ?? e.subSkill}</span><span className="text-ink-muted">×{e.count}</span></li>)}</ul> : <p className="text-sm text-ink-muted">None recorded.</p>}
-          </Card>
-          <Card title="Reinforcement history">
-            {rec.reinforcementHistory.length ? <ul className="space-y-2 text-xs">{rec.reinforcementHistory.map((h, i) => <li key={i}><b>{fmtTime(h.startedAt)}</b> — {h.reason}{h.outcome ? ` · ${h.outcome}` : ' · in progress'}</li>)}</ul> : <p className="text-sm text-ink-muted">None.</p>}
-          </Card>
-        </div>
+        </Panel>
+        <Panel title="Your record">
+          <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 p-5 text-sm">
+            <dt className="text-ink-muted">Activities attempted</dt><dd>{rec.activitiesAttempted}</dd>
+            <dt className="text-ink-muted">Passed / not yet</dt><dd>{rec.successes} / {rec.failures}</dd>
+            <dt className="text-ink-muted">Independent / guided</dt><dd>{rec.independentSuccesses} / {rec.guidedSuccesses}</dd>
+            <dt className="text-ink-muted">Hints used</dt><dd>{rec.hintUsage.tries} (up to level {rec.hintUsage.maxLevel})</dd>
+            <dt className="text-ink-muted">Skill check</dt><dd>{rec.diagnostic ? `${rec.diagnostic.correct} of ${rec.diagnostic.answered} correct${rec.diagnostic.skipped ? `, ${rec.diagnostic.skipped} not learned yet` : ''}` : 'Not taken'}</dd>
+            {rec.integrated.resumed > 0 && <><dt className="text-ink-muted">Resumed challenges passed</dt><dd>{rec.integrated.resumedPassed} of {rec.integrated.resumed}</dd></>}
+          </dl>
+          {rec.frequentErrors.length > 0 && (
+            <div className="border-t border-line p-5">
+              <h3 className="mb-1.5 text-sm font-medium">Frequent errors</h3>
+              <ul className="space-y-1 text-sm">{rec.frequentErrors.slice(0, 5).map((e) => <li key={e.subSkill} className="flex justify-between gap-2"><span>{content.subSkills[e.subSkill]?.label ?? e.subSkill}</span><span className="text-ink-muted">×{e.count}</span></li>)}</ul>
+            </div>
+          )}
+          {rec.reinforcementHistory.length > 0 && (
+            <div className="border-t border-line p-5">
+              <h3 className="mb-1.5 text-sm font-medium">Reinforcement history</h3>
+              <ul className="space-y-2 text-sm">{rec.reinforcementHistory.map((h, i) => <li key={i}><b className="font-semibold">{fmtTime(h.startedAt)}</b> · {h.reason}{h.outcome ? ` · ${h.outcome}` : ' · in progress'}</li>)}</ul>
+            </div>
+          )}
+          <p className="border-t border-line px-5 py-3 text-sm text-ink-muted">Status rules are provisional, subject to research and instructor validation.</p>
+        </Panel>
       </div>
     </div>
   )

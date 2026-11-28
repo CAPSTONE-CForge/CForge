@@ -5,6 +5,7 @@ import type { CompetencyStatus, Difficulty, ObjectiveId } from '../services/api/
 import { STATUS_LABEL, lockReason, missingPrereqs, statusOf } from '../adaptive'
 import { useApp } from '../state/store'
 import { Icon } from './icons'
+import { Link } from './primitives'
 
 export function StatusPill({ status }: { status: CompetencyStatus }) {
   return <span className="cf-status" data-status={status}>{STATUS_LABEL[status]}</span>
@@ -128,5 +129,23 @@ export function LockNote({ so }: { so: ObjectiveId }) {
         </Popover.Portal>
       </Popover.Root>
     </div>
+  )
+}
+
+/** One activity in a list: title, type, state in words, and a recommended marker. Locked rows explain why. */
+export function ActivityRow({ title, to, lockedReason, kind, state, recommended, submissions }: {
+  title: string; to?: string; lockedReason?: string; kind: string
+  state: 'independent' | 'guided' | 'tried' | 'new'; recommended?: boolean; submissions: number
+}) {
+  const stateText = { independent: '✓ Passed · independent', guided: '✓ Passed · with guidance', tried: 'Tried, not passed yet', new: 'Not started' }[state]
+  return (
+    <li className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5">
+      <div className="min-w-0 flex-1">
+        {to ? <Link to={to} className="font-medium hover:underline">{title}</Link> : <span className="flex items-center gap-1.5 font-medium text-ink-muted"><Icon name="lock" size={14} className="shrink-0" />{title}</span>}
+        <div className="text-sm text-ink-muted">{lockedReason ?? <span className={state === 'independent' || state === 'guided' ? 'text-ok' : ''}>{stateText}</span>}{!lockedReason && submissions > 0 && ` · ${submissions} submission${submissions === 1 ? '' : 's'}`}</div>
+      </div>
+      <span className="text-sm text-ink-muted">{kind}</span>
+      {recommended && <span className="cf-try" data-try="independent">Recommended</span>}
+    </li>
   )
 }
