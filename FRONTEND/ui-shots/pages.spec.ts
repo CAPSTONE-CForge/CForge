@@ -16,15 +16,20 @@ const PAGES: { name: string; route: string; setup?: Setup; full?: boolean }[] = 
   { name: 'path', route: '/#/path' },
   { name: 'objective', route: '/#/so/2.2' },
   { name: 'module', route: '/#/module/params' },
+  { name: 'functions', route: '/#/module/functions' },
+  { name: 'integrated', route: '/#/integrated' },
+  { name: 'diagnostic', route: '/#/diagnostic' },
+  { name: 'quickcheck', route: '/#/check' },
   { name: 'labs', route: '/#/labs/pointers/aim', setup: async (p) => { await p.getByRole('button', { name: /Run experiment/ }).click() } },
   { name: 'analytics', route: '/#/analytics' },
   { name: 'settings', route: '/#/settings' },
 ]
-const SHOTS = [{ mode: 'light', w: 1280, h: 800 }, { mode: 'dark', w: 1280, h: 800 }, { mode: 'light', w: 375, h: 812 }] as const
+// UI_SHOTS='light:1366,dark:820' overrides the default set; UI_STUDENT=new skips the demo history
+const SHOTS = (process.env.UI_SHOTS ?? 'light:1280,dark:1280,light:375').split(',').map((x) => { const [mode, w] = x.split(':'); return { mode, w: +w, h: +w < 600 ? 812 : 900 } })
 
 test('page screenshots', async ({ page }) => {
   await registerNewStudent(page, 'Screenshot Student')
-  await launchDemo(page, 'C')
+  if (process.env.UI_STUDENT !== 'new') await launchDemo(page, 'C')
   for (const pg of PAGES.filter((x) => !only || only.includes(x.name))) {
     for (const s of SHOTS) {
       await page.setViewportSize({ width: s.w, height: s.h })
@@ -34,7 +39,7 @@ test('page screenshots', async ({ page }) => {
       await pg.setup?.(page)
       await page.evaluate(() => document.fonts.ready)
       await page.waitForTimeout(250)
-      await page.screenshot({ path: `docs/ui/${label}/${pg.name}-${s.mode}-${s.w}.png`, fullPage: pg.full ?? true })
+      await page.screenshot({ path: `docs/ui/${label}/${process.env.UI_STUDENT === 'new' ? 'new-' : ''}${pg.name}-${s.mode}-${s.w}.png`, fullPage: pg.full ?? true })
     }
   }
 })

@@ -5,7 +5,7 @@ test('a brand-new student sees 0/23, 0/345, 0%, all Not Assessed and exact locks
   await registerNewStudent(page)
   await expect(page.getByTestId('stat-objectives')).toHaveText('0 / 23')
   await expect(page.getByTestId('stat-activities')).toHaveText('0 / 345')
-  await expect(page.getByTestId('stat-progress')).toHaveText('0%')
+  await expect(page.getByTestId('status-summary')).toHaveText('23 Not Assessed')
   await expect(page.getByTestId('module-functions-state')).toContainText('0/8')
   await expect(page.getByTestId('module-pointers-state')).toContainText('Locked — needs SO 1.4, SO 1.5')
   await expect(page.getByTestId('module-params-state')).toContainText('Locked')

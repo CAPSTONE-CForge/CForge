@@ -137,7 +137,7 @@ function Shell() {
           <button className="btn btn-ghost btn-sm w-10 px-0 lg:hidden" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Icon name="menu" size={20} /></button>
           {rem ? (
             <div className="cf-notice flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1" data-tone="warn" role="status" data-testid="remediation-banner">
-              <b className="!inline">Reinforcement in progress:</b>
+              <b className="cf-notice-title !inline">Reinforcement in progress:</b>
               <span className="min-w-0 flex-1">“{content.subSkills[rem.subSkill]?.label}” (SO {rem.objective}) · {rem.stage === 'confirm' ? 'quick check pending' : rem.stage === 'reinforce' ? `${rem.achieved} of ${rem.needed} independent successes` : rem.stage === 'integration' ? `integration practice ${rem.integrationAchieved} of ${rem.integrationNeeded}` : 'ready to resume'} · original challenge “{content.activities[rem.originActivityId]?.title}” saved</span>
               <button className="btn btn-primary btn-sm shrink-0" onClick={() => navigate(rec.route)}>{rec.action}</button>
             </div>

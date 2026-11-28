@@ -1,7 +1,10 @@
 // New design-system components (tokens in src/styles/tokens.css). Pages migrate to these one at a time.
 import type { ReactNode } from 'react'
-import type { CompetencyStatus, Difficulty } from '../services/api/types'
-import { STATUS_LABEL } from '../adaptive'
+import * as Popover from '@radix-ui/react-popover'
+import type { CompetencyStatus, Difficulty, ObjectiveId } from '../services/api/types'
+import { STATUS_LABEL, lockReason, missingPrereqs, statusOf } from '../adaptive'
+import { useApp } from '../state/store'
+import { Icon } from './icons'
 
 export function StatusPill({ status }: { status: CompetencyStatus }) {
   return <span className="cf-status" data-status={status}>{STATUS_LABEL[status]}</span>
@@ -24,8 +27,105 @@ export function TryPill({ kind }: { kind: 'independent' | 'guided' }) {
 export function Callout({ tone = 'info', title, children }: { tone?: 'info' | 'warn' | 'error' | 'ok' | 'plain'; title?: ReactNode; children: ReactNode }) {
   return (
     <div className="cf-notice" data-tone={tone}>
-      {title && <b>{title}</b>}
+      {title && <b className="cf-notice-title">{title}</b>}
       {children}
+    </div>
+  )
+}
+
+/** Status colour as a CSS variable, for edges and bars that always sit next to the status words. */
+export const STATUS_VAR: Record<CompetencyStatus, string> = {
+  not_assessed: 'var(--line-strong)',
+  needs_development: 'var(--error)',
+  developing: 'var(--warn)',
+  applying: 'var(--accent)',
+  demonstrated: 'var(--ok)',
+  needs_reinforcement: 'var(--warn)',
+}
+
+/** Page title block: optional small context line above, one-sentence summary below, actions on the right. */
+export function PageHeader({ eyebrow, title, summary, actions }: { eyebrow?: ReactNode; title: ReactNode; summary?: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0 max-w-3xl">
+        {eyebrow && <div className="mb-1 text-sm text-ink-muted">{eyebrow}</div>}
+        <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
+        {summary && <p className="mt-1.5 text-[15px] text-ink-muted">{summary}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </header>
+  )
+}
+
+/** A quiet section: title above, content on a surface. Fewer borders than a card with a header bar. */
+export function Panel({ title, aside, children, className = '', testId }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; testId?: string }) {
+  return (
+    <section className={`min-w-0 ${className}`} data-testid={testId}>
+      {(title || aside) && (
+        <div className="mb-2.5 flex items-baseline justify-between gap-3 px-1">
+          {title && <h2 className="text-lg font-semibold leading-tight">{title}</h2>}
+          {aside}
+        </div>
+      )}
+      <div className="cf-panel">{children}</div>
+    </section>
+  )
+}
+
+/** Empty state: one sentence of what will appear, and at most one action. */
+export function EmptyState({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-start gap-3 p-5 text-[15px] text-ink-muted">
+      <p>{children}</p>
+      {action}
+    </div>
+  )
+}
+
+/** Ring for a real ratio (e.g. 3 of 15 activities). The words are always beside it, never a percentage. */
+export function ProgressRing({ value, total, label, size = 36 }: { value: number; total: number; label: string; size?: number }) {
+  const r = size / 2 - 3
+  const c = 2 * Math.PI * r
+  const f = total ? Math.min(1, value / total) : 0
+  return (
+    <span className="inline-flex items-center gap-2" role="img" aria-label={`${value} of ${total} ${label}`}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={4} style={{ stroke: 'var(--sunken)' }} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={4} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - f)} style={{ stroke: 'var(--accent)', transition: 'stroke-dashoffset 300ms ease' }} />
+      </svg>
+      <span className="text-sm text-ink-muted" aria-hidden><b className="font-semibold text-ink">{value}</b> of {total} {label}</span>
+    </span>
+  )
+}
+
+/** One-line lock note with a "Why?" popover naming each missing skill and its status. */
+export function LockNote({ so }: { so: ObjectiveId }) {
+  const model = useApp((s) => s.model)!
+  const content = useApp((s) => s.content)!
+  const missing = missingPrereqs(model, content, so)
+  // remediation or reinforcement locks have no missing prerequisite: show the engine's full reason instead
+  if (!missing.length) return <p className="flex items-start gap-1.5 text-sm text-warn"><Icon name="lock" size={14} className="mt-0.5 shrink-0" />{lockReason(model, content, so)}</p>
+  return (
+    <div className="flex items-center gap-1.5 text-sm text-ink-muted">
+      <Icon name="lock" size={14} className="shrink-0" />
+      <span>Locked · needs {missing.length} earlier skill{missing.length === 1 ? '' : 's'}</span>
+      <Popover.Root>
+        <Popover.Trigger asChild><button className="btn btn-ghost btn-sm !min-h-[32px] px-2 text-accent">Why?</button></Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content sideOffset={6} className="z-[60] w-80 rounded-md border border-line-strong bg-surface p-3 text-sm shadow-[var(--shadow-overlay)]">
+            <p className="mb-2">SO {so} opens when each of these is at <b>Applying Independently</b> or better:</p>
+            <ul className="space-y-1.5">
+              {missing.map((p) => (
+                <li key={p} className="flex items-center justify-between gap-2">
+                  <span>SO {p} {content.objectives[p]?.title}</span>
+                  <StatusPill status={statusOf(model, p)} />
+                </li>
+              ))}
+            </ul>
+            <Popover.Arrow style={{ fill: 'var(--surface)' }} />
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
     </div>
   )
 }

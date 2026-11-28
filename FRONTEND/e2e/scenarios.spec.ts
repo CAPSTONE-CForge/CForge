@@ -85,7 +85,7 @@ test('Reset progress restores the exact new-student state', async ({ page }) => 
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByTestId('stat-objectives')).toHaveText('0 / 23')
   await expect(page.getByTestId('stat-activities')).toHaveText('0 / 345')
-  await expect(page.getByTestId('stat-progress')).toHaveText('0%')
+  await expect(page.getByTestId('status-summary')).toHaveText('23 Not Assessed')
   await expect(page.getByText('You are starting with a brand-new profile')).toBeVisible()
   await page.getByRole('link', { name: 'Learning Analytics' }).click()
   await expect(page.getByText('No data yet.')).toBeVisible()

@@ -251,7 +251,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
       </div>
       <input type="range" min={0} max={snaps.length - 1} value={step} onChange={(e) => setStep(+e.target.value)} aria-label="Execution step" className="w-full accent-[var(--accent)]" />
       <div className="cf-notice" data-tone={isError ? 'error' : 'info'} aria-live="polite">
-        <b>Line {snap.line} · in {snap.fn}() · simulated narration</b>
+        <b className="cf-notice-title">Line {snap.line} · in {snap.fn}() · simulated narration</b>
         {snap.narration.length ? snap.narration.map((n, i) => <div key={i}>{n}</div>) : <div className="text-ink-muted">Executed line {snap.line}.</div>}
       </div>
       {truncated && <div className="text-sm text-warn">Only the first {snaps.length} steps are recorded for display.</div>}

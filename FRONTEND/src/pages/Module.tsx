@@ -3,6 +3,7 @@ import type { Difficulty, ModuleId, ObjectiveId } from '../services/api/types'
 import { useApp } from '../state/store'
 import { STATUS_LABEL, activityAccess, isUnlocked, lockReason, pickActivity, reinforcementPath, statusOf } from '../adaptive'
 import { Card, DiffBadge, Link, Notice, Pill, StatusBadge, Tabs, fmtTime } from '../components/primitives'
+import { EmptyState, LockNote, PageHeader, ProgressRing, STATUS_VAR, StatusPill } from '../components/ui'
 
 const SKILL_TONE = { not_seen: 'slate', shown: 'sky', developed: 'emerald', weak: 'rose', reinforcing: 'amber' } as const
 const SKILL_LABEL = { not_seen: 'no evidence yet', shown: 'shown', developed: 'developed', weak: 'weak', reinforcing: 'reinforcing' } as const
@@ -12,44 +13,54 @@ export function ModulePage({ id }: { id: ModuleId }) {
   const content = useApp((s) => s.content)!
   const catalog = useApp((s) => s.catalog)!
   const m = catalog.modules.find((x) => x.id === id)
-  if (!m) return <Notice tone="rose">Unknown module.</Notice>
+  if (!m) return <Notice tone="rose" title="Unknown module">That module does not exist. Pick one from the sidebar.</Notice>
   const objs = content.sequence.filter((o) => content.objectives[o].module === id)
+  const open = objs.filter((o) => isUnlocked(model, content, o))
+  const locked = objs.filter((o) => !isUnlocked(model, content, o))
+  const card = (o: ObjectiveId) => {
+    const obj = catalog.objectives.find((x) => x.id === o)!
+    const st = statusOf(model, o)
+    const un = isUnlocked(model, content, o)
+    const total = (content.byObjective[o] ?? []).length
+    const done = (content.byObjective[o] ?? []).filter((a) => model.passedActivities.has(a.id)).length
+    return (
+      <li key={o} className="cf-panel flex flex-col gap-3 p-5" style={{ boxShadow: `inset 4px 0 0 ${STATUS_VAR[st]}, var(--shadow-rest), var(--edge-light)` }}>
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-sm text-ink-muted">
+              <span className="code">SO {o}</span>
+              {obj.kind === 'integrated' && <span className="rounded border border-accent px-1.5 text-xs font-medium text-accent">Integrated</span>}
+            </span>
+            <StatusPill status={st} />
+          </div>
+          <Link to={`/so/${o}`} className="mt-1 block text-lg font-semibold leading-snug hover:underline">{obj.title}</Link>
+        </div>
+        <p className="text-[15px] text-ink-muted">{obj.what}</p>
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line pt-3">
+          <ProgressRing value={done} total={total} label="activities" />
+          {un ? <span className="flex items-center gap-2 text-sm text-ink-muted">Next level <DiffBadge d={model.objectives[o].recommendedDifficulty} /></span> : <LockNote so={o} />}
+        </div>
+      </li>
+    )
+  }
   return (
-    <div className="space-y-5">
-      <div>
-        <div className="label">Stage {m.stage}</div>
-        <h1 className="text-2xl font-bold">{m.title}</h1>
-        <p className="mt-1 max-w-3xl text-sm text-ink-muted">{m.summary}</p>
-      </div>
-      <div className="grid gap-3 md:grid-cols-3">
-        <Notice tone="slate" title="What you develop">{m.summary}</Notice>
-        <Notice tone="sky" title="Why it matters">{m.why}</Notice>
-        <Notice tone="violet" title="How it connects">{m.next}</Notice>
-      </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        {objs.map((o) => {
-          const obj = catalog.objectives.find((x) => x.id === o)!
-          const st = statusOf(model, o)
-          const un = isUnlocked(model, content, o)
-          const done = (content.byObjective[o] ?? []).filter((a) => model.passedActivities.has(a.id)).length
-          return (
-            <Link key={o} to={`/so/${o}`} className={`card block p-4 transition hover:shadow-md ${un ? '' : 'opacity-80'}`}>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="code text-xs font-bold text-ink-muted">SO {o}{obj.kind === 'integrated' ? <span className="ml-2 rounded border border-accent px-1 text-xs text-accent">integrated performance objective</span> : <span className="ml-2 rounded border border-line px-1 text-xs text-ink-muted">technical sub-topic</span>}</div>
-                  <div className="mt-0.5 font-semibold">{obj.title}</div>
-                </div>
-                <StatusBadge st={st} small />
-              </div>
-              <p className="mt-2 line-clamp-2 text-xs text-ink-muted">{obj.what}</p>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-muted">
-                <span>{done}/15 activities completed</span>
-                {un ? <span>next level: <DiffBadge d={model.objectives[o].recommendedDifficulty} /></span> : <span>🔒 {lockReason(model, content, o)}</span>}
-              </div>
-            </Link>
-          )
-        })}
-      </div>
+    <div className="space-y-8">
+      <PageHeader eyebrow={`Stage ${m.stage} of 3`} title={m.title} />
+      <section className="cf-panel grid gap-x-8 gap-y-4 p-5 md:grid-cols-3" aria-label="About this module">
+        <div><h2 className="text-sm font-semibold">What you develop</h2><p className="mt-1 text-[15px] text-ink-muted">{m.summary}</p></div>
+        <div><h2 className="text-sm font-semibold">Why it matters</h2><p className="mt-1 text-[15px] text-ink-muted">{m.why}</p></div>
+        <div><h2 className="text-sm font-semibold">How it connects</h2><p className="mt-1 text-[15px] text-ink-muted">{m.next}</p></div>
+      </section>
+      <section aria-label="Available now">
+        <h2 className="mb-3 px-1 text-lg font-semibold">Available now <span className="text-base font-normal text-ink-muted">· {open.length} of {objs.length}</span></h2>
+        {open.length ? <ul className="grid gap-4 md:grid-cols-2">{open.map(card)}</ul> : <div className="cf-panel"><EmptyState>Nothing in this module is open yet. Each objective below says which earlier skills it needs.</EmptyState></div>}
+      </section>
+      {locked.length > 0 && (
+        <section aria-label="Locked">
+          <h2 className="mb-3 px-1 text-lg font-semibold">Locked <span className="text-base font-normal text-ink-muted">· {locked.length}</span></h2>
+          <ul className="grid gap-4 md:grid-cols-2">{locked.map(card)}</ul>
+        </section>
+      )}
     </div>
   )
 }
