@@ -75,8 +75,8 @@ export default function AuthPage() {
         </div>
         {mode === 'mock' && <span className="rounded border border-line px-1.5 py-0.5 text-xs text-ink-muted" title="Mock mode: accounts and progress are stored only in this browser">Mock mode</span>}
       </header>
-      <main id="main" className="mx-auto grid max-w-[1200px] items-center gap-x-16 gap-y-8 px-4 pb-10 pt-4 sm:px-6 lg:min-h-[calc(100vh-3.5rem)] lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:pb-14 lg:pt-0">
-        <section className="auth-enter space-y-6">
+      <main id="main" className="mx-auto grid max-w-[1200px] gap-x-16 gap-y-8 px-4 pb-10 pt-4 sm:px-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:pb-6 lg:pt-6">
+        <section className="auth-enter space-y-5">
           <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em] sm:text-[2rem]">C practice that starts from what you already know</h1>
           <div>
             <div className="mb-5 grid grid-cols-2 border-b border-line" role="tablist" aria-label="Account">

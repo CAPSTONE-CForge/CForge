@@ -22,11 +22,8 @@ test('the preview shows values from the real interpreter', async ({ page }) => {
   await page.goto('/')
   const card = page.getByTestId('auth-preview')
   await expect(card).toBeVisible()
-  // read the whole card in the frame whose note is about t (step 3): the call stack must show t = 8
-  const frame = await expect.poll(async () => ((await card.locator('p').textContent()) ?? '').includes('t holds a copy') ? (await card.innerText()).replace(/\s+/g, ' ') : '', { timeout: 20000 }).toMatch(/Step 3 of 6/)
-  void frame
-  const text = (await card.innerText()).replace(/\s+/g, ' ')
-  console.log('PREVIEW STEP 3:', text)
+  // at step 3 ("int t = *a;" has run) the real call stack shows t = 8 beside main's a = 8 and b = 3
+  await expect.poll(async () => { const t = (await card.innerText()).replace(/\s+/g, ' '); return t.includes('Step 3 of 6') ? t : '' }, { timeout: 20000 }).toMatch(/main\(\) a 8 b 3 swap\(\) a → a b → b t 8/)
 })
 
 test('reduced motion shows one still frame', async ({ page }) => {
@@ -38,4 +35,42 @@ test('reduced motion shows one still frame', async ({ page }) => {
   await page.waitForTimeout(2500)
   await expect(card).toContainText('Step 6 of 6')
   await page.screenshot({ path: `docs/ui/${label}/signup-reduced-motion-1366.png` })
+})
+
+test('the form never moves while the preview plays, and the page fits 1366x768', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto('/')
+  const card = page.getByTestId('auth-preview')
+  await expect(card).toBeVisible()
+  const field = page.getByLabel('Full name')
+  await page.waitForTimeout(1200) // the one entrance on load is over
+  const tops = new Set<string>()
+  const heights = new Set<number>()
+  for (let k = 0; k < 40; k++) { // about 14 s: a full loop and a bit more
+    const f = await field.boundingBox(); const c = await card.boundingBox()
+    tops.add(`${Math.round(f!.x)},${Math.round(f!.y)}`); heights.add(Math.round(c!.height))
+    await page.waitForTimeout(350)
+  }
+  expect([...tops]).toHaveLength(1)
+  expect([...heights]).toHaveLength(1)
+  const over = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+  console.log('overflow at 1366x768:', over, 'card height:', [...heights][0])
+  expect(over).toBeLessThanOrEqual(0)
+})
+
+test('step by hand: mid-swap and final step screenshots', async ({ page }) => {
+  for (const w of [1920, 1366]) {
+    await page.setViewportSize({ width: w, height: w === 1920 ? 1080 : 768 })
+    await page.goto('/')
+    const card = page.getByTestId('auth-preview')
+    await expect(card).toBeVisible()
+    await page.getByRole('button', { name: 'Pause' }).click()
+    while (!(await card.innerText()).includes('Step 4 of 6')) await page.getByRole('button', { name: 'Next step' }).click()
+    await page.waitForTimeout(900)
+    await page.screenshot({ path: `docs/ui/${label}/preview-mid-swap-${w}.png` })
+    while (!(await card.innerText()).includes('Step 6 of 6')) await page.getByRole('button', { name: 'Next step' }).click()
+    await page.waitForTimeout(900)
+    await page.screenshot({ path: `docs/ui/${label}/preview-final-${w}.png` })
+  }
 })

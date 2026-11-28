@@ -60,3 +60,11 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font-san
 .auth-grid { background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 44px 44px; opacity: 0.2; }
 @keyframes auth-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .auth-enter { animation: auth-enter 450ms ease-out both; }
+
+/* Login preview: values slide and fade (transform and opacity only); the changed box flashes the accent. */
+@keyframes auth-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes auth-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-8px); } }
+@keyframes auth-flash { from { opacity: 0.45; } to { opacity: 0; } }
+.auth-in { animation: auth-in 300ms ease-out both; }
+.auth-out { animation: auth-out 300ms ease-out both; }
+.auth-flash::after { content: ''; position: absolute; inset: 0; background: var(--accent); opacity: 0; pointer-events: none; animation: auth-flash 800ms ease-out; }
