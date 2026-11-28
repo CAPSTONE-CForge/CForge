@@ -4,7 +4,8 @@ import type { ItemResponse } from '../services/api/types'
 import { answerItem, useApp } from '../state/store'
 import { recommend, reinforcementPath, type Remediation } from '../adaptive'
 import { ITEM_TYPE_LABEL, ItemView } from '../components/DiagItems'
-import { Card, Link, Notice, Pill, navigate } from '../components/primitives'
+import { Link, Notice, navigate } from '../components/primitives'
+import { PageHeader, RemediationSteps } from '../components/ui'
 
 export default function QuickCheckPage() {
   const model = useApp((s) => s.model)!
@@ -40,37 +41,42 @@ export default function QuickCheckPage() {
     } finally { setBusy(false) }
   }
   const now = model.remediations.find((r) => r.id === shown.id) ?? shown
+  const first = reinforcementPath(model, content)[0]
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
-      <div>
-        <div className="label">Cross-module quick check</div>
-        <h1 className="text-2xl font-bold">Is this a “{sk?.label}” issue?</h1>
-        <p className="mt-1 text-sm text-ink-muted" data-testid="quickcheck-reason">{shown.reason}</p>
-        <p className="mt-1 text-sm text-ink-muted">This short check on <b>SO {shown.objective} · {content.objectives[shown.objective]?.title}</b> separates a real gap from a simple slip in the {originTitle?.toLowerCase()} challenge. It cannot be skipped. Your challenge and code are saved.</p>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader eyebrow="Quick check" title={`Is “${sk?.label}” the problem?`} />
+      <div className="cf-panel space-y-3 p-5 shadow-[inset_4px_0_0_var(--warn),var(--shadow-rest)]">
+        <RemediationSteps stage={now.stage} />
+        {now.stage === 'confirm' && <p className="text-[15px]" data-testid="quickcheck-reason">This mistake is about “{sk?.label}” (from SO {shown.objective}). Let’s do a quick check on it first.</p>}
+        {now.stage === 'confirm' && <p className="text-[15px] text-ink-muted">A short check separates a real gap from a slip. It cannot be skipped, and your {originTitle?.toLowerCase()} challenge and code are saved.</p>}
       </div>
       {now.stage === 'confirm' && item && (
-        <Card title={<span className="flex items-center gap-2"><Pill tone="violet">{ITEM_TYPE_LABEL[item.type]}</Pill> {rem!.quickCheck.responses.length + 1} of {rem!.quickCheck.items.length}</span>}>
-          <p className="mb-3 text-sm font-medium">{item.prompt}</p>
+        <section className="cf-panel space-y-4 p-5 sm:p-6" aria-label="Current item">
+          <div className="text-sm text-ink-muted">{ITEM_TYPE_LABEL[item.type]} · item {rem!.quickCheck.responses.length + 1} of {rem!.quickCheck.items.length}</div>
+          <h2 className="text-lg font-semibold leading-snug">{item.prompt}</h2>
           <ItemView key={item.id} item={item} disabled={busy} dark={dark} onSubmit={respond} />
-          {last?.correct && <p className="mt-2 text-sm text-ok">Correct — one more item.</p>}
-        </Card>
+          {last?.correct && <p className="text-[15px] text-ok">Correct. One more item.</p>}
+        </section>
       )}
       {now.stage === 'slip' && (
-        <Notice tone="emerald" title="It was a slip">
-          You handled “{sk?.label}” correctly on its own, so the error looks like a slip in the {originTitle?.toLowerCase()} challenge rather than a gap in {content.objectives[shown.objective]?.title.toLowerCase()}. Go back to your challenge — the tutor’s Level 1 hint (where to look) is now open, so this try counts as guided.
-          <div className="mt-2"><Link to={`/activity/${shown.originActivityId}`} className="btn-primary btn-sm" data-testid="back-to-challenge">Back to my challenge</Link></div>
-        </Notice>
+        <section className="cf-panel space-y-3 p-5 shadow-[inset_4px_0_0_var(--ok),var(--shadow-rest)]">
+          <h2 className="text-lg font-semibold">It was a slip</h2>
+          <p className="text-[15px] text-ink-muted">You handled “{sk?.label}” correctly on its own, so the error looks like a slip in the {originTitle?.toLowerCase()} challenge, not a gap in {content.objectives[shown.objective]?.title.toLowerCase()}. The tutor’s Level 1 hint (where to look) is now open, so this try counts as guided.</p>
+          <Link to={`/activity/${shown.originActivityId}`} className="btn btn-primary" data-testid="back-to-challenge">Back to my challenge</Link>
+        </section>
       )}
       {(now.stage === 'reinforce' || now.stage === 'integration' || now.stage === 'resume') && (
-        <Notice tone="amber" title={`Weakness confirmed: “${sk?.label}”`}>
-          <p>{last?.text ?? sk?.explanation}</p>
-          <p className="mt-1">CForge reinforces only this sub-skill: a targeted explanation, an interactive demonstration and {now.needed} short activities without hints. Progress elsewhere is paused until it is developed; then you resume your saved challenge.</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {sk?.demo && <Link to={`/labs/${sk.demo}`} className="btn-outline btn-sm">Interactive demonstration</Link>}
-            {reinforcementPath(model, content).slice(0, 1).map((a) => <Link key={a.id} to={`/activity/${a.id}`} className="btn-primary btn-sm" data-testid="start-reinforcement">Start reinforcement: {a.title}</Link>)}
-            <Link to={`/so/${shown.objective}`} className="btn-ghost btn-sm">Explanation and path</Link>
+        <section className="cf-panel space-y-3 p-5 shadow-[inset_4px_0_0_var(--warn),var(--shadow-rest)]">
+          <h2 className="text-lg font-semibold">Weakness confirmed: “{sk?.label}”</h2>
+          <p className="text-[15px] text-ink-muted">{last?.text ?? sk?.explanation}</p>
+          <p className="text-[15px] text-ink-muted">CForge reinforces only this sub-skill: an explanation, an interactive demonstration and {now.needed} short activities without hints. Progress elsewhere is paused until it is developed. Then you resume your saved challenge.</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
+            {first && <Link to={`/activity/${first.id}`} className="btn btn-primary" data-testid="start-reinforcement">Start reinforcement</Link>}
+            {sk?.demo && <Link to={`/labs/${sk.demo}`} className="btn btn-outline">Interactive demonstration</Link>}
+            <Link to={`/so/${shown.objective}`} className="text-sm font-medium text-accent hover:underline">Explanation and path</Link>
           </div>
-        </Notice>
+          {first && <p className="text-sm text-ink-muted">First activity: {first.title}</p>}
+        </section>
       )}
     </div>
   )

@@ -188,7 +188,11 @@ function Shell() {
           {rem ? (
             <div className="cf-notice flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1" data-tone="warn" role="status" data-testid="remediation-banner">
               <b className="cf-notice-title !inline">Reinforcement in progress:</b>
-              <span className="min-w-0 flex-1">“{content.subSkills[rem.subSkill]?.label}” (SO {rem.objective}) · {rem.stage === 'confirm' ? 'quick check pending' : rem.stage === 'reinforce' ? `${rem.achieved} of ${rem.needed} independent successes` : rem.stage === 'integration' ? `integration practice ${rem.integrationAchieved} of ${rem.integrationNeeded}` : 'ready to resume'} · original challenge “{content.activities[rem.originActivityId]?.title}” saved</span>
+              <span className="min-w-[14rem] flex-1">
+                {rem.stage === 'confirm'
+                  ? <>This mistake is about “{content.subSkills[rem.subSkill]?.label}” (from SO {rem.objective}). Let’s do a quick check on it first. Original challenge “{content.activities[rem.originActivityId]?.title}” saved.</>
+                  : <>“{content.subSkills[rem.subSkill]?.label}” · {rem.stage === 'reinforce' ? `${rem.achieved} of ${rem.needed} independent successes` : rem.stage === 'integration' ? `integration practice ${rem.integrationAchieved} of ${rem.integrationNeeded}` : 'ready to resume'} · original challenge “{content.activities[rem.originActivityId]?.title}” saved</>}
+              </span>
               <button className="btn btn-outline btn-sm shrink-0" onClick={() => navigate(rec.route)}>{rec.action}</button>
             </div>
           ) : (

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Difficulty, ModuleId, ObjectiveId } from '../services/api/types'
 import { useApp } from '../state/store'
-import { STATUS_LABEL, activityAccess, isUnlocked, lockReason, pickActivity, reinforcementPath, statusOf } from '../adaptive'
+import { activityAccess, isUnlocked, pickActivity, reinforcementPath, statusOf } from '../adaptive'
 import { DiffBadge, Link, Notice, Pill, Tabs, fmtTime } from '../components/primitives'
 import { ActivityRow, EmptyState, LockNote, PageHeader, Panel, ProgressRing, STATUS_VAR, StatusPill } from '../components/ui'
 

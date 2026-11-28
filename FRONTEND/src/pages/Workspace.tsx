@@ -484,6 +484,8 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel }: { a: ActivityDTO;
   const content = useApp((s) => s.content)!
   const last = model.attempts.filter((x) => x.activityId === a.id).at(-1)
   const rec = recommend(model, content)
+  // the engine's plain-language note about where this mistake comes from is the diagnosis; it is not repeated below
+  const note = !ev.passed && ev.diagnosis.status === 'identified' ? decisions.find((d) => (d.kind === 'continue_practice' || d.kind === 'revisit_prerequisite') && d.subSkill === ev.diagnosis.subSkill) : undefined
   return (
     <div className="space-y-3" data-testid="feedback">
       <div className="flex flex-wrap items-center gap-2">
@@ -491,8 +493,8 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel }: { a: ActivityDTO;
         {ev.submissionNo > 1 && <span className="text-ink-muted">Submission {ev.submissionNo} on this activity (recorded for attempts-to-correctness).</span>}
       </div>
       {!ev.passed && (
-        <Notice tone={ev.diagnosis.status === 'identified' ? 'rose' : 'slate'} title={ev.diagnosis.status === 'identified' ? `Weak sub-skill: ${skillLabel(ev.diagnosis.subSkill!)}` : 'No specific sub-skill identified'}>
-          <span data-testid="diagnosis-reason">{ev.diagnosis.reason}</span>
+        <Notice tone={ev.diagnosis.status === 'identified' ? 'rose' : 'slate'} title={ev.diagnosis.status === 'identified' && !note ? `Weak sub-skill: ${skillLabel(ev.diagnosis.subSkill!)}` : ev.diagnosis.status === 'identified' ? undefined : 'No specific sub-skill identified'}>
+          <span data-testid="diagnosis-reason">{note?.reason ?? ev.diagnosis.reason}</span>
         </Notice>
       )}
       {ev.bySubSkill.length > 0 && (
@@ -523,7 +525,7 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel }: { a: ActivityDTO;
       )}
       {ev.checks.length > 0 && <ul className="space-y-1">{ev.checks.map((c) => <li key={c.id} className={c.passed ? '' : 'text-error'}>{c.passed ? '✓' : '✗'} {c.description}</li>)}</ul>}
       {ev.cells && <ul className="flex flex-wrap gap-2">{ev.cells.map((c) => <li key={c.name}><Pill tone={c.correct ? 'emerald' : 'rose'}>{c.name} {c.correct ? '✓ correct' : '✗ not yet'}</Pill></li>)}</ul>}
-      {decisions.filter((d) => d.kind !== 'status_change').map((d, i) => <Notice key={i} tone="violet" title={i === 0 ? 'Adaptive engine (provisional rules)' : undefined}>{d.reason}</Notice>)}
+      {decisions.filter((d) => d.kind !== 'status_change' && d !== note).map((d, i) => <Notice key={i} tone="violet" title={i === 0 ? 'Adaptive engine (provisional rules)' : undefined}>{d.reason}</Notice>)}
       {remOpened ? (
         <div className="flex flex-wrap gap-2"><button className="btn btn-primary" onClick={() => navigate('/check')} data-testid="start-quick-check">Start the quick check</button></div>
       ) : (

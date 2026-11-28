@@ -2,12 +2,10 @@ import { useApp } from '../state/store'
 import { STATUS_LABEL, STATUS_RANK, isUnlocked, overall, recommend, statusOf } from '../adaptive'
 import type { CompetencyStatus, ObjectiveId } from '../services/api/types'
 import { DiffBadge, Link, STATUS_DOT, fmtTime } from '../components/primitives'
-import { EmptyState, LockNote, PageHeader, Panel, STATUS_VAR, StatusPill, TryPill } from '../components/ui'
+import { EmptyState, LockNote, PageHeader, Panel, RemediationSteps, STATUS_VAR, StatusPill, TryPill } from '../components/ui'
 
 export const STATUS_ORDER: CompetencyStatus[] = ['not_assessed', 'needs_development', 'developing', 'applying', 'demonstrated', 'needs_reinforcement']
 const OPEN = 'Applying Independently or higher'
-const REMEDIATION_STEPS = ['Weakness found', 'Quick check', 'Reinforce', 'Resume']
-const STEP_OF = { confirm: 1, reinforce: 2, integration: 2, resume: 3 } as const
 
 /** Non-zero status counts for a set of objectives, in status order. */
 function countStatuses(statuses: CompetencyStatus[]) {
@@ -137,12 +135,7 @@ export default function Dashboard() {
           <p className="text-[15px] text-ink-muted" data-testid="rec-reason">{rec.reason}</p>
           {rem && (
             <>
-              <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-sm" aria-label="Reinforcement steps">
-                {REMEDIATION_STEPS.map((s, i) => {
-                  const at = STEP_OF[rem.stage as keyof typeof STEP_OF] ?? 1
-                  return <li key={s} className={i === at ? 'font-semibold text-ink' : i < at ? 'text-ink-muted' : 'text-ink-faint'} aria-current={i === at ? 'step' : undefined}>{i < at ? '✓ ' : ''}{s}{i < 3 && <span aria-hidden className="ml-2 text-ink-faint">→</span>}</li>
-                })}
-              </ol>
+              <div className="pt-1"><RemediationSteps stage={rem.stage} /></div>
               <p className="text-sm text-ink-muted">Progress is paused until “{skillLabel(rem.subSkill)}” is developed. Objectives that build on it stay locked, and your challenge “{content.activities[rem.originActivityId]?.title}” is saved.</p>
             </>
           )}

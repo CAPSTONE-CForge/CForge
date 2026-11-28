@@ -36,14 +36,14 @@ export function TokenBuilder({ tokens, onSubmit, disabled, label = 'Check' }: { 
   return (
     <div className="space-y-3">
       <div className="code flex min-h-[3rem] flex-wrap items-center gap-1.5 rounded-lg border-2 border-dashed border-accent bg-accent-soft/50 p-2 dark:border-accent /30" aria-label="Your answer" aria-live="polite">
-        {picked.length === 0 && <span className="text-xs text-ink-muted">Tap or press Enter on pieces below to build your answer. Activate a placed piece to remove it.</span>}
+        {picked.length === 0 && <span className="font-sans text-sm text-ink-muted">Tap or press Enter on pieces below to build your answer. Activate a placed piece to remove it.</span>}
         {picked.map((i, k) => (
-          <button key={k} onClick={() => setPicked(picked.filter((_, j) => j !== k))} className="min-h-[44px] rounded-md bg-accent px-2 py-1 text-[13px] text-accent-ink hover:bg-brand-700" aria-label={`Remove ${tokens[i]}`}>{tokens[i]}</button>
+          <button key={k} onClick={() => setPicked(picked.filter((_, j) => j !== k))} className="min-h-[44px] min-w-[44px] rounded-md bg-accent px-2 py-1 text-[13px] text-accent-ink hover:bg-brand-700" aria-label={`Remove ${tokens[i]}`}>{tokens[i]}</button>
         ))}
       </div>
       <div className="code flex flex-wrap gap-1.5" role="group" aria-label="Available pieces">
         {tokens.map((t, i) => (
-          <button key={i} disabled={picked.includes(i) || disabled} onClick={() => setPicked([...picked, i])} className="min-h-[44px] rounded-md border border-line bg-surface px-2 py-1 text-[13px] shadow-sm hover:border-accent disabled:opacity-25">{t}</button>
+          <button key={i} disabled={picked.includes(i) || disabled} onClick={() => setPicked([...picked, i])} className="min-h-[44px] min-w-[44px] rounded-md border border-line bg-surface px-2 py-1 text-[13px] shadow-sm hover:border-accent disabled:opacity-25">{t}</button>
         ))}
       </div>
       <button className="btn-primary" disabled={disabled || picked.length === 0} onClick={() => onSubmit(picked.map((i) => tokens[i]))}>{label}</button>

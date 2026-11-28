@@ -202,8 +202,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
     }
     remediations.push(rem)
     R.active = rem
-    const isolation = rem.contextual ? ` You had applied ${title(o)} on its own before, so the difficulty seems to appear when combining it with ${title(a.objective)}; practice will use this context.` : ''
-    log({ ts, kind: 'revisit_prerequisite', objective: o, subSkill: suspect, activityId: a.activityId, remediationId: rem.id, reason: `Your recent ${content.objectives[a.objective]?.title.toLowerCase()} attempt suggests a possible weakness in “${label(suspect)}” (${title(o)}).${isolation} ${items.length ? 'A short quick check will confirm it before anything changes.' : ''} Your original challenge and code are saved.`.replace(/\s+/g, ' ').trim() })
+    log({ ts, kind: 'revisit_prerequisite', objective: o, subSkill: suspect, activityId: a.activityId, remediationId: rem.id, reason: `This mistake is about “${label(suspect)}” (from SO ${o}). ${items.length ? 'Let’s do a quick check on it first.' : ''} Your original challenge and code are saved.`.replace(/\s+/g, ' ').trim() })
     if (!items.length) confirmWeakness(rem, ts)
   }
 
@@ -408,7 +407,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
             if (STATUS_RANK[objectives[prereq].status] < 3 || recurred) openRemediation(a, suspect, ts)
             else {
               watch.set(`${o}|${suspect}`, 2)
-              log({ ts, kind: 'continue_practice', objective: o, subSkill: suspect, activityId: act.id, reason: `The evidence points to “${label(suspect)}”, but you already applied ${title(prereq)} on its own, so for now this is treated as a ${title(o)} mistake — use the feedback and hints here. If the same mistake happens again in your next 2 attempts on this objective, a short quick check on “${label(suspect)}” follows.` })
+              log({ ts, kind: 'continue_practice', objective: o, subSkill: suspect, activityId: act.id, reason: `This mistake is about “${label(suspect)}” (from SO ${prereq}). You’ve already shown SO ${prereq}, so here’s a hint first. If it happens again, we’ll review it with a quick check.` })
             }
           } else if (p.diagnosis.subSkill) log({ ts, kind: 'continue_practice', objective: o, subSkill: p.diagnosis.subSkill, activityId: act.id, reason: `The evidence points to “${label(p.diagnosis.subSkill)}”, which belongs to this objective. Keep practising it here with targeted feedback.` })
         }

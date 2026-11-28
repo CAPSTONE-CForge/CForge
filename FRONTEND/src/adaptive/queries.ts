@@ -143,7 +143,7 @@ export function recommend(m: LearnerModel, c: EngineContent): Recommendation {
   if (r) {
     const sk = label(c, r.subSkill)
     const origin = c.objectives[r.originObjective]?.title.toLowerCase()
-    if (r.stage === 'confirm') return { kind: 'quick_check', decision: 'revisit_prerequisite', title: `Quick check: ${sk}`, reason: `Your recent ${origin} activity suggests a possible weakness in “${sk}” (${title(c, r.objective)}). A short interactive check confirms whether it comes from this skill. Your original challenge and code are saved.`, action: 'Start the quick check', route: '/check', objective: r.objective, subSkill: r.subSkill }
+    if (r.stage === 'confirm') return { kind: 'quick_check', decision: 'revisit_prerequisite', title: `Quick check: ${sk}`, reason: `This mistake is about “${sk}” (from SO ${r.objective}). Let’s do a quick check on it first. Your original challenge and code are saved.`, action: 'Start the quick check', route: '/check', objective: r.objective, subSkill: r.subSkill }
     if (r.stage === 'reinforce') {
       const next = reinforcementPath(m, c).find((a) => !m.passedActivities.has(a.id)) ?? reinforcementPath(m, c)[0]
       const left = r.needed - r.achieved

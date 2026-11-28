@@ -149,3 +149,20 @@ export function ActivityRow({ title, to, lockedReason, kind, state, recommended,
     </li>
   )
 }
+
+const REMEDIATION_STEPS = ['Weakness found', 'Quick check', 'Reinforce', 'Resume']
+const REMEDIATION_STEP_OF = { confirm: 1, reinforce: 2, integration: 2, resume: 3, slip: 1 } as const
+
+/** Where the student is in remediation: weakness found, quick check, reinforce, resume. */
+export function RemediationSteps({ stage }: { stage: string }) {
+  const at = REMEDIATION_STEP_OF[stage as keyof typeof REMEDIATION_STEP_OF] ?? 1
+  return (
+    <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" aria-label="Reinforcement steps">
+      {REMEDIATION_STEPS.map((s, i) => (
+        <li key={s} className={i === at ? 'font-semibold text-ink' : i < at ? 'text-ink-muted' : 'text-ink-faint'} aria-current={i === at ? 'step' : undefined}>
+          {i < at ? '✓ ' : ''}{s}{i < REMEDIATION_STEPS.length - 1 && <span aria-hidden className="ml-2 text-ink-faint">→</span>}
+        </li>
+      ))}
+    </ol>
+  )
+}
