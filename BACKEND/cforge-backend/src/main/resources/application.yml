@@ -1,0 +1,20 @@
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${SUPABASE_DB_URL}
+    username: ${SUPABASE_DB_USERNAME}
+    password: ${SUPABASE_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 10000
+server:
+  port: 8080
+  error:
+    include-message: never
+cforge:
+  jwt-secret: ${CFORGE_JWT_SECRET}
+  grading-secret: ${CFORGE_GRADING_SECRET}
+  grading-url: ${CFORGE_GRADING_URL:http://127.0.0.1:8081}
+  cors-origin: ${CFORGE_CORS_ORIGIN:http://localhost:5173}
