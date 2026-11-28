@@ -195,13 +195,14 @@ export function MemoryView({ snap, heap = true }: { snap: Snapshot; heap?: boole
 
 function IconButton({ label, icon, onClick, disabled }: { label: string; icon: IconName; onClick: () => void; disabled?: boolean }) {
   return (
-    <Tip label={label}>
+    <Tip label={label} side="bottom">
       <button className="btn btn-outline btn-sm w-8 px-0" aria-label={label} onClick={onClick} disabled={disabled}><Icon name={icon} size={16} /></button>
     </Tip>
   )
 }
 
-export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean }) {
+/** flow: let the page carry the scroll (no inner scroll area for the call stack). heap: show the heap column (default on). */
+export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean }) {
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
   const voiceSetting = useApp((s) => s.settings.voice)
@@ -219,11 +220,11 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
   if (!snap) return <div className="text-sm text-ink-muted">Run your code to see the execution.</div>
   const isError = snap.kind === 'error'
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
+    <div className={`flex flex-col gap-3 ${flow ? '' : 'h-full min-h-0'}`}>
       <div className="flex flex-wrap items-center gap-1.5">
         <IconButton label="First step" icon="first" onClick={() => setStep(0)} />
         <IconButton label="Previous step" icon="prev" onClick={() => setStep(Math.max(0, step - 1))} />
-        <Tip label={playing ? 'Pause' : 'Play'}>
+        <Tip label={playing ? 'Pause' : 'Play'} side="bottom">
           <button className="btn btn-outline btn-sm w-8 px-0" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (playing) setPlaying(false); else { if (step >= snaps.length - 1) setStep(0); setPlaying(true) } }}><Icon name={playing ? 'pause' : 'play'} size={16} /></button>
         </Tip>
         <IconButton label="Next step" icon="next" onClick={() => setStep(Math.min(snaps.length - 1, step + 1))} />
@@ -232,7 +233,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
         <select className="input !w-auto !py-0 text-sm" value={speed} onChange={(e) => setSpeed(+e.target.value)} aria-label="Playback speed">
           {[0.5, 1, 1.5, 2].map((s) => <option key={s} value={s}>{s}×</option>)}
         </select>
-        <Tip label={voiceAllowed ? (voice ? 'Voiceover on' : 'Voiceover off') : 'No voiceover on Hard activities'}>
+        <Tip label={voiceAllowed ? (voice ? 'Voiceover on' : 'Voiceover off') : 'No voiceover on Hard activities'} side="bottom">
           <Toggle.Root
             pressed={voice}
             disabled={!voiceAllowed}
@@ -257,7 +258,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
         {snap.narration.length ? snap.narration.map((n, i) => <div key={i}>{n}</div>) : <div className="text-ink-muted">Executed line {snap.line}.</div>}
       </div>
       {truncated && <div className="text-sm text-warn">Only the first {snaps.length} steps are recorded for display.</div>}
-      <div className="scroll-thin min-h-0 flex-1 overflow-auto pr-1"><MemoryView snap={snap} /></div>
+      <div className={flow ? '' : 'scroll-thin min-h-0 flex-1 overflow-auto pr-1'}><MemoryView snap={snap} heap={heap} /></div>
       <div>
         <div className="mb-1 text-sm font-medium text-ink-muted">Console output</div>
         <pre className="code scroll-thin max-h-28 overflow-auto rounded-md border border-line bg-sunken p-2 text-[13px]">{snap.out || <span className="text-ink-faint">(nothing printed yet)</span>}</pre>

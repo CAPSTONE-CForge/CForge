@@ -92,21 +92,38 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
     setVals(nv)
     if (run) go(e.code(nv))
   }
+  const [guess, setGuess] = useState('')
+  const shown = free ? freeCode : code
+  const usesHeap = /\b(malloc|calloc|realloc|free)\s*\(/.test(shown)
   return (
-    <div className="min-w-0 space-y-8">
+    <div className="min-w-0 space-y-6">
       <PageHeader
-        eyebrow={<Link to="/labs" className="tap hover:underline">← All laboratories</Link>}
-        title={lab.title}
-        summary={e.title}
+        eyebrow={<><Link to="/labs" className="tap hover:underline">← All laboratories</Link> · {lab.title}</>}
+        title={e.title}
+        summary={<span className="flex flex-wrap gap-2" aria-label="Topics this experiment covers">{e.so.map((so) => <Link key={so} to={`/so/${so}`} className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-sm text-accent hover:bg-sunken">SO {so} · {content.objectives[so].title}</Link>)}</span>}
         actions={<div className="flex flex-wrap gap-1.5" role="group" aria-label="Experiments">
           {lab.experiments.map((x) => (
-            <button key={x.id} aria-pressed={x.id === e.id} onClick={() => { navigate(`/labs/${module}/${x.id}`); setVals(Object.fromEntries(x.controls.map((c) => [c.key, c.def]))); setRun(undefined); setFree(false) }} className={`btn btn-sm ${x.id === e.id ? 'border border-accent bg-accent-soft font-medium text-ink' : 'btn-outline text-ink-muted'}`}>{x.title}</button>
+            <button key={x.id} aria-pressed={x.id === e.id} onClick={() => { navigate(`/labs/${module}/${x.id}`); setVals(Object.fromEntries(x.controls.map((c) => [c.key, c.def]))); setRun(undefined); setFree(false); setGuess('') }} className={`btn btn-sm ${x.id === e.id ? 'border border-accent bg-accent-soft font-medium text-ink' : 'btn-outline text-ink-muted'}`}>{x.title}</button>
           ))}
         </div>}
       />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+      <div className="grid items-start gap-4 md:grid-cols-2">
+        <section className="cf-panel p-4 shadow-[inset_4px_0_0_var(--accent),var(--shadow-rest)]" aria-label="What to observe" data-testid="lab-observe">
+          <h2 className="text-base font-semibold">What to observe</h2>
+          <p className="mt-1 text-[15px]">{e.observe}</p>
+        </section>
+        <section className="cf-panel p-4" aria-label="Predict first" data-testid="lab-predict">
+          <h2 className="text-base font-semibold">Predict first <span className="text-sm font-normal text-ink-muted">· practice only, never counted</span></h2>
+          <p className="mt-1 text-[15px]">{e.predict.q}</p>
+          <label className="mt-2 block"><span className="sr-only">Your guess (optional, not saved)</span>
+            <input className="input" value={guess} onChange={(ev) => setGuess(ev.target.value)} placeholder="Your guess (optional, not saved)" />
+          </label>
+          {run ? <p className="mt-2 text-[15px]" data-testid="lab-predict-answer"><b>Answer:</b> {e.predict.a}</p> : <p className="mt-2 text-sm text-ink-muted">The answer appears after you run the experiment.</p>}
+        </section>
+      </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="min-w-0 space-y-6">
-          <Panel title="Controls" aside={<span className="flex flex-wrap gap-x-3 text-sm">{e.so.map((so) => <Link key={so} to={`/so/${so}`} className="text-accent hover:underline">SO {so}</Link>)}</span>}>
+          <Panel title="Controls">
             <div className="space-y-4 p-5">
               <p className="text-[15px] text-ink-muted">{e.intro}</p>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -142,17 +159,16 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
             {free ? <div className="h-80 overflow-hidden"><Editor value={freeCode} onChange={setFreeCode} dark={dark} /></div> : <div className="p-3"><CodeBlock code={code} lines hl={run?.snapshots[step]?.line} /></div>}
             {free && <p className="border-t border-line px-3 py-1.5 text-xs text-ink-muted">Tab indents. To move on with the keyboard, press Esc, then Tab.</p>}
           </Panel>
-          <Callout tone="info" title="What to observe">{e.observe}</Callout>
         </div>
-        <Panel title="Execution and memory" aside={<span className="text-sm text-ink-muted">Simulated narration; voice is optional</span>}>
+        <Panel className="lg:sticky lg:top-16" title="Execution and memory" aside={<span className="text-sm text-ink-muted">Simulated narration; voice is optional</span>}>
           <div className="p-5">
             {run ? (
               run.compileErrors.length ? (
                 <Callout tone="error" title="Compile error (that is part of the experiment)">{run.compileErrors.map((d, i) => <div key={i} className="code text-sm">line {d.line}: {d.msg}</div>)}</Callout>
               ) : (
-                <div className="min-h-[480px]">
-                  {run.runtimeError && <Callout tone="error" title="The simulator stopped the program">{run.runtimeError.msg}</Callout>}
-                  <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} />
+                <div>
+                  {run.runtimeError && <div className="mb-3"><Callout tone="error" title="The simulator stopped the program">{run.runtimeError.msg}</Callout></div>}
+                  <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} flow heap={usesHeap} />
                 </div>
               )
             ) : <p className="text-[15px] text-ink-muted">Set the controls and press Run experiment. Change a control after running and the program re-runs automatically.</p>}
@@ -160,7 +176,6 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
           </div>
         </Panel>
       </div>
-      <p className="text-sm text-ink-muted">Related objectives: {e.so.map((so) => `SO ${so} ${content.objectives[so].title}`).join(' · ')}</p>
     </div>
   )
 }

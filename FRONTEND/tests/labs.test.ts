@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest'
+import { LABS, type Vals } from '../src/content/labs'
+import { runC } from '../src/engine/c/interpreter'
+
+const defaults = (id: string) => {
+  const e = Object.values(LABS).flatMap((l) => l.experiments).find((x) => x.id === id)!
+  return { e, vals: Object.fromEntries(e.controls.map((c) => [c.key, c.def])) as Vals }
+}
+const out = (id: string, over: Vals = {}) => {
+  const { e, vals } = defaults(id)
+  return runC(e.code({ ...vals, ...over }))
+}
+
+describe('laboratories', () => {
+  it('include <stdlib.h> only in programs that call malloc or free', () => {
+    for (const l of Object.values(LABS)) for (const e of l.experiments) {
+      const { vals } = defaults(e.id)
+      const variants: Vals[] = e.controls.flatMap((c): Vals[] => (c.type === 'select' ? c.options.map((o) => ({ [c.key]: o.value })) : c.type === 'toggle' ? [{ [c.key]: true }, { [c.key]: false }] : []))
+      for (const v of variants.length ? variants : [{}]) {
+        const code = e.code({ ...vals, ...v })
+        expect(/\b(malloc|free)\s*\(/.test(code), `${e.id} ${JSON.stringify(v)}`).toBe(code.includes('<stdlib.h>'))
+      }
+    }
+  })
+  it('every experiment has one predict-first question and answer', () => {
+    for (const l of Object.values(LABS)) for (const e of l.experiments) expect(e.predict.q.length > 20 && e.predict.a.length > 20, e.id).toBe(true)
+  })
+  // the revealed answers must be true when the experiment runs with its default controls
+  it('the predict-first answers match the real run', () => {
+    expect(out('args').output).toBe('9\n')
+    expect(out('retprint').output).toBe('14\nr = 0\n')
+    expect(out('scope').output).toBe('100 1\n')
+    expect(out('scope', { kind: 'static' }).output).toBe('100 2\n')
+    expect(out('rec').output).toBe('6\n')
+    expect(Math.max(...out('rec').snapshots.map((s) => s.frames.filter((f) => f.fn === 'fact').length))).toBe(3)
+    expect(out('order').output).toBe('a start\n b start\n b end\na end\n')
+    expect(out('aim').output.split('\n')[0]).toBe('1 42 3')
+    expect(out('arith').output).toBe('a[2] via pointer = 30\n')
+    expect(out('heap').runtimeError).toBeUndefined()
+    expect(out('dbl').output).toBe('1\n')
+    expect(out('dbl', { mode: 'double' }).output).toBe('99\n')
+    expect(out('break').runtimeError).toBeTruthy()
+    expect(out('copy').output).toBe('50\n')
+    expect(out('copy', { mode: 'addr' }).output).toBe('60\n')
+    expect(out('arr').output).toContain('inside: sizeof(a) = 8')
+    expect(out('arr').output).toContain('0 6 7')
+    expect(out('struct').output).toBe('1 2\n')
+    expect(out('struct', { mode: 'ptr' }).output).toBe('6 2\n')
+    expect(out('const').compileErrors.length).toBeGreaterThan(0)
+    expect(out('cb').output).toBe('9\n')
+    expect(out('cb', { f: 'negate' }).output).toBe('-3\n')
+    expect(out('cb', { f: 'twice' }).output).toBe('6\n')
+  })
+})
