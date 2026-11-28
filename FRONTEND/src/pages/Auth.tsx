@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { login, register, useApp } from '../state/store'
-import { Notice } from '../components/primitives'
+import { Callout } from '../components/ui'
 
 export default function AuthPage() {
   const mode = useApp((s) => s.mode)
@@ -24,32 +24,36 @@ export default function AuthPage() {
     }
   }
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <div className="card w-full max-w-md p-6">
-        <div className="mb-5 flex items-center gap-2">
-          <span className="flex h-10 w-10 items-center justify-center rounded-md bg-accent text-lg font-semibold text-accent-ink" aria-hidden>C</span>
+    <main className="flex min-h-screen items-center justify-center p-4">
+      <div className="w-full max-w-md space-y-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 items-center justify-center rounded-md bg-accent text-xl font-semibold text-accent-ink" aria-hidden>C</span>
           <div>
-            <h1 className="text-lg font-bold">CForge</h1>
-            <p className="text-xs text-ink-muted">Adaptive and progressive C programming skill development</p>
+            <h1 className="text-2xl font-semibold leading-tight">CForge</h1>
+            <p className="text-[15px] text-ink-muted">Practise C and build your skills, starting from what you already know.</p>
           </div>
         </div>
-        <div className="mb-4 flex gap-1 rounded-lg bg-sunken p-1 " role="tablist">
-          {(['register', 'login'] as const).map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setErr('') }} className={`min-h-[40px] flex-1 rounded-md text-sm font-medium ${tab === t ? 'bg-surface border border-line-strong ' : 'text-ink-muted'}`}>{t === 'register' ? 'Create account' : 'Sign in'}</button>
-          ))}
+        <div className="cf-panel p-6">
+          <div className="mb-5 grid grid-cols-2 border-b border-line" role="tablist">
+            {(['register', 'login'] as const).map((t) => (
+              <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setErr('') }} className={`-mb-px min-h-[44px] border-b-2 text-[15px] font-medium transition-colors ${tab === t ? 'border-accent text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}>{t === 'register' ? 'Create account' : 'Sign in'}</button>
+            ))}
+          </div>
+          <form onSubmit={submit} className="space-y-4">
+            {tab === 'register' && (
+              <label className="block"><span className="label">Name</span><input className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></label>
+            )}
+            <label className="block"><span className="label">Email</span><input className="input mt-1" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
+            <label className="block"><span className="label">Password</span><input className="input mt-1" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={tab === 'register' ? 'new-password' : 'current-password'} minLength={tab === 'register' ? 8 : undefined} aria-describedby={tab === 'register' ? 'pw-rule' : undefined} required />
+              {tab === 'register' && <span id="pw-rule" className="mt-1 block text-sm text-ink-muted">At least 8 characters.</span>}
+            </label>
+            {err && <Callout tone="error">{err}</Callout>}
+            <button type="submit" className="btn btn-primary min-h-[44px] w-full" disabled={busy}>{busy ? 'Please wait…' : tab === 'register' ? 'Create my account' : 'Sign in'}</button>
+          </form>
+          {tab === 'register' && <p className="mt-4 text-sm text-ink-muted">A new account starts with nothing preloaded: 0 of 23 objectives, 0 of 345 activities, every competency Not Assessed.</p>}
         </div>
-        <form onSubmit={submit} className="space-y-3">
-          {tab === 'register' && (
-            <label className="block text-sm"><span className="label">Name</span><input className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></label>
-          )}
-          <label className="block text-sm"><span className="label">Email</span><input className="input mt-1" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
-          <label className="block text-sm"><span className="label">Password</span><input className="input mt-1" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={tab === 'register' ? 'new-password' : 'current-password'} minLength={tab === 'register' ? 8 : undefined} required /></label>
-          {err && <Notice tone="rose">{err}</Notice>}
-          <button type="submit" className="btn-primary min-h-[44px] w-full" disabled={busy}>{busy ? 'Please wait…' : tab === 'register' ? 'Create my account' : 'Sign in'}</button>
-        </form>
-        {tab === 'register' && <p className="mt-3 text-xs text-ink-muted">A new account starts with nothing preloaded: 0 of 23 objectives, 0 of 345 activities, every competency Not Assessed.</p>}
-        {mode === 'mock' && <p className="mt-3 rounded-md border border-warn bg-warn-soft p-2 text-sm text-warn">Mock mode: accounts and progress are stored only in this browser. This is not a secure login — the team’s backend replaces it.</p>}
+        {mode === 'mock' && <p className="px-1 text-sm text-ink-muted"><span className="mr-2 rounded border border-line px-1.5 py-0.5 text-xs">Mock mode</span>Accounts and progress are stored only in this browser. This is not a secure login. The team’s backend replaces it.</p>}
       </div>
-    </div>
+    </main>
   )
 }
