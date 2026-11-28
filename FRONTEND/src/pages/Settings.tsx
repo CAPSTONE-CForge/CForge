@@ -40,8 +40,8 @@ export default function Settings() {
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Profile">
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            <dt className="text-slate-600 dark:text-slate-400">Name</dt><dd>{student.displayName}</dd>
-            <dt className="text-slate-600 dark:text-slate-400">Email</dt><dd>{student.email}</dd>
+            <dt className="text-ink-muted">Name</dt><dd>{student.displayName}</dd>
+            <dt className="text-ink-muted">Email</dt><dd>{student.email}</dd>
           </dl>
           <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
             <span className="label">Theme</span>
@@ -56,26 +56,26 @@ export default function Settings() {
               <span>{settings.voice.rate.toFixed(1)}×</span>
             </label>
           </div>
-          <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">Voiceover uses your browser’s text-to-speech and is off for Hard activities.</p>
+          <p className="mt-2 text-xs text-ink-muted">Voiceover uses your browser’s text-to-speech and is off for Hard activities.</p>
           <button className="btn-ghost btn-sm mt-4" onClick={() => void logout()}>Sign out</button>
         </Card>
         <Card title="Reset progress">
           <p className="text-sm">Restore a brand-new student: 0/23 objectives, 0/{content.totalActivities} activities, 0% overall, every competency Not Assessed. Settings stay as they are.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button className="btn min-h-[44px] bg-rose-700 text-white hover:bg-rose-800" data-testid="reset-progress" onClick={async () => { if (await askConfirm('Reset all progress? Every attempt, skill-check answer and draft is deleted. This cannot be undone.')) { await resetProgress(); navigate('/') } }}>Reset progress</button>
+            <button className="btn btn-danger" data-testid="reset-progress" onClick={async () => { if (await askConfirm('Reset all progress? Every attempt, skill-check answer and draft is deleted. This cannot be undone.')) { await resetProgress(); navigate('/') } }}>Reset progress</button>
             <button className="btn-outline min-h-[44px]" onClick={exportData}>Copy my data (JSON)</button>
           </div>
-          {copied && <p className="mt-2 text-xs text-slate-600 dark:text-slate-400" role="status">{copied}</p>}
+          {copied && <p className="mt-2 text-xs text-ink-muted" role="status">{copied}</p>}
         </Card>
       </div>
       <Card title="Demonstration scenarios" sub="Demo data — simulated student. Separate from the default new-student experience.">
-        <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">Launching a scenario creates a separate demo account and signs you into it; your own account is kept (sign back in any time). Its history is built by replaying real submissions through the grader and the adaptive engine — no status is set directly.</p>
+        <p className="mb-3 text-sm text-ink-muted">Launching a scenario creates a separate demo account and signs you into it; your own account is kept (sign back in any time). Its history is built by replaying real submissions through the grader and the adaptive engine — no status is set directly.</p>
         {mode !== 'mock' ? <Notice tone="slate">Demo scenarios need the mock content (reference solutions), so they are available in mock mode only.</Notice> : (
           <div className="grid gap-3 md:grid-cols-2">
             {DEMOS.map((d) => (
-              <div key={d.id} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+              <div key={d.id} className="rounded-lg border border-line p-3 dark:border-line">
                 <div className="font-semibold">{d.id} — {d.title}</div>
-                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{d.summary}</p>
+                <p className="mt-1 text-xs text-ink-muted">{d.summary}</p>
                 <button className="btn-outline btn-sm mt-2 min-h-[40px]" disabled={!!demoBusy} data-testid={`launch-demo-${d.id}`} onClick={async () => {
                   if (!(await askConfirm(`Create a demo account for scenario ${d.id} and sign in to it? Your own account and progress are kept.`))) return
                   setDemoBusy(`Building scenario ${d.id}…`)
@@ -96,7 +96,7 @@ export default function Settings() {
             </label>
           ))}
         </div>
-        <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">Fixed rules: passing with hints counts as guided, never independent; unlocking needs prerequisites at Applying Independently; no single response changes a status by itself (except the verification rule); percentages are never validated measures of competency. Changing a threshold recomputes your whole history with the new rule.</p>
+        <p className="mt-2 text-xs text-ink-muted">Fixed rules: passing with hints counts as guided, never independent; unlocking needs prerequisites at Applying Independently; no single response changes a status by itself (except the verification rule); percentages are never validated measures of competency. Changing a threshold recomputes your whole history with the new rule.</p>
         <button className="btn-ghost btn-sm mt-3" onClick={() => void saveSettings({ thresholds: { ...DEFAULT_THRESHOLDS } })}>Restore defaults</button>
       </Card>
       <SimulatedDisclosure />
