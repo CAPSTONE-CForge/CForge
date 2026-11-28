@@ -86,12 +86,12 @@ export default function Dashboard() {
                       {unlockedHere.length ? `${done}/${objs.length} at Applying or better` : `🔒 Locked — needs ${[...new Set(objs.flatMap((x) => missingPrereqs(model, content, x)))].filter((p) => content.objectives[p].module !== m.id).map((p) => `SO ${p}`).join(', ') || (first ? lockReason(model, content, first) : '')}`}
                     </span>
                   </div>
-                  <div className="mt-2 flex gap-1">
+                  <div className="mt-2 flex flex-wrap gap-1">
                     {objs.map((x) => {
                       const st = statusOf(model, x)
                       const un = isUnlocked(model, content, x)
                       return (
-                        <Link key={x} to={`/so/${x}`} title={`SO ${x} ${content.objectives[x].title}: ${un ? '' : 'locked, '}${st.replace('_', ' ')}`} className={`flex h-9 flex-1 items-center justify-center gap-1.5 rounded border border-line text-sm hover:bg-sunken ${un ? 'bg-surface' : 'bg-sunken text-ink-muted'}`}>
+                        <Link key={x} to={`/so/${x}`} title={`SO ${x} ${content.objectives[x].title}: ${un ? '' : 'locked, '}${st.replace('_', ' ')}`} className={`flex h-9 min-w-[3.5rem] flex-1 items-center justify-center gap-1.5 rounded border border-line text-sm hover:bg-sunken ${un ? 'bg-surface' : 'bg-sunken text-ink-muted'}`}>
                           <span className={`h-2 w-2 rounded-full ${STATUS_DOT[st]}`} aria-hidden />
                           <span className="code">{x}</span>{!un && <Icon name="lock" size={12} />}
                           <span className="sr-only">{content.objectives[x].title}, {st.replace('_', ' ')}{un ? '' : ', locked'}</span>

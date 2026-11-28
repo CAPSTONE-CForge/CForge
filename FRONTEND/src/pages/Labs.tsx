@@ -60,7 +60,7 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
     if (run) go(e.code(nv))
   }
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Link to="/labs" className="text-xs text-ink-muted hover:underline">← Laboratories</Link>
@@ -73,7 +73,7 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card title={e.title} right={<div className="flex gap-1">{e.so.map((so) => <Link key={so} to={`/so/${so}`}><Pill tone="sky">SO {so}</Pill></Link>)}</div>}>
             <p className="text-sm">{e.intro}</p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">

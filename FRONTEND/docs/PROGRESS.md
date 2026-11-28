@@ -341,3 +341,12 @@ Visual direction: a calm paper-and-ink study tool. Colour carries meaning only (
 
 **Done:** tokens applied globally; shared classes and primitives rebuilt (Tabs, Modal, Tooltip, Notice, pills); token-based CodeMirror theme; Visualizer redesign (valid arrows solid, invalid dashed with the state in words, icon controls); app shell (sidebar, header, remediation banner, account menu); Workspace and tutor restyled (14px panel text).
 **Left:** Dashboard, Learning Path, Objective/Module, Labs, Analytics, Settings (each its own commit), then the `ux-audit` skill.
+
+### UI pass — complete (all pages), with the ux-audit result
+
+All pages are on the tokens: Workspace and Visualizer, Dashboard, Learning Path, Objective/Module, Labs, Analytics, Settings (plus Auth, Diagnostic, Quick check and Integrated). Each page has its own commit; before/after screenshots (light 1280, dark 1280, light 375) are in `docs/ui/before` and `docs/ui/after`. `npm run ui:shots` regenerates them; `ui-shots/audit.spec.ts` prints the measured checks below.
+
+**ux-audit (measured in a browser at 375 and 1280, 10 pages):**
+- **Hard-rule fail found and fixed:** page-level horizontal overflow at 375px on the Dashboard (252px), the Pointer lab (80px) and Analytics (77px). Cause: grid children that could not shrink (a card header that did not wrap, a tile row of eight fixed tiles). Fixed in the shared `Card` and the Dashboard tile row. Re-measured: 0px overflow on every page.
+- **Pass:** every input has a label; no text under 12px; the page never relies on colour alone (status pills have dots or ↻ plus the word); dialogs, drawers and menus come from Radix (focus trap and restore, Esc); reduced motion removes transitions and the changed-value animation (the left marker stays).
+- **Notes, not fixed:** inline text links in lists measure under 32px tall on a mouse pointer. On touch screens the existing `pointer: coarse` rule raises them to 44px, which the desktop-emulated audit cannot see. The audit's glyph check (✓ ✗ ✅ ❌ in feedback text) was done by eye, not by script. No `.ux-profile.md` exists, so the audit used catalog defaults.
