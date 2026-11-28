@@ -20,6 +20,20 @@ export default function LearningPathPage() {
   const [picked, setPicked] = useState<ObjectiveId | null>(null)
   const [allDecisions, setAllDecisions] = useState(false)
   const selected: ObjectiveId = picked ?? rec.objective ?? content.sequence[0]
+  // the map is one Tab stop: arrow keys move focus between nodes (roving tabindex)
+  const [focusSo, setFocusSo] = useState<ObjectiveId | null>(null)
+  const cols = catalog.modules.map((m) => content.sequence.filter((x) => content.objectives[x].module === m.id))
+  const focusNode = (so: ObjectiveId) => { setFocusSo(so); requestAnimationFrame(() => mapRef.current?.querySelector<HTMLElement>(`[data-node="${so}"]`)?.focus()) }
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const onNodeKey = (e: React.KeyboardEvent, x: ObjectiveId) => {
+    const c = cols.findIndex((col) => col.includes(x)); const r = cols[c].indexOf(x)
+    const go = (nc: number, nr: number) => { e.preventDefault(); if (cols[nc]) focusNode(cols[nc][Math.min(nr, cols[nc].length - 1)]) }
+    if (e.key === 'ArrowDown' && cols[c][r + 1]) go(c, r + 1)
+    else if (e.key === 'ArrowUp' && r > 0) go(c, r - 1)
+    else if (e.key === 'ArrowRight') go(c + 1, r)
+    else if (e.key === 'ArrowLeft') go(c - 1, r)
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPicked(x); setFocusSo(x); requestAnimationFrame(() => headingRef.current?.focus()) }
+  }
   const entry = (so: ObjectiveId) => path.find((p) => p.objective === so)!
   const needs = content.objectives[selected].prereqs as ObjectiveId[]
   const opens = content.sequence.filter((o) => (content.objectives[o].prereqs as ObjectiveId[]).includes(selected))
@@ -86,6 +100,7 @@ export default function LearningPathPage() {
       {/* map: stages left to right, one node per objective; lines show what the selected objective needs and opens */}
       <div className={view === 'map' ? 'hidden lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6' : 'hidden'}>
         <div ref={mapRef} className="relative">
+          <p id="map-hint" className="mb-3 px-1 text-sm text-ink-muted">Use arrow keys to move between skills. Press Enter to see its details.</p>
           <div className="grid grid-cols-3 gap-x-10">
             {catalog.modules.map((m) => (
               <section key={m.id} aria-label={`Stage ${m.stage}: ${m.title}`}>
@@ -98,6 +113,10 @@ export default function LearningPathPage() {
                         <button
                           data-node={x}
                           aria-pressed={selected === x}
+                          aria-describedby="map-hint"
+                          tabIndex={x === (focusSo ?? selected) ? 0 : -1}
+                          onFocus={() => setFocusSo(x)}
+                          onKeyDown={(e) => onNodeKey(e, x)}
                           onClick={() => setPicked(x)}
                           className={`cf-panel block w-full px-3 py-2 text-left transition-opacity hover:border-line-strong ${selected === x ? '!border-accent' : related.has(x) ? '!border-line-strong' : ''}`}
                           style={{ boxShadow: `inset 4px 0 0 ${STATUS_VAR[p.status]}, var(--shadow-rest), var(--edge-light)` }}
@@ -121,11 +140,11 @@ export default function LearningPathPage() {
           </svg>
         </div>
 
-        <aside className="self-start lg:sticky lg:top-20" aria-label="Selected objective">
+        <aside className="self-start lg:sticky lg:top-20" aria-label="Selected objective" onKeyDown={(e) => { if (e.key === 'Escape') focusNode(selected) }}>
           <div className="cf-panel space-y-3 p-5" style={{ boxShadow: `inset 4px 0 0 ${STATUS_VAR[sel.status]}, var(--shadow-rest), var(--edge-light)` }}>
             <div>
               <div className="code text-sm text-ink-muted">SO {selected}</div>
-              <h2 className="text-lg font-semibold leading-snug">{so.title}</h2>
+              <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold leading-snug outline-none focus-visible:ring-2 focus-visible:ring-accent">{so.title}</h2>
             </div>
             <div className="flex flex-wrap items-center gap-2"><StatusPill status={sel.status} />{sel.unlocked && !sel.skipped && <DiffBadge d={sel.difficulty} />}</div>
             <p className="text-[15px] text-ink-muted">{sel.reason}</p>

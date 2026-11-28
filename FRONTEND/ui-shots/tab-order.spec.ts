@@ -25,3 +25,28 @@ test('tab order', async ({ page }) => {
     console.log(`TAB ORDER ${route}\n` + stops.map((x, i) => `${i + 1}. ${x}`).join('\n'))
   }
 })
+
+test('learning path map: one Tab stop, arrows move, Enter opens the panel heading, Esc returns', async ({ page }) => {
+  const { expect } = await import('@playwright/test')
+  await registerNewStudent(page, 'Map Student')
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await page.goto('/#/path')
+  const nodes = page.locator('[data-node]')
+  await expect(nodes.first()).toBeVisible()
+  // exactly one node is in the Tab order
+  expect(await page.locator('[data-node][tabindex="0"]').count()).toBe(1)
+  await page.locator('[data-node][tabindex="0"]').focus()
+  const first = await page.evaluate(() => document.activeElement?.getAttribute('data-node'))
+  await page.keyboard.press('ArrowDown')
+  const second = await page.evaluate(() => document.activeElement?.getAttribute('data-node'))
+  expect(second).not.toBe(first)
+  await page.keyboard.press('ArrowRight')
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('data-node'))).not.toBe(second)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('complementary', { name: 'Selected objective' }).getByRole('heading').first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-pressed'))).toBe('true')
+  // Tab from the map leaves it after one stop (next stop is in the side panel)
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-node'))).toBe(false)
+})
