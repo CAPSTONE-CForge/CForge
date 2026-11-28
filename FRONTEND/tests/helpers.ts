@@ -6,7 +6,7 @@ import { MemoryStore } from '../src/services/mock/db'
 import type { ItemResponse, Submission } from '../src/services/api/types'
 import { ACT } from '../src/content/bank'
 import { ITEM, type Item } from '../src/content/items'
-import { referenceRun } from '../src/engine/grading/evaluate'
+import { correctSubmission as replayCorrect } from '../src/demo/replay'
 import { activityAccess, buildModel, indexContent, type EngineContent, type LearnerModel } from '../src/adaptive'
 
 export async function newStudent(name = 'Test Student') {
@@ -20,13 +20,7 @@ export async function newStudent(name = 'Test Student') {
 
 export type Student = Awaited<ReturnType<typeof newStudent>>
 
-export function correctSubmission(id: string): Submission {
-  const a = ACT[id]
-  if (a.kind === 'trace') return { kind: 'trace', lines: referenceRun(a).output.replace(/\n+$/, '').split('\n') }
-  if (a.kind === 'build') return { kind: 'build', tokens: a.build!.answer }
-  if (a.kind === 'memory') return { kind: 'memory', cells: Object.fromEntries(a.memory!.cells.map((c) => [c.name, c.answer])) }
-  return { kind: 'code', code: a.ref }
-}
+export const correctSubmission = (id: string): Submission => replayCorrect(ACT[id])
 
 /** Submit through the services with the context the engine assigns (as the UI does). */
 export async function submit(st: Student, id: string, submission: Submission = correctSubmission(id)) {
@@ -34,6 +28,12 @@ export async function submit(st: Student, id: string, submission: Submission = c
   const acc = activityAccess(m, st.content, id)
   if (!acc.allowed || acc.readOnly || !acc.context) throw new Error(`Cannot submit ${id}: ${acc.reason}`)
   return st.s.evaluation.evaluate({ activityId: id, submission, context: acc.context, remediationId: m.remediation?.id })
+}
+
+/** The same mistake twice: with the prerequisite already applied, only the repeat escalates to a quick check. */
+export async function submitTwice(st: Student, id: string, submission: Submission) {
+  await submit(st, id, submission)
+  return submit(st, id, submission)
 }
 
 /** Reach Applying Independently on an objective with two independent Medium/Hard passes. */

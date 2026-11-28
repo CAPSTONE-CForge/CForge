@@ -157,7 +157,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
           {a.skillsUsed.length ? a.skillsUsed.map((s) => <Pill key={s} tone="sky">{skillLabel(s)}</Pill>) : <span className="text-slate-500">tagged per test below</span>}
         </div>
       </div>
-      {readOnly && <Notice tone="amber" title="Saved challenge (read-only)">{access.reason}</Notice>}
+      {readOnly && <Notice tone="amber" title={rem?.originActivityId === a.id ? "Saved challenge (read-only)" : "Read-only"}>{access.reason}</Notice>}
       {slipHere && <Notice tone="emerald" title="The quick check says it was a slip">You handled “{content.subSkills[lastRem!.subSkill]?.label}” on its own, so keep working here. {a.difficulty === 'hard' ? 'Hard activities give no hints.' : 'The tutor’s Level 1 hint (where to look) is open; this try counts as guided.'}</Notice>}
       {access.context === 'resume' && <Notice tone="violet" title="Welcome back to your original challenge">Your saved code is restored. Show that you can apply “{rem ? skillLabel(rem.subSkill) : ''}” in this context.</Notice>}
 

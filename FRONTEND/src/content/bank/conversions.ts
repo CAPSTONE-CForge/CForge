@@ -7,7 +7,7 @@
 //                         would reveal the & the task asks for), as do programs whose output is fixed by
 //                         their structure (call order).
 // Total stays 345 activities (15 per objective).
-import type { Activity, Test } from '../dsl'
+import { must, not, type Activity, type Check, type Test } from '../dsl'
 import { runC } from '../../engine/c/interpreter'
 
 type StdinConv = { replace: [string, string][]; stdin: string[]; task?: string; checkRe?: Record<number, string> }
@@ -59,6 +59,26 @@ const MEMORY: Record<string, { cells: { name: string; owner: string }[]; prompt?
   '3.2-E1': { cells: [{ name: 'a[1]', owner: 'main' }, { name: '*p', owner: 'main' }, { name: 'p[2]', owner: 'main' }] },
 }
 
+/** Concept checks for whole-program activities that keep one output test, so none is graded on output alone. */
+const CHECKS: Record<string, Check[]> = {
+  '1.3-M3': [must('boil\\s*\\(\\s*\\)\\s*;\\s*add\\s*\\(\\s*\\)\\s*;\\s*serve\\s*\\(\\s*\\)\\s*;', 'main calls boil, then add, then serve.', 'M_CALL_ORDER')],
+  '1.3-M5': [must('countLogin\\s*\\(\\s*\\)\\s*;[\\s\\S]*countLogin\\s*\\(\\s*\\)\\s*;', 'main calls countLogin() twice, with parentheses.', 'M_REUSE_HELPER')],
+  '3.1-M3': [must('int\\s*\\*\\s*p\\s*=\\s*&\\s*temp', 'p is initialized with &temp before it is used.', 'M_UNINIT_PTR')],
+  '3.5-E4': [must('int\\s*\\*\\s*p\\s*=\\s*&\\s*count', 'p points at count (initialized with &count) before *p is used.', 'M_UNINIT_PTR')],
+  '3.5-M2': [must('char\\s+word\\s*\\[\\s*(?:[6-9]|\\d{2,})\\s*\\]', 'word has room for the 5 letters plus the \\0 terminator.', 'M_BOUNDS')],
+  '2.2-M3': [must('warmUp\\s*\\(\\s*&\\s*room', 'The call passes the address &room.', 'M_ADDR_MISSING')],
+  '2.6-M3': [not('apply\\s*\\(\\s*square\\s*\\(', 'Pass square itself — apply(square, …) — not the result of square(…).', 'M_FNPTR'), must('apply\\s*\\(\\s*square\\s*,\\s*3\\s*\\)', 'The first call is apply(square, 3).', 'M_FNPTR')],
+  '2.8-E1': [must('triple\\s*\\(\\s*&\\s*n\\s*\\)', 'triple receives the address &n.', 'M_ADDR_MISSING')],
+  '2.8-E2': [must('square\\s*\\(\\s*n\\s*\\)', 'square receives the value n, not its address.', 'M_ADDR_EXTRA')],
+  '2.8-E5': [must('split\\s*\\(\\s*47\\s*,\\s*&\\s*t\\s*,\\s*&\\s*o\\s*\\)', 'split receives the number and both addresses (&t, &o).', 'M_ARG_COUNT')],
+  '2.8-M2': [{ ...must('addPoints\\s*\\(\\s*&\\s*k\\s*,', 'addPoints receives the struct’s address &k.'), skills: ['2.2.pass-address'] }],
+  '2.8-H1': [
+    { ...must('best\\s*=\\s*record\\s*\\(\\s*best\\s*,\\s*80\\s*,\\s*&\\s*count\\s*\\)', 'The first call stores the returned best and passes &count.'), skills: ['1.4.store-return', '2.2.pass-address'] },
+    must('best\\s*=\\s*record\\s*\\(\\s*best\\s*,\\s*70', 'The third call also stores the returned best.', 'M_RET_IGNORED'),
+  ],
+  '2.8-H3': [must('count\\s*\\(\\s*a\\s*,\\s*4\\s*,\\s*isBig\\s*\\)', 'Pass the predicate itself: count(a, 4, isBig).', 'M_STRATEGY')],
+}
+
 /** Explicit sub-skill tags where the rule-based tagger cannot see the skill (they override inference). */
 const TAGS: Record<string, { skills: string[]; testSkills?: string[][] }> = {
   // keeping an index inside 0..n-1 without a loop
@@ -88,6 +108,8 @@ export function applyConversions(list: Activity[]): Activity[] {
   for (const a of list) {
     const tag = TAGS[a.id]
     if (tag) a.explicit = { skills: tag.skills, testSkills: tag.testSkills ?? a.explicit?.testSkills }
+    const extra = CHECKS[a.id]
+    if (extra) a.checks = [...a.checks, ...extra.map((c, i) => ({ ...c, id: `${a.id}-C${a.checks.length + i + 1}` }))]
     const s = STDIN[a.id]
     if (s) {
       const ref = replaceAll(a.ref, s.replace)

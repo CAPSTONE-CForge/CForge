@@ -204,3 +204,26 @@ The trade-offs are listed in the contract (§0). The decision belongs to the bac
 - **The API contract is unchanged since Phase 1.** A Phase 3 use of `ActivityDTO.program` for build activities was reverted; build activities show their code from `starter`, which the DTO already had. Only the `types.ts` comment was corrected: `program` serves trace *and* memory activities, as it already did in Phase 1.
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 71/71 ✔ · content validator 0 problems ✔ · build ✔ · Playwright 3/3 ✔
+
+---
+
+## Review changes after Phase 4 (2026-11-28)
+
+- **Merge:** `origin/main` merged into `CARCUEVA_BRANCH` (a merge, not a rebase), bringing in `BACKEND/` and `DOCUMENTS/` unchanged. All checks passed. The push was refused with **HTTP 403: the GitHub account has no write permission on `CAPSTONE-CForge/CForge`**. The team leader must grant it.
+- **Escalation rule** (`src/adaptive/fold.ts`): a mistake traced to a prerequisite sub-skill depends on that prerequisite's status.
+  - **Not yet at Applying Independently:** the quick check opens immediately, as before.
+  - **Already applied:**
+    - The first occurrence is treated as a mistake in the current objective, with a plain-language decision and the hints for that objective.
+    - If the same suspected sub-skill recurs within the next 2 attempts on that objective, the quick check opens. Attempts on other objectives don't count.
+    - Otherwise the watch expires. A 2.2 sub-skill founded on 3.1 counts as the same mistake as its 3.1 foundation.
+
+  Tests are in `tests/escalation.test.ts` (both branches, expiry, foundation, other objectives). Existing scenario tests now repeat the mistake.
+- **Backend requirement (contract, still Draft):** E1 must refuse grading for an activity that is locked for the student, answering `403 FORBIDDEN` with `details.reason = "ACTIVITY_LOCKED"`. The contract shows the error format. The mock enforces it too, so the mock keeps behaving like the contract. Frontend behaviour is unchanged.
+- **Single-test exceptions:** all 18 now have at least one concept check (13 added), tagged with an allowed sub-skill. The validator fails any program-mode activity with one test and no check.
+- **Demo scenarios C and D:** Settings → Demonstration scenarios creates a separate demo account and replays real submissions through the store, grader and engine: 14 reference passes, then the first real mistake. The student then repeats the mistake in the browser to see the escalation, quick check, reinforcement and resume. `tests/demo.test.ts` covers both.
+- **Browser tests:**
+  - `e2e/remediation.spec.ts`: the full Scenario C flow — quick check with no skip, banner, read-only original, locked activities, reinforcement through the UI, resume with the saved code, integration confirmed.
+  - `e2e/visualizer-lock.spec.ts`: the trace and memory visualizer locks.
+- **Bug found by the browser test, fixed:** a passed reinforcement activity dropped out of the shown top-6 path, so its page flipped to "Not available" and hid the success feedback. The access check now uses the whole pool, and finished practice stays viewable (read-only) in later stages. A unit test covers it.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 80/80 ✔ · content validator 0 problems ✔ · build ✔ · Playwright 6/6 ✔

@@ -50,7 +50,7 @@ export function moduleUnlocked(m: LearnerModel, c: EngineContent, module: string
 const diffRank = (d: Difficulty) => DIFFS.indexOf(d)
 
 /** Activities offered while reinforcing the active remediation's sub-skill. */
-export function reinforcementPath(m: LearnerModel, c: EngineContent): EngineActivity[] {
+export function reinforcementPath(m: LearnerModel, c: EngineContent, all = false): EngineActivity[] {
   const r = m.remediation
   if (!r) return []
   const { own, contextual } = practicePool(c, r.subSkill, r.originObjective, r.originActivityId)
@@ -64,18 +64,18 @@ export function reinforcementPath(m: LearnerModel, c: EngineContent): EngineActi
   return pool
     .filter((a) => (seen.has(a.id) ? false : (seen.add(a.id), true)))
     .sort((x, y) => Number(m.passedActivities.has(x.id)) - Number(m.passedActivities.has(y.id)) || Number(m.revealed.has(x.id)) - Number(m.revealed.has(y.id)) || diffRank(x.difficulty) - diffRank(y.difficulty))
-    .slice(0, 6)
+    .slice(0, all ? undefined : 6)
 }
 
 /** Integration-focused practice: the reinforced sub-skill combined with the original objective. */
-export function integrationPath(m: LearnerModel, c: EngineContent): EngineActivity[] {
+export function integrationPath(m: LearnerModel, c: EngineContent, all = false): EngineActivity[] {
   const r = m.remediation
   if (!r) return []
   // the reinforced sub-skill applied inside the original objective (the fold counts successes on the same pool)
   const { contextual, own } = practicePool(c, r.subSkill, r.originObjective, r.originActivityId)
   let pool = contextual.length ? contextual : own.filter((a) => a.objective === r.originObjective)
   if (!pool.length) pool = own
-  return [...pool].sort((x, y) => Number(m.passedActivities.has(x.id)) - Number(m.passedActivities.has(y.id)) || diffRank(x.difficulty) - diffRank(y.difficulty)).slice(0, 4)
+  return [...pool].sort((x, y) => Number(m.passedActivities.has(x.id)) - Number(m.passedActivities.has(y.id)) || diffRank(x.difficulty) - diffRank(y.difficulty)).slice(0, all ? undefined : 4)
 }
 
 /** Whether the student may open / submit an activity right now, and with which context. */
@@ -91,14 +91,14 @@ export function activityAccess(m: LearnerModel, c: EngineContent, activityId: st
     }
     if (r.stage === 'confirm') return { allowed: false, readOnly: true, context: null, reason: `Complete the quick check on ${sk} first.` }
     if (r.stage === 'reinforce') {
-      if (reinforcementPath(m, c).some((x) => x.id === activityId)) return { allowed: true, readOnly: false, context: 'remediation', reason: `Reinforcement activity for ${sk}.` }
+      if (reinforcementPath(m, c, true).some((x) => x.id === activityId)) return { allowed: true, readOnly: false, context: 'remediation', reason: `Reinforcement activity for ${sk}.` }
       return { allowed: false, readOnly: true, context: null, reason: `Progress is paused until you develop ${sk}. Only the reinforcement activities are open.` }
     }
-    if (r.stage === 'integration') {
-      if (integrationPath(m, c).some((x) => x.id === activityId)) return { allowed: true, readOnly: false, context: 'integration', reason: `Integration practice: combine ${sk} with ${title(c, r.originObjective)}.` }
-      return { allowed: false, readOnly: true, context: null, reason: `Finish the integration practice for ${sk} first.` }
-    }
-    return { allowed: false, readOnly: true, context: null, reason: 'Resume your original challenge first.' }
+    if (r.stage === 'integration' && integrationPath(m, c, true).some((x) => x.id === activityId)) return { allowed: true, readOnly: false, context: 'integration', reason: `Integration practice: combine ${sk} with ${title(c, r.originObjective)}.` }
+    // practice already finished in this remediation stays viewable (read-only), so its feedback does not vanish
+    const done = r.stage === 'resume' ? 'Reinforcement complete — resume your original challenge.' : `Reinforcement complete — finish the integration practice for ${sk}.`
+    if (reinforcementPath(m, c, true).some((x) => x.id === activityId) || integrationPath(m, c, true).some((x) => x.id === activityId)) return { allowed: true, readOnly: true, context: null, reason: done }
+    return { allowed: false, readOnly: true, context: null, reason: r.stage === 'resume' ? 'Resume your original challenge first.' : `Finish the integration practice for ${sk} first.` }
   }
   if (!isUnlocked(m, c, a.objective)) return { allowed: false, readOnly: true, context: null, reason: lockReason(m, c, a.objective) }
   return { allowed: true, readOnly: false, context: contextFor(m, a), reason: '' }

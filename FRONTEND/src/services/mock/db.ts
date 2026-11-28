@@ -66,7 +66,7 @@ export class MockDb {
   }
   private write(key: string, v: unknown) { this.kv.set(P + key, JSON.stringify(v)) }
 
-  fail(code: ApiErrorCode, message: string, status: number): never { throw new ServiceError(code, message, status) }
+  fail(code: ApiErrorCode, message: string, status: number, details?: Record<string, unknown>): never { throw new ServiceError(code, message, status, details) }
 
   // ---- accounts and sessions
   accounts(): Account[] { return this.read<Account[]>('accounts', []) }

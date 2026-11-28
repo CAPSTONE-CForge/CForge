@@ -77,6 +77,8 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
   const decisions: Decision[] = []
   const remediations: Remediation[] = []
   const R: { active: Remediation | null } = { active: null }
+  /** `${objective}|${suspect}` → attempts left on that objective before a first-time prerequisite suspicion expires. */
+  const watch = new Map<string, number>()
   const passed = new Set<string>()
   const revealed = new Set<string>()
   const traceFails = new Map<string, number>()
@@ -389,10 +391,26 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
           }
         }
         // ---- cross-module remediation trigger
-        if (!R.active && !p.passed && (p.context === 'practice' || p.context === 'verification') && p.diagnosis.status === 'identified') {
-          const suspect = suspectFor(o, p.diagnosis.subSkill)
-          if (suspect) openRemediation(a, suspect, ts)
-          else if (p.diagnosis.subSkill) log({ ts, kind: 'continue_practice', objective: o, subSkill: p.diagnosis.subSkill, activityId: act.id, reason: `The evidence points to “${label(p.diagnosis.subSkill)}”, which belongs to this objective. Keep practising it here with targeted feedback.` })
+        const canTrigger = !R.active && !p.passed && (p.context === 'practice' || p.context === 'verification') && p.diagnosis.status === 'identified'
+        const suspect = canTrigger ? suspectFor(o, p.diagnosis.subSkill) : null
+        // Watched suspects on this objective: the same one again escalates; otherwise each attempt uses one up.
+        let recurred = false
+        for (const [k, left] of watch) {
+          if (!k.startsWith(`${o}|`)) continue
+          if (suspect && k === `${o}|${suspect}`) { recurred = true; watch.delete(k) }
+          else if (left <= 1) watch.delete(k)
+          else watch.set(k, left - 1)
+        }
+        if (canTrigger) {
+          if (suspect) {
+            const prereq = objOf(suspect)!
+            // A prerequisite already applied independently is not sent back on the first occurrence.
+            if (STATUS_RANK[objectives[prereq].status] < 3 || recurred) openRemediation(a, suspect, ts)
+            else {
+              watch.set(`${o}|${suspect}`, 2)
+              log({ ts, kind: 'continue_practice', objective: o, subSkill: suspect, activityId: act.id, reason: `The evidence points to “${label(suspect)}”, but you already applied ${title(prereq)} on its own, so for now this is treated as a ${title(o)} mistake — use the feedback and hints here. If the same mistake happens again in your next 2 attempts on this objective, a short quick check on “${label(suspect)}” follows.` })
+            }
+          } else if (p.diagnosis.subSkill) log({ ts, kind: 'continue_practice', objective: o, subSkill: p.diagnosis.subSkill, activityId: act.id, reason: `The evidence points to “${label(p.diagnosis.subSkill)}”, which belongs to this objective. Keep practising it here with targeted feedback.` })
         }
 
         // ---- difficulty adaptation (per objective, at the current level)

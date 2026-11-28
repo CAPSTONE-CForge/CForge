@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { ACT } from '../src/content/bank'
 import { STATUS_RANK, activityAccess, integrationPath, isUnlocked, learningPath, recommend, reinforcementPath } from '../src/adaptive'
-import { answerDiagnostic, applyObjective, correctItemResponse, item, newStudent, submit, wrongItemResponse, type Student } from './helpers'
+import { answerDiagnostic, applyObjective, correctItemResponse, item, newStudent, submit, submitTwice, wrongItemResponse, type Student } from './helpers'
 
 const wrongCode = (id: string) => ({ kind: 'code' as const, code: ACT[id].starter })
 const status = async (st: Student, so: string) => (await st.model()).objectives[so as '1.1'].status
@@ -186,7 +186,7 @@ describe('strict cross-module remediation', () => {
   async function confirmedC() {
     const st = await newStudent()
     for (const so of ['1.1', '1.2', '1.3', '1.4', '1.5', '3.1', '2.1']) await applyObjective(st, so)
-    await submit(st, '2.2-E1', { kind: 'code', code: C_CODE('int old = update(score);') })
+    await submitTwice(st, '2.2-E1', { kind: 'code', code: C_CODE('int old = update(score);') })
     const rem = (await st.model()).remediation!
     await st.s.evaluation.evaluateItem({ itemId: rem.quickCheck.items[0], response: wrongItemResponse(item(rem.quickCheck.items[0])), remediationId: rem.id })
     return st
@@ -197,8 +197,19 @@ describe('strict cross-module remediation', () => {
     expect(m.remediation!.stage).toBe('reinforce')
     expect(activityAccess(m, st.content, '2.2-E1')).toMatchObject({ allowed: true, readOnly: true, context: null })
     await expect(submit(st, '2.2-E1')).rejects.toThrow(/read-only|Cannot submit/)
+    // the server side refuses too (contract E1: 403 for a locked activity), even if a client skipped its own check
+    await expect(st.s.evaluation.evaluate({ activityId: '2.2-E1', submission: { kind: 'code', code: ACT['2.2-E1'].ref }, context: 'practice' })).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN', details: { reason: 'ACTIVITY_LOCKED' } })
+    await expect(st.s.evaluation.evaluate({ activityId: '1.6-E1', submission: { kind: 'trace', lines: ['1'] }, context: 'practice' })).rejects.toMatchObject({ status: 403 })
     expect(activityAccess(m, st.content, '1.6-E1').allowed).toBe(false)
     for (const dep of ['2.1', '2.2', '2.3', '2.4', '2.5', '2.6', '2.7', '2.8', '3.2', '3.3', '3.4', '3.5']) expect(isUnlocked(m, st.content, dep as '2.1'), dep).toBe(false)
+  })
+  it('a reinforcement activity stays open after it is passed (its feedback must stay visible)', async () => {
+    const st = await confirmedC()
+    const first = reinforcementPath(await st.model(), st.content)[0]
+    await submit(st, first.id)
+    const m = await st.model()
+    expect(m.remediation!.achieved).toBe(1)
+    expect(activityAccess(m, st.content, first.id)).toMatchObject({ allowed: true, readOnly: false, context: 'remediation' })
   })
   it('prefers contextualized practice when the skill was applied in isolation before', async () => {
     const st = await confirmedC()
@@ -230,7 +241,7 @@ describe('strict cross-module remediation', () => {
   it('passing the quick check (a slip) needs every item right', async () => {
     const st = await newStudent()
     for (const so of ['1.1', '1.2', '1.3', '1.4', '1.5', '3.1', '2.1']) await applyObjective(st, so)
-    await submit(st, '2.2-E1', { kind: 'code', code: C_CODE('update(&score);') })
+    await submitTwice(st, '2.2-E1', { kind: 'code', code: C_CODE('update(&score);') })
     const rem = (await st.model()).remediation!
     expect(rem.subSkill).toBe('1.4.store-return')
     // one dedicated quick-check item plus one diagnostic item on the same sub-skill

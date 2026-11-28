@@ -4,6 +4,7 @@ import { getState, logout, resetProgress, saveSettings, useApp } from '../state/
 import { askConfirm } from '../components/confirm'
 import { Card, Notice, navigate } from '../components/primitives'
 import { SimulatedDisclosure } from './Simulated'
+import { DEMOS, launchDemo } from '../demo/scenarios'
 
 const THRESHOLD_FIELDS: { key: keyof Thresholds; label: string; min: number; max: number }[] = [
   { key: 'indepForApplying', label: 'Independent passes on different Medium/Hard activities for “Applying Independently”', min: 1, max: 6 },
@@ -20,6 +21,8 @@ export default function Settings() {
   const settings = useApp((s) => s.settings)
   const content = useApp((s) => s.content)!
   const [copied, setCopied] = useState('')
+  const [demoBusy, setDemoBusy] = useState('')
+  const mode = useApp((s) => s.mode)
   const T = settings.thresholds
   const setT = (k: keyof Thresholds, v: number) => void saveSettings({ thresholds: { ...T, [k]: v } })
   const exportData = async () => {
@@ -66,7 +69,25 @@ export default function Settings() {
         </Card>
       </div>
       <Card title="Demonstration scenarios" sub="Demo data — simulated student. Separate from the default new-student experience.">
-        <p className="text-sm text-slate-600 dark:text-slate-400">Scenarios A–E are being rebuilt so that each one replays real code submissions through the grader and the adaptive engine. They return in a later phase.</p>
+        <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">Launching a scenario creates a separate demo account and signs you into it; your own account is kept (sign back in any time). Its history is built by replaying real submissions through the grader and the adaptive engine — no status is set directly.</p>
+        {mode !== 'mock' ? <Notice tone="slate">Demo scenarios need the mock content (reference solutions), so they are available in mock mode only.</Notice> : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {DEMOS.map((d) => (
+              <div key={d.id} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                <div className="font-semibold">{d.id} — {d.title}</div>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{d.summary}</p>
+                <button className="btn-outline btn-sm mt-2 min-h-[40px]" disabled={!!demoBusy} data-testid={`launch-demo-${d.id}`} onClick={async () => {
+                  if (!(await askConfirm(`Create a demo account for scenario ${d.id} and sign in to it? Your own account and progress are kept.`))) return
+                  setDemoBusy(`Building scenario ${d.id}…`)
+                  try { navigate(await launchDemo(d.id, (n, of) => setDemoBusy(`Building scenario ${d.id}: replaying submission ${n} of ${of}…`))) } catch (e) { setDemoBusy(`Could not build the demo: ${e instanceof Error ? e.message : String(e)}`); return }
+                  setDemoBusy('')
+                }}>Launch scenario {d.id}</button>
+              </div>
+            ))}
+            <p className="text-xs text-slate-500 md:col-span-2">Scenarios A, B and E follow in Phase 7.</p>
+          </div>
+        )}
+        {demoBusy && <p className="mt-2 text-sm" role="status">{demoBusy}</p>}
       </Card>
       <Card title="Adaptive thresholds" sub="Provisional — subject to research and instructor validation.">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

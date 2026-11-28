@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyObjective, correctItemResponse, item, newStudent, submit, wrongItemResponse } from './helpers'
+import { applyObjective, correctItemResponse, item, newStudent, submit, submitTwice, wrongItemResponse } from './helpers'
 import { ACT } from '../src/content/bank'
 import { activityAccess, isUnlocked, lockReason, overall, recommend } from '../src/adaptive'
 
@@ -56,7 +56,7 @@ describe('public content never reveals answers', () => {
 describe('Scenario C — int old = update(score);', () => {
   it('suspects 3.1 “gets an address with &”, confirms it, locks progress, reinforces and resumes', async () => {
     const st = await unlock22()
-    const { evaluation } = await submit(st, '2.2-E1', { kind: 'code', code: C_CODE('int old = update(score);') })
+    const { evaluation } = await submitTwice(st, '2.2-E1', { kind: 'code', code: C_CODE('int old = update(score);') })
     expect(evaluation.passed).toBe(false)
     expect(evaluation.diagnosis.subSkill).toBe('3.1.address-of')
     let m = await st.model()
@@ -97,7 +97,7 @@ describe('Scenario C — int old = update(score);', () => {
 
   it('confirmed-slip branch: passing the quick check keeps the student on the challenge with a Level 1 hint', async () => {
     const st = await unlock22()
-    await submit(st, '2.2-E1', { kind: 'code', code: C_CODE('int old = update(score);') })
+    await submitTwice(st, '2.2-E1', { kind: 'code', code: C_CODE('int old = update(score);') })
     let m = await st.model()
     const rem = m.remediation!
     for (const id of rem.quickCheck.items) await st.s.evaluation.evaluateItem({ itemId: id, response: correctItemResponse(item(id)), remediationId: rem.id })
@@ -116,7 +116,7 @@ describe('Scenario C — int old = update(score);', () => {
 describe('Scenario D — update(&score);', () => {
   it('traces the ignored return value to 1.4 “stores or uses a returned value”', async () => {
     const st = await unlock22()
-    const { evaluation } = await submit(st, '2.2-E1', { kind: 'code', code: C_CODE('update(&score);') })
+    const { evaluation } = await submitTwice(st, '2.2-E1', { kind: 'code', code: C_CODE('update(&score);') })
     expect(evaluation.diagnosis.subSkill).toBe('1.4.store-return')
     const m = await st.model()
     expect(m.remediation?.subSkill).toBe('1.4.store-return')

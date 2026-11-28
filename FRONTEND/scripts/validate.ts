@@ -52,7 +52,10 @@ for (const a of ACTIVITIES) {
   }
   // code / fix: reference must pass every test cleanly
   if (a.mode === 'function' && a.tests.length < 2) fail(`${a.id}: function-mode activity needs at least 2 tests`)
-  if (a.mode === 'program' && a.tests.length < 2) PROGRAM_SINGLE_TEST_OK.add(a.id)
+  if (a.mode === 'program' && a.tests.length < 2) {
+    PROGRAM_SINGLE_TEST_OK.add(a.id)
+    if (!a.checks.length) fail(`${a.id}: one output test and no concept check — it would be graded on output alone`)
+  }
   for (const t of a.tests) {
     const src = assemble(a, a.ref, t)
     let r

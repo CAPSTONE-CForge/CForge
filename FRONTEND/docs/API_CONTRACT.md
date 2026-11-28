@@ -68,7 +68,7 @@ cd FRONTEND && npm run export:content
 |---|---|---|
 | 400 | `BAD_REQUEST` | malformed JSON |
 | 401 | `UNAUTHORIZED` | missing/expired token, wrong password |
-| 403 | `FORBIDDEN` | e.g. a hint level not allowed at this difficulty |
+| 403 | `FORBIDDEN` | e.g. a hint level not allowed at this difficulty, or grading an activity that is locked for the student (E1) |
 | 404 | `NOT_FOUND` | unknown activity/item id |
 | 409 | `CONFLICT` | email already registered |
 | 422 | `VALIDATION` | well-formed but invalid (wrong submission kind, skipping a quick check, posting a server-only event type) |
@@ -152,10 +152,28 @@ Laboratory experiments are **bundled with the frontend** (their code is generate
 
 | # | Method & path | Request | Success | Errors | Screen |
 |---|---|---|---|---|---|
-| E1 | `POST /evaluations` | `EvaluationRequest` | `201 EvaluationResponse` | 401, 404, 422 | Workspace → **Check My Skill** / Check my prediction |
+| E1 | `POST /evaluations` | `EvaluationRequest` | `201 EvaluationResponse` | 401, **403**, 404, 422 | Workspace → **Check My Skill** / Check my prediction |
 | E2 | `POST /evaluations/items` | `ItemEvaluationRequest` | `201 ItemEvaluationResponse` | 401, 404, 422 | Interactive skill check; remediation Quick check |
 
+**Backend requirement: refuse grading for a locked activity (draft).** The frontend never submits a locked activity, but a modified client could. So the server must refuse.
+
+An activity is **locked** for a student when:
+- its objective's prerequisites are not yet at Applying Independently (or one below them needs reinforcement); or
+- a remediation is active and the activity is not on that remediation's current path. This includes the original challenge, which stays read-only until the remediation reaches its resume stage.
+
+The reference behaviour is `activityAccess()` in `src/adaptive/queries.ts`, applied to the student's own event log. The mock enforces it before grading. How the backend evaluates it is the backend team's decision (see §0). A refused request records no event. The response is:
+
+```json
+HTTP/1.1 403 Forbidden
+{ "error": { "code": "FORBIDDEN",
+             "message": "Progress is paused until you develop “gets an address with &”. Only the reinforcement activities are open.",
+             "details": { "reason": "ACTIVITY_LOCKED", "activityId": "1.6-E1" } } }
+```
+
+`message` is the plain-language lock reason shown to the student. `details.reason` is always `ACTIVITY_LOCKED`. The frontend's behaviour does not change: it shows the same lock reason before any request is sent.
+
 **E1 server steps** (the mock does exactly this, in `src/services/mock/index.ts`):
+0. Refuse with `403` (above) if the activity is locked for this student.
 1. Load the activity. Answer `422` if `submission.kind` doesn't match: code/fix → `code`, trace → `trace`, build → `build`, memory → `memory`.
 2. `submissionNo` = the number of earlier `attempt` events for this student and activity, plus 1.
 3. Grade the submission into an `EvaluationDTO`. The reference behaviour is `grade()` in `engine/grading/evaluate.ts`; see §0 for where this runs.

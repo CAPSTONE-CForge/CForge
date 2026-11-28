@@ -24,6 +24,7 @@ import type { AuthService, ContentService, EvaluationService, ProgressService, S
 import { computeAssistance } from '../assistance'
 import { MockDb, browserStore, hashPassword, uuid, type KeyValueStore } from './db'
 import { hintFor, answerFor } from './tutorRules'
+import { activityAccess, buildModel, indexContent, type EngineContent } from '../../adaptive'
 import { LABS } from '../../content/labs'
 
 type Server = typeof import('../../content/server')
@@ -110,6 +111,7 @@ const SUBMISSION_FOR: Record<string, string> = { code: 'code', fix: 'code', trac
 
 class MockEvaluation implements EvaluationService {
   db: MockDb
+  private index?: EngineContent
   constructor(db: MockDb) { this.db = db }
   async evaluate(req: EvaluationRequest): Promise<EvaluationResponse> {
     const student = this.db.requireStudent()
@@ -118,6 +120,10 @@ class MockEvaluation implements EvaluationService {
     if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
     if (SUBMISSION_FOR[a.kind] !== req.submission.kind) this.db.fail('VALIDATION', `A ${a.kind} activity expects a ${SUBMISSION_FOR[a.kind]} submission.`, 422)
     const events = this.db.events(student.id)
+    // Backend requirement (API_CONTRACT §2 E1): refuse grading for an activity that is locked for this student.
+    this.index ??= indexContent(s.buildCatalog())
+    const access = activityAccess(buildModel(events, this.index, this.db.settings(student.id).thresholds), this.index, a.id)
+    if (!access.allowed || access.readOnly) this.db.fail('FORBIDDEN', access.reason || 'This activity is locked for you right now.', 403, { reason: 'ACTIVITY_LOCKED', activityId: a.id })
     const submissionNo = events.filter((e) => e.type === 'attempt' && e.payload.activityId === a.id).length + 1
     const evaluation = s.grade({ activity: a, submission: req.submission, context: req.context, submissionNo, id: uuid(), now: new Date().toISOString() })
     const payload: AttemptPayload = {
