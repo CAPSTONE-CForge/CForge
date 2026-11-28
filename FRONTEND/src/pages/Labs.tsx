@@ -2,29 +2,62 @@ import { useMemo, useState } from 'react'
 import type { Vals } from '../content/labs'
 import type { ModuleId } from '../services/api/types'
 import { runC, type RunResult } from '../engine/c/interpreter'
+import { recommend } from '../adaptive'
 import { appendEvents, useApp } from '../state/store'
 import Editor from '../components/Editor'
-import { Card, CodeBlock, Link, Notice, Pill, navigate } from '../components/primitives'
+import { Icon } from '../components/icons'
+import { CodeBlock, Link, Notice, navigate } from '../components/primitives'
+import { Callout, PageHeader, Panel } from '../components/ui'
 import { Visualizer } from '../components/Visualizer'
 
 export function LabsIndex() {
   const LABS = useApp((s) => s.labs)!
+  const model = useApp((s) => s.model)!
+  const content = useApp((s) => s.content)!
+  const catalog = useApp((s) => s.catalog)!
+  const rec = recommend(model, content)
+  const modules = Object.keys(LABS) as ModuleId[]
+  // Start here: the experiment that matches the student's next step, else the first one of that stage's laboratory, else the first of all
+  const all = modules.flatMap((m) => LABS[m].experiments.map((e) => ({ m, e })))
+  const start = (rec.objective && all.find((x) => x.e.so.includes(rec.objective!)))
+    ?? (rec.objective && all.find((x) => x.m === content.objectives[rec.objective!].module))
+    ?? all[0]
+  const matches = !!rec.objective && start.e.so.includes(rec.objective)
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold">Interactive Laboratories</h1>
-        <p className="text-sm text-ink-muted">Experiment before you code: change values, flip switches, break things on purpose, and watch memory react step by step. Laboratory work is formative — it never counts toward competency.</p>
-      </div>
-      <div className="grid gap-4 md:grid-cols-3">
-        {(Object.keys(LABS) as ModuleId[]).map((m) => (
-          <Card key={m} title={LABS[m].title}>
-            <p className="text-sm text-ink-muted">{LABS[m].intro}</p>
-            <ul className="mt-3 space-y-1 text-sm">
-              {LABS[m].experiments.map((e) => <li key={e.id}><Link to={`/labs/${m}/${e.id}`} className="text-accent hover:underline">{e.title}</Link> <span className="text-xs text-ink-muted">SO {e.so.join(', ')}</span></li>)}
-            </ul>
-            <Link to={`/labs/${m}`} className="btn-outline btn-sm mt-3">Open laboratory</Link>
-          </Card>
-        ))}
+    <div className="space-y-8">
+      <PageHeader title="Interactive Laboratories" summary="Experiment before you code: change values, flip switches, break things on purpose, and watch memory react step by step. Laboratory work is practice only. It never counts toward a competency status." />
+
+      <section className="cf-panel flex flex-wrap items-center justify-between gap-x-8 gap-y-3 p-5 shadow-[inset_4px_0_0_var(--accent),var(--shadow-rest)]" aria-label="Start here">
+        <div className="min-w-0 max-w-3xl space-y-1">
+          <p className="text-sm font-medium text-accent">Start here</p>
+          <h2 className="text-xl font-semibold leading-tight">{start.e.title}</h2>
+          <p className="text-[15px] text-ink-muted">{matches ? `It matches your next step, SO ${rec.objective} ${content.objectives[rec.objective!].title}.` : 'A good first experiment.'} {start.e.intro}</p>
+        </div>
+        <Link to={`/labs/${start.m}/${start.e.id}`} className="btn btn-primary">Open this experiment</Link>
+      </section>
+
+      <div className="grid gap-6 md:grid-cols-3">
+        {modules.map((m) => {
+          const mod = catalog.modules.find((x) => x.id === m)
+          return (
+            <section key={m} className="cf-panel flex flex-col" aria-label={LABS[m].title}>
+              <div className="space-y-1 p-5">
+                {mod && <div className="text-sm text-ink-muted">Stage {mod.stage} · {LABS[m].experiments.length} experiments</div>}
+                <h2 className="text-lg font-semibold">{LABS[m].title}</h2>
+                <p className="text-[15px] text-ink-muted">{LABS[m].intro}</p>
+              </div>
+              <ul className="divide-y divide-line border-t border-line">
+                {LABS[m].experiments.map((e) => (
+                  <li key={e.id} className="px-5 py-3">
+                    <Link to={`/labs/${m}/${e.id}`} className="font-medium hover:underline">{e.title}</Link>
+                    <div className="text-sm text-ink-muted">{e.so.map((so) => `SO ${so}`).join(', ')}</div>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-auto border-t border-line p-4"><Link to={`/labs/${m}`} className="btn btn-outline w-full">Open laboratory</Link></div>
+            </section>
+          )
+        })}
       </div>
     </div>
   )
@@ -60,70 +93,74 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
     if (run) go(e.code(nv))
   }
   return (
-    <div className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Link to="/labs" className="text-xs text-ink-muted hover:underline">← Laboratories</Link>
-          <h1 className="text-2xl font-bold">{lab.title}</h1>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
+    <div className="min-w-0 space-y-8">
+      <PageHeader
+        eyebrow={<Link to="/labs" className="hover:underline">← All laboratories</Link>}
+        title={lab.title}
+        summary={e.title}
+        actions={<div className="flex flex-wrap gap-1.5" role="group" aria-label="Experiments">
           {lab.experiments.map((x) => (
-            <button key={x.id} onClick={() => { navigate(`/labs/${module}/${x.id}`); setVals(Object.fromEntries(x.controls.map((c) => [c.key, c.def]))); setRun(undefined); setFree(false) }} className={`rounded-md border px-3 py-1.5 text-sm font-medium ${x.id === e.id ? 'border-accent bg-accent-soft text-ink' : 'border-line text-ink-muted hover:bg-sunken'}`}>{x.title}</button>
+            <button key={x.id} aria-pressed={x.id === e.id} onClick={() => { navigate(`/labs/${module}/${x.id}`); setVals(Object.fromEntries(x.controls.map((c) => [c.key, c.def]))); setRun(undefined); setFree(false) }} className={`btn btn-sm ${x.id === e.id ? 'border border-accent bg-accent-soft font-medium text-ink' : 'btn-outline text-ink-muted'}`}>{x.title}</button>
           ))}
-        </div>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <div className="min-w-0 space-y-4">
-          <Card title={e.title} right={<div className="flex gap-1">{e.so.map((so) => <Link key={so} to={`/so/${so}`}><Pill tone="sky">SO {so}</Pill></Link>)}</div>}>
-            <p className="text-sm">{e.intro}</p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {e.controls.map((c) => (
-                <label key={c.key} className="block text-sm">
-                  <span className="label">{c.label}</span>
-                  {c.type === 'number' && (
-                    <div className="mt-1 flex items-center gap-2">
-                      <input type="range" min={c.min} max={c.max} value={Number(vals[c.key])} onChange={(ev) => change(c.key, +ev.target.value)} className="flex-1 accent-brand-600" />
-                      <span className="code w-8 text-right">{String(vals[c.key])}</span>
-                    </div>
-                  )}
-                  {c.type === 'select' && (
-                    <select className="input mt-1" value={String(vals[c.key])} onChange={(ev) => change(c.key, ev.target.value)}>
-                      {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                    </select>
-                  )}
-                  {c.type === 'toggle' && (
-                    <button type="button" onClick={() => change(c.key, !vals[c.key])} className={`mt-1 flex w-full items-center justify-between rounded-lg border px-3 py-2 ${vals[c.key] ? 'border-accent bg-accent-soft ' : 'border-line'}`} aria-pressed={!!vals[c.key]}>
-                      <span>{vals[c.key] ? 'On' : 'Off'}</span><span className={`h-5 w-9 rounded-full p-0.5 transition ${vals[c.key] ? 'bg-accent' : 'bg-line-strong'}`}><span className={`block h-4 w-4 rounded-full bg-surface transition ${vals[c.key] ? 'translate-x-4' : ''}`} /></span>
-                    </button>
-                  )}
-                </label>
-              ))}
-            </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button className="btn-primary" onClick={() => go(free ? freeCode : code)}>▶ Run experiment</button>
-              <button className="btn-outline" onClick={() => { setFree(!free); setFreeCode(code) }}>{free ? 'Back to guided controls' : 'Edit the code freely'}</button>
-            </div>
-          </Card>
-          <Card title="Code">
-            {free ? <div className="h-80 overflow-hidden rounded-lg border border-line"><Editor value={freeCode} onChange={setFreeCode} dark={dark} /></div> : <CodeBlock code={code} lines hl={run?.snapshots[step]?.line} />}
-          </Card>
-          <Notice tone="violet" title="What to observe">{e.observe}</Notice>
-        </div>
-        <Card title="Execution and memory" sub="Simulated AI narration explains each step; turn on voice for a spoken explanation">
-          {run ? (
-            run.compileErrors.length ? (
-              <Notice tone="rose" title="Compile error (that is part of the experiment)">{run.compileErrors.map((d, i) => <div key={i} className="code text-xs">line {d.line}: {d.msg}</div>)}</Notice>
-            ) : (
-              <div className="h-[70vh] min-h-[480px]">
-                {run.runtimeError && <Notice tone="rose" title="The simulator stopped the program">{run.runtimeError.msg}</Notice>}
-                <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} />
+        </div>}
+      />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <div className="min-w-0 space-y-6">
+          <Panel title="Controls" aside={<span className="flex flex-wrap gap-x-3 text-sm">{e.so.map((so) => <Link key={so} to={`/so/${so}`} className="text-accent hover:underline">SO {so}</Link>)}</span>}>
+            <div className="space-y-4 p-5">
+              <p className="text-[15px] text-ink-muted">{e.intro}</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {e.controls.map((c) => (
+                  <label key={c.key} className="block text-sm">
+                    <span className="label">{c.label}</span>
+                    {c.type === 'number' && (
+                      <div className="mt-1 flex items-center gap-2">
+                        <input type="range" min={c.min} max={c.max} value={Number(vals[c.key])} onChange={(ev) => change(c.key, +ev.target.value)} className="flex-1 accent-[var(--accent)]" />
+                        <span className="code w-8 text-right">{String(vals[c.key])}</span>
+                      </div>
+                    )}
+                    {c.type === 'select' && (
+                      <select className="input mt-1" value={String(vals[c.key])} onChange={(ev) => change(c.key, ev.target.value)}>
+                        {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      </select>
+                    )}
+                    {c.type === 'toggle' && (
+                      <button type="button" onClick={() => change(c.key, !vals[c.key])} className={`mt-1 flex min-h-[44px] w-full items-center justify-between rounded-md border px-3 py-2 ${vals[c.key] ? 'border-accent bg-accent-soft' : 'border-line'}`} aria-pressed={!!vals[c.key]}>
+                        <span>{vals[c.key] ? 'On' : 'Off'}</span><span className={`h-5 w-9 rounded-full p-0.5 transition ${vals[c.key] ? 'bg-accent' : 'bg-line-strong'}`}><span className={`block h-4 w-4 rounded-full bg-surface transition ${vals[c.key] ? 'translate-x-4' : ''}`} /></span>
+                      </button>
+                    )}
+                  </label>
+                ))}
               </div>
-            )
-          ) : <Notice tone="slate">Set the controls and press <b>Run experiment</b>. Change a control after running and the program re-runs automatically.</Notice>}
-          {run?.warnings.length ? <div className="mt-2 space-y-1">{run.warnings.map((w, i) => <div key={i} className="code rounded border border-warn bg-warn-soft p-1.5 text-sm text-warn">warning: {w.msg}</div>)}</div> : null}
-        </Card>
+              <div className="flex flex-wrap items-center gap-2">
+                <button className="btn btn-primary" onClick={() => go(free ? freeCode : code)}><Icon name="play" size={14} />Run experiment</button>
+                <button className="btn btn-outline" onClick={() => { setFree(!free); setFreeCode(code) }}>{free ? 'Back to guided controls' : 'Edit the code freely'}</button>
+              </div>
+            </div>
+          </Panel>
+          <Panel title="Code">
+            {free ? <div className="h-80 overflow-hidden"><Editor value={freeCode} onChange={setFreeCode} dark={dark} /></div> : <div className="p-3"><CodeBlock code={code} lines hl={run?.snapshots[step]?.line} /></div>}
+            {free && <p className="border-t border-line px-3 py-1.5 text-xs text-ink-muted">Tab indents. To move on with the keyboard, press Esc, then Tab.</p>}
+          </Panel>
+          <Callout tone="info" title="What to observe">{e.observe}</Callout>
+        </div>
+        <Panel title="Execution and memory" aside={<span className="text-sm text-ink-muted">Simulated narration; voice is optional</span>}>
+          <div className="p-5">
+            {run ? (
+              run.compileErrors.length ? (
+                <Callout tone="error" title="Compile error (that is part of the experiment)">{run.compileErrors.map((d, i) => <div key={i} className="code text-sm">line {d.line}: {d.msg}</div>)}</Callout>
+              ) : (
+                <div className="min-h-[480px]">
+                  {run.runtimeError && <Callout tone="error" title="The simulator stopped the program">{run.runtimeError.msg}</Callout>}
+                  <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} />
+                </div>
+              )
+            ) : <p className="text-[15px] text-ink-muted">Set the controls and press Run experiment. Change a control after running and the program re-runs automatically.</p>}
+            {run?.warnings.length ? <div className="mt-2 space-y-1">{run.warnings.map((w, i) => <div key={i} className="code rounded border border-warn bg-warn-soft p-1.5 text-sm text-warn">warning: {w.msg}</div>)}</div> : null}
+          </div>
+        </Panel>
       </div>
-      <p className="text-xs text-ink-muted">Related objectives: {e.so.map((so) => `SO ${so} ${content.objectives[so].title}`).join(' · ')}</p>
+      <p className="text-sm text-ink-muted">Related objectives: {e.so.map((so) => `SO ${so} ${content.objectives[so].title}`).join(' · ')}</p>
     </div>
   )
 }

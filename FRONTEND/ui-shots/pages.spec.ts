@@ -20,6 +20,7 @@ const PAGES: { name: string; route: string; setup?: Setup; full?: boolean }[] = 
   { name: 'integrated', route: '/#/integrated' },
   { name: 'diagnostic', route: '/#/diagnostic' },
   { name: 'quickcheck', route: '/#/check' },
+  { name: 'labs-index', route: '/#/labs' },
   { name: 'labs', route: '/#/labs/pointers/aim', setup: async (p) => { await p.getByRole('button', { name: /Run experiment/ }).click() } },
   { name: 'analytics', route: '/#/analytics' },
   { name: 'settings', route: '/#/settings' },
