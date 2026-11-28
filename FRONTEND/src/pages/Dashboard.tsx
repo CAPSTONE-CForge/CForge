@@ -1,6 +1,7 @@
 import { useApp } from '../state/store'
 import { STATUS_RANK, indicators, isUnlocked, learningPath, lockReason, missingPrereqs, overall, recommend, reinforcementPath, statusOf } from '../adaptive'
 import type { CompetencyStatus } from '../services/api/types'
+import { Icon } from '../components/icons'
 import { Card, DiffBadge, Empty, Link, Notice, Pill, Progress, STATUS_DOT, StatusBadge, fmtTime, navigate } from '../components/primitives'
 
 export const STATUS_ORDER: CompetencyStatus[] = ['not_assessed', 'needs_development', 'developing', 'applying', 'demonstrated', 'needs_reinforcement']
@@ -29,28 +30,28 @@ export default function Dashboard() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Welcome{isNew ? '' : ' back'}, {student.displayName}</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">CForge develops practical skill in C functions, pointers and parameter passing — step by step, starting from what you already know.</p>
+          <h1 className="text-2xl font-semibold leading-tight">Welcome{isNew ? '' : ' back'}, {student.displayName}</h1>
+          <p className="text-sm text-ink-muted">CForge develops practical skill in C functions, pointers and parameter passing — step by step, starting from what you already know.</p>
         </div>
         {student.demo && <Pill tone="amber">Demo data — simulated student</Pill>}
       </div>
 
       <section className="card overflow-hidden" aria-label="Recommended next">
         <div className="grid gap-0 md:grid-cols-[1.6fr_1fr]">
-          <div className="bg-gradient-to-br from-brand-600 to-violet-700 p-5 text-white">
-            <div className="text-[11px] font-semibold uppercase tracking-wider opacity-90">{rem ? 'Reinforcement path' : 'Recommended next'}</div>
-            <div className="mt-1 text-xl font-bold" data-testid="rec-title">{rec.title}</div>
-            {rec.activityId && <div className="mt-1 flex items-center gap-2 text-sm opacity-95"><span>SO {content.activities[rec.activityId].objective} · {content.objectives[content.activities[rec.activityId].objective].title}</span><span className="rounded bg-white/20 px-1.5 text-[10px] font-bold uppercase">{content.activities[rec.activityId].difficulty}</span></div>}
+          <div className="border-b border-line p-5 shadow-[inset_4px_0_0_var(--accent)] md:border-b-0 md:border-r">
+            <div className="text-sm font-medium text-ink-muted">{rem ? 'Reinforcement path' : 'Recommended next'}</div>
+            <div className="mt-1 text-xl font-semibold leading-tight" data-testid="rec-title">{rec.title}</div>
+            {rec.activityId && <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-ink-muted"><span>SO {content.activities[rec.activityId].objective} · {content.objectives[content.activities[rec.activityId].objective].title}</span><DiffBadge d={content.activities[rec.activityId].difficulty} /></div>}
             <p className="mt-3 max-w-xl text-sm leading-relaxed" data-testid="rec-reason"><span className="font-semibold">Why: </span>{rec.reason}</p>
-            <button className="mt-4 min-h-[44px] rounded-lg bg-white px-4 py-2 text-sm font-semibold text-brand-700 shadow hover:bg-brand-50" onClick={() => navigate(rec.route)}>{rec.action} →</button>
+            <button className="btn btn-primary mt-4" onClick={() => navigate(rec.route)}>{rec.action}</button>
           </div>
           <div className="grid grid-cols-2 gap-3 p-5">
             <Stat label="Objectives demonstrated" value={`${o.demonstrated} / ${o.objectives}`} sub={`${o.applying} applying independently`} testId="stat-objectives" />
             <Stat label="Activities completed" value={`${o.completed} / ${o.total}`} sub="passed at least once" testId="stat-activities" />
             <div className="col-span-2">
-              <div className="flex justify-between text-xs"><span className="label">Overall skill development</span><span className="font-semibold" data-testid="stat-progress">{Math.round(o.progress * 100)}%</span></div>
+              <div className="flex justify-between text-sm"><span className="label">Overall skill development</span><span className="font-semibold" data-testid="stat-progress">{Math.round(o.progress * 100)}%</span></div>
               <Progress value={o.progress} className="mt-1.5" label="Overall skill development" />
-              <p className="mt-1.5 text-[11px] text-slate-500">Weighted by the competency status of the 23 objectives, not by lessons opened. A progress indicator, not a validated measure of competency.</p>
+              <p className="mt-1.5 text-sm text-ink-muted">Weighted by the competency status of the 23 objectives, not by lessons opened. A progress indicator, not a validated measure of competency.</p>
             </div>
           </div>
         </div>
@@ -81,7 +82,7 @@ export default function Dashboard() {
                 <div key={m.id}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Link to={`/module/${m.id}`} className="text-sm font-semibold hover:underline">Stage {m.stage} · {m.title}</Link>
-                    <span className="text-xs text-slate-600 dark:text-slate-400" data-testid={`module-${m.id}-state`}>
+                    <span className="text-sm text-ink-muted" data-testid={`module-${m.id}-state`}>
                       {unlockedHere.length ? `${done}/${objs.length} at Applying or better` : `🔒 Locked — needs ${[...new Set(objs.flatMap((x) => missingPrereqs(model, content, x)))].filter((p) => content.objectives[p].module !== m.id).map((p) => `SO ${p}`).join(', ') || (first ? lockReason(model, content, first) : '')}`}
                     </span>
                   </div>
@@ -90,8 +91,9 @@ export default function Dashboard() {
                       const st = statusOf(model, x)
                       const un = isUnlocked(model, content, x)
                       return (
-                        <Link key={x} to={`/so/${x}`} title={`SO ${x} ${content.objectives[x].title}: ${un ? '' : '🔒 '}${st.replace('_', ' ')}`} className={`relative flex h-8 flex-1 items-center justify-center rounded ${STATUS_DOT[st]} ${un ? '' : 'opacity-40'}`}>
-                          <span className="code text-[10px] font-bold text-white drop-shadow">{x}{un ? '' : '🔒'}</span>
+                        <Link key={x} to={`/so/${x}`} title={`SO ${x} ${content.objectives[x].title}: ${un ? '' : 'locked, '}${st.replace('_', ' ')}`} className={`flex h-9 flex-1 items-center justify-center gap-1.5 rounded border border-line text-sm hover:bg-sunken ${un ? 'bg-surface' : 'bg-sunken text-ink-muted'}`}>
+                          <span className={`h-2 w-2 rounded-full ${STATUS_DOT[st]}`} aria-hidden />
+                          <span className="code">{x}</span>{!un && <Icon name="lock" size={12} />}
                           <span className="sr-only">{content.objectives[x].title}, {st.replace('_', ' ')}{un ? '' : ', locked'}</span>
                         </Link>
                       )
@@ -103,20 +105,20 @@ export default function Dashboard() {
             <Legend />
           </div>
         </Card>
-        <Card title="Personalized learning path" right={<Link to="/path" className="text-xs text-brand-700 hover:underline dark:text-brand-300">Full path</Link>}>
-          {rem ? <p className="text-sm text-slate-600 dark:text-slate-400">While reinforcement is active, the path continues after you develop “{content.subSkills[rem.subSkill]?.label}”.</p> : (
+        <Card title="Personalized learning path" right={<Link to="/path" className="text-sm text-accent hover:underline">Full path</Link>}>
+          {rem ? <p className="text-sm text-ink-muted">While reinforcement is active, the path continues after you develop “{content.subSkills[rem.subSkill]?.label}”.</p> : (
             <ol className="space-y-2">
               {next.map((p) => (
                 <li key={p.objective} className="flex items-center gap-2 text-sm">
-                  <span className="w-4 text-xs text-slate-500">{p.priority}.</span>
+                  <span className="w-4 text-sm text-ink-muted">{p.priority}.</span>
                   <Link to={`/so/${p.objective}`} className="flex-1 truncate hover:underline">SO {p.objective} {content.objectives[p.objective].title}</Link>
                   <DiffBadge d={p.difficulty} />
                 </li>
               ))}
-              {next.length === 0 && <li className="text-sm text-slate-500">Everything unlocked is at Applying Independently or better.</li>}
+              {next.length === 0 && <li className="text-sm text-ink-muted">Everything unlocked is at Applying Independently or better.</li>}
             </ol>
           )}
-          {path.some((p) => p.skipped) && <p className="mt-3 text-[11px] text-slate-500">{path.filter((p) => p.skipped).length} objective(s) skipped because you already demonstrated them.</p>}
+          {path.some((p) => p.skipped) && <p className="mt-3 text-sm text-ink-muted">{path.filter((p) => p.skipped).length} objective(s) skipped because you already demonstrated them.</p>}
         </Card>
       </div>
 
@@ -128,7 +130,7 @@ export default function Dashboard() {
           {weak.length ? <ul className="space-y-1.5">{weak.map((x) => <li key={x.so} className="flex items-center justify-between gap-2 text-sm"><Link to={`/so/${x.so}`} className="truncate hover:underline">SO {x.so} {content.objectives[x.so].title}</Link><StatusBadge st={x.st} small /></li>)}</ul> : <Empty>Nothing flagged right now.</Empty>}
         </Card>
         <Card title="Sub-skills needing reinforcement" sub="From failed tests, checks, diagnostics and the skill check">
-          {weakSkills.length ? <ul className="space-y-1.5 text-sm">{weakSkills.map((s) => <li key={s.id} className="flex justify-between gap-2"><span>{content.subSkills[s.id]?.label} <span className="text-xs text-slate-500">SO {content.subSkills[s.id]?.objective}</span></span><Pill tone={s.status === 'reinforcing' ? 'amber' : 'rose'}>{s.status}</Pill></li>)}</ul> : <Empty>No weak sub-skill recorded.</Empty>}
+          {weakSkills.length ? <ul className="space-y-1.5 text-sm">{weakSkills.map((s) => <li key={s.id} className="flex justify-between gap-2"><span>{content.subSkills[s.id]?.label} <span className="text-sm text-ink-muted">SO {content.subSkills[s.id]?.objective}</span></span><Pill tone={s.status === 'reinforcing' ? 'amber' : 'rose'}>{s.status}</Pill></li>)}</ul> : <Empty>No weak sub-skill recorded.</Empty>}
         </Card>
       </div>
 
@@ -143,36 +145,36 @@ export default function Dashboard() {
         </Card>
         <Card title="Integrated challenge readiness">
           <p className="text-sm">{integratedReady.length} of {integratedIds.length} integrated objectives unlocked.</p>
-          <Progress value={integratedReady.length / integratedIds.length} className="mt-2" tone="bg-violet-600" label="Integrated objectives unlocked" />
+          <Progress value={integratedReady.length / integratedIds.length} className="mt-2" tone="bg-accent" label="Integrated objectives unlocked" />
           <Link to="/integrated" className="btn-outline btn-sm mt-3">Open integrated challenges</Link>
         </Card>
       </div>
 
-      <Card title="Recent activities" right={<Link to="/analytics" className="text-xs text-brand-700 hover:underline dark:text-brand-300">Analytics</Link>}>
+      <Card title="Recent activities" right={<Link to="/analytics" className="text-sm text-accent hover:underline">Analytics</Link>}>
         {recent.length ? (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="divide-y divide-line">
             {recent.map((a) => (
               <li key={a.eventId} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                 <span>{a.passed ? '✅' : '❌'}<span className="sr-only">{a.passed ? 'passed' : 'not passed'}</span></span>
                 <Link to={`/activity/${a.activityId}`} className="font-medium hover:underline">{content.activities[a.activityId]?.title}</Link>
                 <DiffBadge d={a.difficulty} />
-                <span className="text-xs text-slate-500">SO {a.objective}</span>
-                {a.passed && <Pill tone={a.independent ? 'emerald' : 'violet'}>{a.independent ? 'independent' : 'guided'}</Pill>}
-                {a.context !== 'practice' && <Pill tone="amber">{a.context}</Pill>}
-                <span className="ml-auto text-xs text-slate-500">{fmtTime(a.ts)}</span>
+                <span className="text-sm text-ink-muted">SO {a.objective}</span>
+                {a.passed && <span className="cf-try" data-try={a.independent ? 'independent' : 'guided'}>{a.independent ? 'Independent' : 'Guided'}</span>}
+                {a.context !== 'practice' && <span className="text-sm text-ink-muted">{a.context}</span>}
+                <span className="ml-auto text-sm text-ink-muted">{fmtTime(a.ts)}</span>
               </li>
             ))}
           </ul>
         ) : <Empty>No activities yet. Your first submission will appear here.</Empty>}
       </Card>
-      <button className="btn-primary min-h-[48px] w-full py-3 text-base sm:w-auto" onClick={() => navigate(rec.route)}>Continue Learning →</button>
+      <button className="btn btn-primary w-full sm:w-auto" onClick={() => navigate(rec.route)}>Continue learning</button>
     </div>
   )
 }
 
 export function Legend() {
   return (
-    <div className="flex flex-wrap gap-3 pt-1 text-[11px] text-slate-600 dark:text-slate-400">
+    <div className="flex flex-wrap gap-3 pt-1 text-sm text-ink-muted">
       {STATUS_ORDER.map((st) => <span key={st} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-full ${STATUS_DOT[st]}`} aria-hidden />{st.replace('_', ' ')}</span>)}
     </div>
   )
@@ -180,10 +182,10 @@ export function Legend() {
 
 export function Stat({ label, value, sub, testId }: { label: string; value: string; sub?: string; testId?: string }) {
   return (
-    <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
-      <div className="text-[11px] text-slate-600 dark:text-slate-400">{label}</div>
-      <div className="text-xl font-bold" data-testid={testId}>{value}</div>
-      {sub && <div className="text-[10px] text-slate-500">{sub}</div>}
+    <div className="rounded-md border border-line bg-sunken p-3">
+      <div className="text-sm text-ink-muted">{label}</div>
+      <div className="text-xl font-semibold" data-testid={testId}>{value}</div>
+      {sub && <div className="text-sm text-ink-muted">{sub}</div>}
     </div>
   )
 }

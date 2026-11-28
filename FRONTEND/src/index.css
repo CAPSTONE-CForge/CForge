@@ -10,8 +10,8 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font-san
 /* Shared component classes. Names are kept so every page picks up the tokens; look comes from tokens.css. */
 @layer components {
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--edge-light); }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 40px; padding: 0 14px; border-radius: 6px; border: 1px solid transparent; font-size: 0.875rem; font-weight: 500; line-height: 1.2; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
-  .btn:disabled { cursor: not-allowed; opacity: 0.5; }
+  .btn, .btn-primary, .btn-outline, .btn-ghost, .btn-danger { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 40px; padding: 0 14px; border-radius: 6px; border: 1px solid transparent; font-size: 0.875rem; font-weight: 500; line-height: 1.2; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+  .btn:disabled, .btn-primary:disabled, .btn-outline:disabled, .btn-ghost:disabled, .btn-danger:disabled { cursor: not-allowed; opacity: 0.5; }
   .btn-primary { background: var(--accent); color: var(--accent-ink); }
   .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
   .btn-outline { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
