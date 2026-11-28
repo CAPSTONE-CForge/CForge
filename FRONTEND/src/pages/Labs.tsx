@@ -118,6 +118,13 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
   const memRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const lastStep = useRef(0)
+  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 1023px)').matches)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)')
+    const f = () => setNarrow(mq.matches)
+    mq.addEventListener('change', f)
+    return () => mq.removeEventListener('change', f)
+  }, [])
   useEffect(() => {
     if (step === lastStep.current) return
     lastStep.current = step
@@ -224,12 +231,13 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
           setStep={setStep}
           truncated={run.truncated}
           heap={usesHeap}
+          compact={narrow}
           render={({ controls, slider, narration, memory }) => (
             <>
               {/* the playback bar and the narration stay under the top bar while the lab scrolls */}
-              <div ref={barRef} className="cf-panel sticky top-[49px] z-10 grid gap-x-4 gap-y-2 px-4 py-2.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" data-testid="lab-playback">
-                <div className="order-2 lg:order-1">{narration}</div>
-                <div className="order-1 space-y-2 lg:order-2">{controls}{slider}</div>
+              <div ref={barRef} className="cf-panel sticky top-[49px] z-10 grid min-w-0 gap-x-4 gap-y-2 px-3 py-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] max-lg:grid-cols-[minmax(0,1fr)] lg:px-4 lg:py-2.5" data-testid="lab-playback">
+                <div className="order-2 min-w-0 lg:order-1">{narration}</div>
+                <div className="order-1 min-w-0 space-y-2 lg:order-2">{controls}{!narrow && slider}</div>
               </div>
               <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                 {codePanel}
@@ -255,7 +263,7 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
             <h2 className="border-b border-line px-4 py-2 text-base font-semibold">Execution and memory</h2>
             <div className="p-4">
               {run?.compileErrors.length
-                ? <Callout tone="error" title="Compile error (that is part of the experiment)">{run.compileErrors.map((d, i) => <div key={i} className="code text-sm">line {d.line}: {d.msg}</div>)}</Callout>
+                ? <Callout tone="error" title="Compile error (that is part of the experiment)">{e.id === 'const' && <p className="mb-1 text-sm" data-testid="lab-expected-fail">This program is meant to fail to compile. Read the error to see what const protects.</p>}{run.compileErrors.map((d, i) => <div key={i} className="code text-sm">line {d.line}: {d.msg}</div>)}</Callout>
                 : <p className="text-[15px] text-ink-muted">Running…</p>}
             </div>
           </section>

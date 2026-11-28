@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import * as Toggle from '@radix-ui/react-toggle'
+import * as Popover from '@radix-ui/react-popover'
 import type { Snapshot, VarView } from '../engine/c/interpreter'
 import { hex } from '../engine/c/interpreter'
 import { getState, saveSettings, useApp } from '../state/store'
@@ -202,9 +203,10 @@ function IconButton({ label, icon, onClick, disabled }: { label: string; icon: I
 }
 
 /** flow: let the page carry the scroll (no inner scroll area for the call stack). heap: show the heap column (default on). */
-export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, render }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode }) {
+export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode }) {
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
+  const [narrOpen, setNarrOpen] = useState(false)
   const voiceSetting = useApp((s) => s.settings.voice)
   const voice = voiceAllowed && voiceSetting.enabled
   const rate = voiceSetting.rate
@@ -219,43 +221,80 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
   useEffect(() => () => stopSpeech(), [])
   if (!snap) return <div className="text-sm text-ink-muted">Run your code to see the execution.</div>
   const isError = snap.kind === 'error'
-  const controlsEl = (
+  const playBtn = (
+    <Tip label={playing ? 'Pause' : 'Play'} side="bottom">
+      <button className="btn btn-outline btn-sm w-8 px-0" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (playing) setPlaying(false); else { if (step >= snaps.length - 1) setStep(0); setPlaying(true) } }}><Icon name={playing ? 'pause' : 'play'} size={16} /></button>
+    </Tip>
+  )
+  const speedSel = (
+    <select className="input !w-auto !py-0 text-sm" value={speed} onChange={(e) => setSpeed(+e.target.value)} aria-label="Playback speed">
+      {[0.5, 1, 1.5, 2].map((s) => <option key={s} value={s}>{s}×</option>)}
+    </select>
+  )
+  const voiceBtn = (
+    <Tip label={voiceAllowed ? (voice ? 'Voiceover on' : 'Voiceover off') : 'No voiceover on Hard activities'} side="bottom">
+      <Toggle.Root
+        pressed={voice}
+        disabled={!voiceAllowed}
+        onPressedChange={(p) => { if (!p) stopSpeech(); void saveSettings({ voice: { ...voiceSetting, enabled: p } }) }}
+        aria-label="Voiceover"
+        className="btn btn-outline btn-sm gap-1.5 data-[state=on]:border-accent data-[state=on]:bg-accent-soft data-[state=on]:text-accent"
+      >
+        <Icon name={voice ? 'volume' : 'mute'} size={16} />
+        <span>{voiceAllowed ? (voice ? 'Voice on' : 'Voice off') : 'No voice (Hard)'}</span>
+      </Toggle.Root>
+    </Tip>
+  )
+  const rateSel = voice && (
+    <select className="input !w-auto !py-0 text-sm" value={rate} onChange={(e) => void saveSettings({ voice: { ...voiceSetting, rate: +e.target.value } })} aria-label="Voice rate">
+      {[0.8, 1, 1.2, 1.5].map((r) => <option key={r} value={r}>voice {r}×</option>)}
+    </select>
+  )
+  const stepCount = <span className="ml-auto whitespace-nowrap text-sm text-ink-muted" data-testid="step-count">Step {step + 1} of {snaps.length}</span>
+  const controlsEl = compact ? (
+    // narrow screens: the main buttons and the step count; speed and voice live in a "More" menu
+    <div className="flex min-w-0 items-center gap-1">
+      <IconButton label="Previous step" icon="prev" onClick={() => setStep(Math.max(0, step - 1))} />
+      {playBtn}
+      <IconButton label="Next step" icon="next" onClick={() => setStep(Math.min(snaps.length - 1, step + 1))} />
+      <IconButton label="Replay" icon="replay" onClick={() => { setStep(0); setPlaying(true) }} />
+      {stepCount}
+      <Popover.Root>
+        <Popover.Trigger asChild><button className="btn btn-outline btn-sm">More</button></Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content align="end" sideOffset={6} className="z-[60] w-64 space-y-3 rounded-md border border-line-strong bg-surface p-3 text-sm text-ink shadow-[var(--shadow-overlay)]">
+            <div className="flex items-center justify-between gap-3"><span>Speed</span>{speedSel}</div>
+            <div className="flex items-center justify-between gap-3"><span>Voiceover</span>{voiceBtn}</div>
+            {rateSel && <div className="flex items-center justify-between gap-3"><span>Voice rate</span>{rateSel}</div>}
+            <div className="flex items-center justify-between gap-3"><span>Jump</span><span className="flex gap-1.5"><IconButton label="First step" icon="first" onClick={() => setStep(0)} /><IconButton label="Last step" icon="last" onClick={() => setStep(snaps.length - 1)} /></span></div>
+            <Popover.Arrow style={{ fill: 'var(--surface)' }} />
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+    </div>
+  ) : (
     <div className="flex flex-wrap items-center gap-1.5">
       <IconButton label="First step" icon="first" onClick={() => setStep(0)} />
       <IconButton label="Previous step" icon="prev" onClick={() => setStep(Math.max(0, step - 1))} />
-      <Tip label={playing ? 'Pause' : 'Play'} side="bottom">
-        <button className="btn btn-outline btn-sm w-8 px-0" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (playing) setPlaying(false); else { if (step >= snaps.length - 1) setStep(0); setPlaying(true) } }}><Icon name={playing ? 'pause' : 'play'} size={16} /></button>
-      </Tip>
+      {playBtn}
       <IconButton label="Next step" icon="next" onClick={() => setStep(Math.min(snaps.length - 1, step + 1))} />
       <IconButton label="Last step" icon="last" onClick={() => setStep(snaps.length - 1)} />
       <IconButton label="Replay" icon="replay" onClick={() => { setStep(0); setPlaying(true) }} />
-      <select className="input !w-auto !py-0 text-sm" value={speed} onChange={(e) => setSpeed(+e.target.value)} aria-label="Playback speed">
-        {[0.5, 1, 1.5, 2].map((s) => <option key={s} value={s}>{s}×</option>)}
-      </select>
-      <Tip label={voiceAllowed ? (voice ? 'Voiceover on' : 'Voiceover off') : 'No voiceover on Hard activities'} side="bottom">
-        <Toggle.Root
-          pressed={voice}
-          disabled={!voiceAllowed}
-          onPressedChange={(p) => { if (!p) stopSpeech(); void saveSettings({ voice: { ...voiceSetting, enabled: p } }) }}
-          aria-label="Voiceover"
-          className="btn btn-outline btn-sm gap-1.5 data-[state=on]:border-accent data-[state=on]:bg-accent-soft data-[state=on]:text-accent"
-        >
-          <Icon name={voice ? 'volume' : 'mute'} size={16} />
-          <span>{voiceAllowed ? (voice ? 'Voice on' : 'Voice off') : 'No voice (Hard)'}</span>
-        </Toggle.Root>
-      </Tip>
-      {voice && (
-        <select className="input !w-auto !py-0 text-sm" value={rate} onChange={(e) => void saveSettings({ voice: { ...voiceSetting, rate: +e.target.value } })} aria-label="Voice rate">
-          {[0.8, 1, 1.2, 1.5].map((r) => <option key={r} value={r}>voice {r}×</option>)}
-        </select>
-      )}
-      <span className="ml-auto text-sm text-ink-muted" data-testid="step-count">Step {step + 1} of {snaps.length}</span>
+      {speedSel}
+      {voiceBtn}
+      {rateSel}
+      {stepCount}
     </div>
   )
   const sliderEl = (
     <input type="range" min={0} max={snaps.length - 1} value={step} onChange={(e) => setStep(+e.target.value)} aria-label="Execution step" className="w-full accent-[var(--accent)]" />
   )
-  const narrEl = (
+  const narrText = `Line ${snap.line} · in ${snap.fn}(): ${snap.narration.length ? snap.narration.join(' ') : `Executed line ${snap.line}.`}`
+  const narrEl = compact ? (
+    <button type="button" aria-expanded={narrOpen} onClick={() => setNarrOpen(!narrOpen)} aria-live="polite" title="Tap to show or hide the whole line" className={`cf-notice box-border block w-full min-w-0 text-left [&>b]:inline ${narrOpen ? '' : 'overflow-hidden text-ellipsis whitespace-nowrap'}`} data-tone={isError ? 'error' : 'info'} style={{ padding: '4px 10px' }}>
+      <b className="cf-notice-title">Line {snap.line}:</b> {narrText.slice(narrText.indexOf(': ') + 2)}
+    </button>
+  ) : (
     <div className="cf-notice" data-tone={isError ? 'error' : 'info'} aria-live="polite">
       <b className="cf-notice-title">Line {snap.line} · in {snap.fn}() · simulated narration</b>
       {snap.narration.length ? snap.narration.map((n, i) => <div key={i}>{n}</div>) : <div className="text-ink-muted">Executed line {snap.line}.</div>}
