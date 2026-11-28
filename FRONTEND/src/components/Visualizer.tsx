@@ -136,7 +136,7 @@ function Arrows({ root, dep }: { root: React.RefObject<HTMLDivElement | null>; d
   )
 }
 
-export function MemoryView({ snap }: { snap: Snapshot }) {
+export function MemoryView({ snap, heap = true }: { snap: Snapshot; heap?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
   return (
     <div ref={root} className="relative grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-5">
@@ -163,6 +163,7 @@ export function MemoryView({ snap }: { snap: Snapshot }) {
           })}
         </div>
       </div>
+      {heap && (
       <div>
         <h3 className="mb-2 text-sm font-medium text-ink-muted">Heap (malloc)</h3>
         {snap.heap.length === 0 ? (
@@ -186,6 +187,7 @@ export function MemoryView({ snap }: { snap: Snapshot }) {
           </div>
         )}
       </div>
+      )}
       <Arrows root={root} dep={snap} />
     </div>
   )

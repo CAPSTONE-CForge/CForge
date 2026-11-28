@@ -1,59 +1,133 @@
-import { useState, type FormEvent } from 'react'
+import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
 import { login, register, useApp } from '../state/store'
 import { Callout } from '../components/ui'
 
+// loaded only on wide screens, so phones never download the interpreter for a preview they do not see
+const AuthPreview = lazy(() => import('./AuthPreview'))
+
+function useDesktop() {
+  const [on, setOn] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const f = () => setOn(mq.matches)
+    mq.addEventListener('change', f)
+    return () => mq.removeEventListener('change', f)
+  }, [])
+  return on
+}
+
+const POINTS = ['Finds the exact skill that is weak.', 'Shows memory step by step.', 'Moves on only when you can do it on your own.']
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+type Field = 'name' | 'email' | 'password'
+
 export default function AuthPage() {
   const mode = useApp((s) => s.mode)
+  const desktop = useDesktop()
   const [tab, setTab] = useState<'register' | 'login'>('register')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [show, setShow] = useState(false)
+  const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const reg = tab === 'register'
+  const problems: Partial<Record<Field, string>> = {}
+  if (reg && !name.trim()) problems.name = 'Enter your full name.'
+  if (!EMAIL.test(email.trim())) problems.email = 'Enter your email address, for example name@example.com.'
+  if (!password) problems.password = reg ? 'Choose a password with at least 8 characters.' : 'Enter your password.'
+  else if (reg && password.length < 8) problems.password = 'Use at least 8 characters.'
+  const shown = (f: Field) => (touched[f] ? problems[f] : undefined)
+  const blur = (f: Field) => setTouched((t) => ({ ...t, [f]: true }))
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (busy) return
+    setTouched({ name: true, email: true, password: true })
     setErr('')
+    if (Object.keys(problems).length) return
     setBusy(true)
     try {
-      if (tab === 'register') await register({ displayName: name, email, password })
-      else await login({ email, password })
+      if (reg) await register({ displayName: name.trim(), email: email.trim(), password })
+      else await login({ email: email.trim(), password })
     } catch (x) {
       setErr(x instanceof Error ? x.message : String(x))
     } finally {
       setBusy(false)
     }
   }
+  const pick = (t: typeof tab) => { setTab(t); setErr(''); setTouched({}) }
+  const long = password.length >= 8
+  const lines = (
+    <ul className="space-y-2 text-[15px] text-ink-muted" aria-label="What CForge does">
+      {POINTS.map((p) => <li key={p} className="flex gap-2"><span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />{p}</li>)}
+    </ul>
+  )
+  const err1 = (f: Field) => shown(f) && <p id={`${f}-err`} className="mt-1 text-sm text-error">{shown(f)}</p>
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <div className="w-full max-w-md space-y-4">
-        <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-md bg-accent text-xl font-semibold text-accent-ink" aria-hidden>C</span>
+    // The dark tokens already exist (.dark in tokens.css); scoping the class here darkens only this page and leaves the saved theme alone.
+    <div className="dark relative isolate min-h-screen overflow-hidden bg-canvas text-ink">
+      <div aria-hidden className="auth-grid absolute inset-0 -z-10" />
+      <header className="mx-auto flex h-14 max-w-[1200px] items-center justify-between px-4 sm:px-6">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-accent font-semibold text-accent-ink" aria-hidden>C</span>
+          <span className="text-lg font-semibold">CForge</span>
+        </div>
+        {mode === 'mock' && <span className="rounded border border-line px-1.5 py-0.5 text-xs text-ink-muted" title="Mock mode: accounts and progress are stored only in this browser">Mock mode</span>}
+      </header>
+      <main id="main" className="mx-auto grid max-w-[1200px] items-center gap-x-16 gap-y-8 px-4 pb-10 pt-4 sm:px-6 lg:min-h-[calc(100vh-3.5rem)] lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:pb-14 lg:pt-0">
+        <section className="auth-enter space-y-6">
+          <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em] sm:text-[2rem]">C practice that starts from what you already know</h1>
           <div>
-            <h1 className="text-2xl font-semibold leading-tight">CForge</h1>
-            <p className="text-[15px] text-ink-muted">Practise C and build your skills, starting from what you already know.</p>
+            <div className="mb-5 grid grid-cols-2 border-b border-line" role="tablist" aria-label="Account">
+              {(['register', 'login'] as const).map((t) => (
+                <button key={t} role="tab" aria-selected={tab === t} onClick={() => pick(t)} className={`-mb-px min-h-[44px] border-b-2 text-[15px] font-medium transition-colors ${tab === t ? 'border-accent text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}>{t === 'register' ? 'Create account' : 'Sign in'}</button>
+              ))}
+            </div>
+            <h2 className="text-lg font-semibold">{reg ? 'Welcome to CForge' : 'Welcome back'}</h2>
+            <p className="mb-4 text-[15px] text-ink-muted">{reg ? 'After you sign up, a short skill check shows where to start.' : 'Pick up where you left off.'}</p>
+            <form onSubmit={submit} noValidate className="space-y-4">
+              {reg && (
+                <label className="block"><span className="label">Full name</span>
+                  <input className="input mt-1" value={name} onChange={(e) => { setName(e.target.value); setErr('') }} onBlur={() => blur('name')} autoComplete="name" required aria-invalid={!!shown('name')} aria-describedby={shown('name') ? 'name-err' : undefined} />
+                  {err1('name')}
+                </label>
+              )}
+              <label className="block"><span className="label">Email</span>
+                <input className="input mt-1" type="email" value={email} onChange={(e) => { setEmail(e.target.value); setErr('') }} onBlur={() => blur('email')} autoComplete="email" required aria-invalid={!!shown('email')} aria-describedby={shown('email') ? 'email-err' : undefined} />
+                {err1('email')}
+              </label>
+              <div>
+                <label htmlFor="auth-password" className="label">Password</label>
+                <span className="relative mt-1 block">
+                  <input id="auth-password" className="input pr-16" type={show ? 'text' : 'password'} value={password} onChange={(e) => { setPassword(e.target.value); setErr('') }} onBlur={() => blur('password')} autoComplete={reg ? 'new-password' : 'current-password'} required aria-invalid={!!shown('password')} aria-describedby={[reg ? 'pw-rule' : '', shown('password') ? 'password-err' : ''].filter(Boolean).join(' ') || undefined} />
+                  <button type="button" className="btn btn-ghost btn-sm absolute right-1 top-1/2 -translate-y-1/2 px-2 text-accent" aria-controls="auth-password" aria-pressed={show} title={show ? 'Hide password' : 'Show password'} onClick={() => setShow((v) => !v)}>{show ? 'Hide' : 'Show'}</button>
+                </span>
+                {err1('password')}
+                {reg && (
+                  <ul id="pw-rule" className="mt-1.5 text-sm text-ink-muted" aria-label="Requirements">
+                    <li className={long ? 'text-ok' : ''}><span aria-hidden>{long ? '✓' : '○'}</span> At least 8 characters<span className="sr-only">{long ? ', done' : ', not yet'}</span></li>
+                  </ul>
+                )}
+              </div>
+              {err && <div role="alert"><Callout tone="error">{err}</Callout></div>}
+              <button type="submit" className="btn btn-primary min-h-[44px] w-full transition-transform active:translate-y-px" disabled={busy}>{busy ? 'Please wait…' : reg ? 'Create my account' : 'Sign in'}</button>
+            </form>
+            <p className="mt-4 text-[15px] text-ink-muted">
+              {reg ? 'Already have an account? ' : 'New here? '}
+              <button type="button" className="font-medium text-accent hover:underline" onClick={() => pick(reg ? 'login' : 'register')}>{reg ? 'Sign in' : 'Create an account'}</button>
+            </p>
           </div>
-        </div>
-        <div className="cf-panel p-6">
-          <div className="mb-5 grid grid-cols-2 border-b border-line" role="tablist">
-            {(['register', 'login'] as const).map((t) => (
-              <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setErr('') }} className={`-mb-px min-h-[44px] border-b-2 text-[15px] font-medium transition-colors ${tab === t ? 'border-accent text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}>{t === 'register' ? 'Create account' : 'Sign in'}</button>
-            ))}
-          </div>
-          <form onSubmit={submit} className="space-y-4">
-            {tab === 'register' && (
-              <label className="block"><span className="label">Name</span><input className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></label>
-            )}
-            <label className="block"><span className="label">Email</span><input className="input mt-1" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></label>
-            <label className="block"><span className="label">Password</span><input className="input mt-1" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={tab === 'register' ? 'new-password' : 'current-password'} minLength={tab === 'register' ? 8 : undefined} aria-describedby={tab === 'register' ? 'pw-rule' : undefined} required />
-              {tab === 'register' && <span id="pw-rule" className="mt-1 block text-sm text-ink-muted">At least 8 characters.</span>}
-            </label>
-            {err && <Callout tone="error">{err}</Callout>}
-            <button type="submit" className="btn btn-primary min-h-[44px] w-full" disabled={busy}>{busy ? 'Please wait…' : tab === 'register' ? 'Create my account' : 'Sign in'}</button>
-          </form>
-          {tab === 'register' && <p className="mt-4 text-sm text-ink-muted">A new account starts with nothing preloaded: 0 of 23 objectives, 0 of 345 activities, every competency Not Assessed.</p>}
-        </div>
-        {mode === 'mock' && <p className="px-1 text-sm text-ink-muted"><span className="mr-2 rounded border border-line px-1.5 py-0.5 text-xs">Mock mode</span>Accounts and progress are stored only in this browser. This is not a secure login. The team’s backend replaces it.</p>}
-      </div>
-    </main>
+          {!desktop && lines}
+          {mode === 'mock' && <p className="text-sm text-ink-muted">Mock mode: accounts live only in this browser. This is not a secure login.</p>}
+        </section>
+        {desktop && (
+          <aside className="auth-enter space-y-6" style={{ animationDelay: '120ms' }}>
+            <Suspense fallback={null}><AuthPreview /></Suspense>
+            {lines}
+          </aside>
+        )}
+      </main>
+    </div>
   )
 }
