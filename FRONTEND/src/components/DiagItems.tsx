@@ -35,15 +35,15 @@ export function TokenBuilder({ tokens, onSubmit, disabled, label = 'Check' }: { 
   const [picked, setPicked] = useState<number[]>([])
   return (
     <div className="space-y-3">
-      <div className="code flex min-h-[3rem] flex-wrap items-center gap-1.5 rounded-lg border-2 border-dashed border-brand-300 bg-brand-50/50 p-2 dark:border-brand-800 dark:bg-brand-950/30" aria-label="Your answer" aria-live="polite">
-        {picked.length === 0 && <span className="text-xs text-slate-500">Tap or press Enter on pieces below to build your answer. Activate a placed piece to remove it.</span>}
+      <div className="code flex min-h-[3rem] flex-wrap items-center gap-1.5 rounded-lg border-2 border-dashed border-accent bg-accent-soft/50 p-2 dark:border-accent /30" aria-label="Your answer" aria-live="polite">
+        {picked.length === 0 && <span className="text-xs text-ink-muted">Tap or press Enter on pieces below to build your answer. Activate a placed piece to remove it.</span>}
         {picked.map((i, k) => (
-          <button key={k} onClick={() => setPicked(picked.filter((_, j) => j !== k))} className="min-h-[44px] rounded-md bg-brand-600 px-2 py-1 text-[13px] text-white shadow-sm hover:bg-brand-700" aria-label={`Remove ${tokens[i]}`}>{tokens[i]}</button>
+          <button key={k} onClick={() => setPicked(picked.filter((_, j) => j !== k))} className="min-h-[44px] rounded-md bg-accent px-2 py-1 text-[13px] text-accent-ink hover:bg-brand-700" aria-label={`Remove ${tokens[i]}`}>{tokens[i]}</button>
         ))}
       </div>
       <div className="code flex flex-wrap gap-1.5" role="group" aria-label="Available pieces">
         {tokens.map((t, i) => (
-          <button key={i} disabled={picked.includes(i) || disabled} onClick={() => setPicked([...picked, i])} className="min-h-[44px] rounded-md border border-slate-300 bg-white px-2 py-1 text-[13px] shadow-sm hover:border-brand-400 disabled:opacity-25 dark:border-slate-600 dark:bg-slate-900">{t}</button>
+          <button key={i} disabled={picked.includes(i) || disabled} onClick={() => setPicked([...picked, i])} className="min-h-[44px] rounded-md border border-line bg-surface px-2 py-1 text-[13px] shadow-sm hover:border-accent disabled:opacity-25">{t}</button>
         ))}
       </div>
       <button className="btn-primary" disabled={disabled || picked.length === 0} onClick={() => onSubmit(picked.map((i) => tokens[i]))}>{label}</button>
@@ -70,14 +70,14 @@ function OrderItem({ item, onSubmit, disabled }: Props) {
       <ol className="space-y-1.5" aria-label="Your order">
         {picked.map((i, k) => (
           <li key={k} className="flex items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white" aria-hidden>{k + 1}</span>
-            <button onClick={() => setPicked(picked.filter((_, j) => j !== k))} className="code min-h-[44px] flex-1 rounded-md border border-brand-300 bg-brand-50 px-2 py-1 text-left text-[12.5px] dark:border-brand-800 dark:bg-brand-950" aria-label={`Remove step ${k + 1}: ${steps[i]}`}>{steps[i]}</button>
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-ink" aria-hidden>{k + 1}</span>
+            <button onClick={() => setPicked(picked.filter((_, j) => j !== k))} className="code min-h-[44px] flex-1 rounded-md border border-accent bg-accent-soft px-2 py-1 text-left text-sm dark:border-accent " aria-label={`Remove step ${k + 1}: ${steps[i]}`}>{steps[i]}</button>
           </li>
         ))}
       </ol>
       <div className="flex flex-col gap-1.5" role="group" aria-label="Remaining steps">
         {order.filter((i) => !picked.includes(i)).map((i) => (
-          <button key={i} disabled={disabled} onClick={() => setPicked([...picked, i])} className="code min-h-[44px] rounded-md border border-slate-300 bg-white px-2 py-1.5 text-left text-[12.5px] shadow-sm hover:border-brand-400 dark:border-slate-600 dark:bg-slate-900">{steps[i]}</button>
+          <button key={i} disabled={disabled} onClick={() => setPicked([...picked, i])} className="code min-h-[44px] rounded-md border border-line bg-surface px-2 py-1.5 text-left text-sm shadow-sm hover:border-accent">{steps[i]}</button>
         ))}
       </div>
       <button className="btn-primary" disabled={disabled || picked.length !== steps.length} onClick={() => onSubmit({ kind: 'order', order: picked })}>Check order</button>
@@ -95,8 +95,8 @@ export function MemoryBoxes({ code, cells, onSubmit, disabled, label = 'Check me
         {cells.map((c) => (
           <label key={c.name} className="flex flex-col items-center gap-1">
             <span className="code text-xs font-semibold">{c.name}</span>
-            <input value={vals[c.name] ?? ''} disabled={disabled} onChange={(e) => setVals({ ...vals, [c.name]: e.target.value })} className="code h-11 w-20 rounded-md border-2 border-slate-300 bg-white text-center text-base dark:border-slate-600 dark:bg-slate-950" aria-label={`value of ${c.name} (${c.owner})`} />
-            <span className="text-[10px] text-slate-500">{c.owner}</span>
+            <input value={vals[c.name] ?? ''} disabled={disabled} onChange={(e) => setVals({ ...vals, [c.name]: e.target.value })} className="code h-11 w-20 rounded-md border-2 border-line bg-surface text-center text-base" aria-label={`value of ${c.name} (${c.owner})`} />
+            <span className="text-xs text-ink-muted">{c.owner}</span>
           </label>
         ))}
       </div>
@@ -117,15 +117,15 @@ function ArrowItem({ item, onSubmit, disabled }: Props) {
       <div className="flex flex-wrap items-center gap-4">
         <div className="flex flex-col items-center">
           <span className="code text-xs font-semibold">{item.pointer}</span>
-          <div className="code flex h-11 w-16 items-center justify-center rounded-md border-2 border-brand-400 text-lg" aria-hidden>•</div>
+          <div className="code flex h-11 w-16 items-center justify-center rounded-md border-2 border-accent text-lg" aria-hidden>•</div>
         </div>
-        <span className="text-2xl text-brand-500" aria-hidden>⟶</span>
+        <span className="text-2xl text-accent" aria-hidden>⟶</span>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={`Where does ${item.pointer} point?`}>
           {(item.boxes ?? []).map((b) => (
-            <button key={b.name} role="radio" aria-checked={pick === b.name} disabled={disabled} onClick={() => setPick(b.name)} className={`flex min-h-[44px] flex-col items-center rounded-lg border-2 p-1.5 ${pick === b.name ? 'border-brand-600 bg-brand-50 dark:bg-brand-950' : 'border-slate-200 hover:border-brand-300 dark:border-slate-700'}`}>
+            <button key={b.name} role="radio" aria-checked={pick === b.name} disabled={disabled} onClick={() => setPick(b.name)} className={`flex min-h-[44px] flex-col items-center rounded-lg border-2 p-1.5 ${pick === b.name ? 'border-accent bg-accent-soft ' : 'border-line hover:border-accent dark:border-line'}`}>
               <span className="code text-xs font-semibold">{b.name}</span>
-              <span className="code flex h-9 w-14 items-center justify-center rounded border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900">{b.value}</span>
-              <span className="text-[10px] text-slate-500">{b.owner}</span>
+              <span className="code flex h-9 w-14 items-center justify-center rounded border border-line bg-surface">{b.value}</span>
+              <span className="text-xs text-ink-muted">{b.owner}</span>
             </button>
           ))}
         </div>
@@ -156,7 +156,7 @@ function RepairItem({ item, onSubmit, disabled }: Props) {
         <button className="btn-outline" onClick={run} disabled={disabled}>Run</button>
         <button className="btn-primary" disabled={disabled} onClick={() => onSubmit({ kind: 'repair', line })}>Submit repair</button>
       </div>
-      {out !== undefined && <pre className="code rounded-lg bg-slate-900 p-2 text-xs text-slate-100">{out}</pre>}
+      {out !== undefined && <pre className="code rounded-lg border border-line bg-sunken p-2 text-[13px]">{out}</pre>}
     </div>
   )
 }
@@ -168,17 +168,17 @@ function ParamsItem({ item, onSubmit, disabled }: Props) {
   return (
     <div className="space-y-3">
       {item.code && <CodeBlock code={item.code} lines />}
-      <div className="code rounded-lg bg-slate-50 p-2 text-sm dark:bg-slate-950">{p.signature}</div>
+      <div className="code rounded-lg bg-sunken p-2 text-sm ">{p.signature}</div>
       <div className="label">Arguments — pick one, then drop it on a parameter</div>
       <div className="code flex flex-wrap gap-1.5" role="radiogroup" aria-label="Arguments">
         {p.args.map((a) => (
-          <button key={a} role="radio" aria-checked={held === a} disabled={disabled} onClick={() => setHeld(a)} className={`min-h-[44px] rounded-md border px-2 py-1 text-[13px] ${held === a ? 'border-brand-600 bg-brand-50 dark:bg-brand-950' : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900'}`}>{a}</button>
+          <button key={a} role="radio" aria-checked={held === a} disabled={disabled} onClick={() => setHeld(a)} className={`min-h-[44px] rounded-md border px-2 py-1 text-[13px] ${held === a ? 'border-accent bg-accent-soft ' : 'border-line bg-surface'}`}>{a}</button>
         ))}
       </div>
       <div className="flex flex-wrap gap-2">
         {p.slots.map((s) => (
-          <button key={s.name} disabled={disabled} onClick={() => held && setAssign({ ...assign, [s.name]: held })} onDragOver={(e) => e.preventDefault()} className="flex min-h-[44px] min-w-[9rem] flex-col items-start rounded-lg border-2 border-dashed border-slate-300 p-2 text-left dark:border-slate-600" aria-label={`Parameter ${s.type} ${s.name}${assign[s.name] ? `, receives ${assign[s.name]}` : ''}`}>
-            <span className="code text-xs text-slate-500">{s.type} {s.name}</span>
+          <button key={s.name} disabled={disabled} onClick={() => held && setAssign({ ...assign, [s.name]: held })} onDragOver={(e) => e.preventDefault()} className="flex min-h-[44px] min-w-[9rem] flex-col items-start rounded-lg border-2 border-dashed border-line p-2 text-left dark:border-line" aria-label={`Parameter ${s.type} ${s.name}${assign[s.name] ? `, receives ${assign[s.name]}` : ''}`}>
+            <span className="code text-xs text-ink-muted">{s.type} {s.name}</span>
             <span className="code text-sm font-semibold">{assign[s.name] ?? '—'}</span>
           </button>
         ))}
@@ -199,13 +199,13 @@ function MiniTaskItem({ item, onSubmit, disabled, dark }: Props) {
   return (
     <div className="space-y-3">
       {item.code && <CodeBlock code={item.code} />}
-      <div className="h-40 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700"><Editor value={code} onChange={setCode} dark={dark} readOnly={disabled} /></div>
-      {t.example && <div className="text-xs text-slate-500">Run uses: <span className="code">{t.example}</span></div>}
+      <div className="h-40 overflow-hidden rounded-lg border border-line"><Editor value={code} onChange={setCode} dark={dark} readOnly={disabled} /></div>
+      {t.example && <div className="text-xs text-ink-muted">Run uses: <span className="code">{t.example}</span></div>}
       <div className="flex gap-2">
         <button className="btn-outline" onClick={run} disabled={disabled}>Run</button>
         <button className="btn-primary" disabled={disabled} onClick={() => onSubmit({ kind: 'minitask', code })}>Submit</button>
       </div>
-      {out !== undefined && <pre className="code rounded-lg bg-slate-900 p-2 text-xs text-slate-100">{out}</pre>}
+      {out !== undefined && <pre className="code rounded-lg border border-line bg-sunken p-2 text-[13px]">{out}</pre>}
     </div>
   )
 }

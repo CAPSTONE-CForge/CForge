@@ -59,7 +59,7 @@ export function DiagnosticPage() {
     return (
       <div className="mx-auto max-w-2xl space-y-4">
         <h1 className="text-2xl font-bold">Interactive skill check</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-300">About {items.length} short hands-on items in three stages — at least two for every technical sub-topic. You will build declarations from pieces, arrange execution order, type values into memory boxes, connect pointer arrows, match arguments to parameters, repair single lines and write tiny function bodies. There are no multiple-choice questions.</p>
+        <p className="text-sm text-ink-muted">About {items.length} short hands-on items in three stages — at least two for every technical sub-topic. You will build declarations from pieces, arrange execution order, type values into memory boxes, connect pointer arrows, match arguments to parameters, repair single lines and write tiny function bodies. There are no multiple-choice questions.</p>
         <Notice tone="sky">
           <ul className="list-disc space-y-1 pl-4">
             <li>Never seen a topic? Press <b>“I haven’t learned this yet”</b> — that is useful information, not a failure.</li>
@@ -83,16 +83,16 @@ export function DiagnosticPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div>
-        <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400"><span>Stage {stageIdx + 1} of 3 · {STAGES[stageIdx]?.title}</span><span>{done} / {items.length}</span></div>
+        <div className="flex items-center justify-between text-xs text-ink-muted"><span>Stage {stageIdx + 1} of 3 · {STAGES[stageIdx]?.title}</span><span>{done} / {items.length}</span></div>
         <Progress value={done / items.length} className="mt-1" label="Skill check progress" />
       </div>
-      <Card title={<span className="flex flex-wrap items-center gap-2"><Pill tone="violet">{ITEM_TYPE_LABEL[item.type]}</Pill><span className="text-slate-600 dark:text-slate-400">SO {item.objective} · {catalog.objectives.find((o) => o.id === item.objective)?.title}</span></span>}>
+      <Card title={<span className="flex flex-wrap items-center gap-2"><Pill tone="violet">{ITEM_TYPE_LABEL[item.type]}</Pill><span className="text-ink-muted">SO {item.objective} · {catalog.objectives.find((o) => o.id === item.objective)?.title}</span></span>}>
         <p className="mb-3 text-sm font-medium">{item.prompt}</p>
         <ItemView key={item.id} item={item} disabled={!!feedback || busy} dark={dark} onSubmit={respond} />
         {feedback && (
           <div className="mt-4 space-y-2">
             <Notice tone={feedback.correct ? 'emerald' : 'amber'} title={feedback.correct ? 'Correct' : 'Not quite — noted for your learning path'}>{feedback.text}</Notice>
-            {feedback.output && <pre className="code rounded bg-slate-900 p-2 text-xs text-slate-100">{feedback.output}</pre>}
+            {feedback.output && <pre className="code rounded border border-line bg-sunken p-2 text-[13px]">{feedback.output}</pre>}
             <button className="btn-primary" onClick={next}>Next →</button>
           </div>
         )}
@@ -117,25 +117,25 @@ function DiagnosticSummary() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold">Skill check results</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">These results set where you start. Nothing is marked as mastered — each objective still needs independent practical work. Strong evidence lets you verify a skill with one independent Hard activity.</p>
+        <p className="text-sm text-ink-muted">These results set where you start. Nothing is marked as mastered — each objective still needs independent practical work. Strong evidence lets you verify a skill with one independent Hard activity.</p>
       </div>
       <div className="grid gap-4 md:grid-cols-3">
-        <Card title="Recommended assistance"><p className="text-lg font-semibold capitalize">{d.assistance ?? '—'}</p><p className="text-xs text-slate-600 dark:text-slate-400">{d.assistance === 'full' ? 'Start with guided Easy activities, voiceover and all hint levels.' : d.assistance === 'moderate' ? 'A mix of guided and independent work.' : 'Mostly independent work; hints stay available on Easy and Medium.'}</p></Card>
-        <Card title="Weak sub-skills">{d.weakSubSkills.length ? <ul className="space-y-1 text-sm">{d.weakSubSkills.map((s) => <li key={s}>• {content.subSkills[s]?.label} <span className="text-xs text-slate-500">SO {content.subSkills[s]?.objective}</span></li>)}</ul> : <p className="text-sm text-slate-500">None detected.</p>}</Card>
-        <Card title="Missing prerequisite knowledge">{d.missingPrerequisites.length ? <ul className="space-y-1 text-sm">{d.missingPrerequisites.map((o) => <li key={o}>• SO {o} {content.objectives[o].title}</li>)}</ul> : <p className="text-sm text-slate-500">None identified.</p>}</Card>
+        <Card title="Recommended assistance"><p className="text-lg font-semibold capitalize">{d.assistance ?? '—'}</p><p className="text-xs text-ink-muted">{d.assistance === 'full' ? 'Start with guided Easy activities, voiceover and all hint levels.' : d.assistance === 'moderate' ? 'A mix of guided and independent work.' : 'Mostly independent work; hints stay available on Easy and Medium.'}</p></Card>
+        <Card title="Weak sub-skills">{d.weakSubSkills.length ? <ul className="space-y-1 text-sm">{d.weakSubSkills.map((s) => <li key={s}>• {content.subSkills[s]?.label} <span className="text-xs text-ink-muted">SO {content.subSkills[s]?.objective}</span></li>)}</ul> : <p className="text-sm text-ink-muted">None detected.</p>}</Card>
+        <Card title="Missing prerequisite knowledge">{d.missingPrerequisites.length ? <ul className="space-y-1 text-sm">{d.missingPrerequisites.map((o) => <li key={o}>• SO {o} {content.objectives[o].title}</li>)}</ul> : <p className="text-sm text-ink-muted">None identified.</p>}</Card>
       </div>
       <Card title="Per-objective starting point">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs text-slate-600 dark:text-slate-400"><th className="py-1">Objective</th><th>Items</th><th>Current status</th><th>Start at</th></tr></thead>
+            <thead><tr className="text-left text-xs text-ink-muted"><th className="py-1">Objective</th><th>Items</th><th>Current status</th><th>Start at</th></tr></thead>
             <tbody>
               {assessed.map((o) => {
                 const p = d.perObjective[o]!
                 const rec = model.objectives[o]
                 return (
-                  <tr key={o} className="border-t border-slate-100 dark:border-slate-800">
+                  <tr key={o} className="border-t border-line">
                     <td className="py-1.5"><Link to={`/so/${o}`} className="hover:underline">SO {o} {content.objectives[o].title}</Link></td>
-                    <td>{p.answered === 0 ? 'not learned yet' : `${p.correct}/${p.answered} correct`}{p.strong ? <span className="ml-1 text-[10px] text-emerald-700 dark:text-emerald-400">(strong — verify with one Hard)</span> : null}</td>
+                    <td>{p.answered === 0 ? 'not learned yet' : `${p.correct}/${p.answered} correct`}{p.strong ? <span className="ml-1 text-xs text-ok">(strong — verify with one Hard)</span> : null}</td>
                     <td><StatusBadge st={rec.status} small /></td>
                     <td><DiffBadge d={rec.recommendedDifficulty} /></td>
                   </tr>
@@ -144,7 +144,7 @@ function DiagnosticSummary() {
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-[11px] text-slate-500">Statuses use at least two pieces of evidence: {STATUS_LABEL.developing} or {STATUS_LABEL.needs_development} at most from the skill check alone.</p>
+        <p className="mt-2 text-sm text-ink-muted">Statuses use at least two pieces of evidence: {STATUS_LABEL.developing} or {STATUS_LABEL.needs_development} at most from the skill check alone.</p>
       </Card>
       <div className="flex flex-wrap gap-2">
         <button className="btn-primary" onClick={() => navigate('/')}>Go to my dashboard</button>

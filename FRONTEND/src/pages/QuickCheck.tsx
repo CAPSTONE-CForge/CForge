@@ -45,14 +45,14 @@ export default function QuickCheckPage() {
       <div>
         <div className="label">Cross-module quick check</div>
         <h1 className="text-2xl font-bold">Is this a “{sk?.label}” issue?</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300" data-testid="quickcheck-reason">{shown.reason}</p>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">This short check on <b>SO {shown.objective} · {content.objectives[shown.objective]?.title}</b> separates a real gap from a simple slip in the {originTitle?.toLowerCase()} challenge. It cannot be skipped. Your challenge and code are saved.</p>
+        <p className="mt-1 text-sm text-ink-muted" data-testid="quickcheck-reason">{shown.reason}</p>
+        <p className="mt-1 text-sm text-ink-muted">This short check on <b>SO {shown.objective} · {content.objectives[shown.objective]?.title}</b> separates a real gap from a simple slip in the {originTitle?.toLowerCase()} challenge. It cannot be skipped. Your challenge and code are saved.</p>
       </div>
       {now.stage === 'confirm' && item && (
         <Card title={<span className="flex items-center gap-2"><Pill tone="violet">{ITEM_TYPE_LABEL[item.type]}</Pill> {rem!.quickCheck.responses.length + 1} of {rem!.quickCheck.items.length}</span>}>
           <p className="mb-3 text-sm font-medium">{item.prompt}</p>
           <ItemView key={item.id} item={item} disabled={busy} dark={dark} onSubmit={respond} />
-          {last?.correct && <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-400">Correct — one more item.</p>}
+          {last?.correct && <p className="mt-2 text-sm text-ok">Correct — one more item.</p>}
         </Card>
       )}
       {now.stage === 'slip' && (

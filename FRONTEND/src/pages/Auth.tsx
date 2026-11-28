@@ -27,15 +27,15 @@ export default function AuthPage() {
     <div className="flex min-h-screen items-center justify-center p-4">
       <div className="card w-full max-w-md p-6">
         <div className="mb-5 flex items-center gap-2">
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-brand-500 to-violet-600 text-lg font-bold text-white" aria-hidden>C</span>
+          <span className="flex h-10 w-10 items-center justify-center rounded-md bg-accent text-lg font-semibold text-accent-ink" aria-hidden>C</span>
           <div>
             <h1 className="text-lg font-bold">CForge</h1>
-            <p className="text-xs text-slate-500">Adaptive and progressive C programming skill development</p>
+            <p className="text-xs text-ink-muted">Adaptive and progressive C programming skill development</p>
           </div>
         </div>
-        <div className="mb-4 flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800" role="tablist">
+        <div className="mb-4 flex gap-1 rounded-lg bg-sunken p-1 " role="tablist">
           {(['register', 'login'] as const).map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setErr('') }} className={`min-h-[40px] flex-1 rounded-md text-sm font-medium ${tab === t ? 'bg-white shadow-sm dark:bg-slate-900' : 'text-slate-600 dark:text-slate-300'}`}>{t === 'register' ? 'Create account' : 'Sign in'}</button>
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setErr('') }} className={`min-h-[40px] flex-1 rounded-md text-sm font-medium ${tab === t ? 'bg-surface border border-line-strong ' : 'text-ink-muted'}`}>{t === 'register' ? 'Create account' : 'Sign in'}</button>
           ))}
         </div>
         <form onSubmit={submit} className="space-y-3">
@@ -47,8 +47,8 @@ export default function AuthPage() {
           {err && <Notice tone="rose">{err}</Notice>}
           <button type="submit" className="btn-primary min-h-[44px] w-full" disabled={busy}>{busy ? 'Please wait…' : tab === 'register' ? 'Create my account' : 'Sign in'}</button>
         </form>
-        {tab === 'register' && <p className="mt-3 text-xs text-slate-500">A new account starts with nothing preloaded: 0 of 23 objectives, 0 of 345 activities, every competency Not Assessed.</p>}
-        {mode === 'mock' && <p className="mt-3 rounded-md bg-amber-50 p-2 text-[11px] text-amber-800 dark:bg-amber-950 dark:text-amber-200">Mock mode: accounts and progress are stored only in this browser. This is not a secure login — the team’s backend replaces it.</p>}
+        {tab === 'register' && <p className="mt-3 text-xs text-ink-muted">A new account starts with nothing preloaded: 0 of 23 objectives, 0 of 345 activities, every competency Not Assessed.</p>}
+        {mode === 'mock' && <p className="mt-3 rounded-md border border-warn bg-warn-soft p-2 text-sm text-warn">Mock mode: accounts and progress are stored only in this browser. This is not a secure login — the team’s backend replaces it.</p>}
       </div>
     </div>
   )
