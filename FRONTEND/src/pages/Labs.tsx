@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Vals } from '../content/labs'
 import type { ModuleId } from '../services/api/types'
 import { runC, type RunResult } from '../engine/c/interpreter'
@@ -7,7 +7,7 @@ import { appendEvents, useApp } from '../state/store'
 import Editor from '../components/Editor'
 import { Icon } from '../components/icons'
 import { CodeBlock, Link, Notice, navigate } from '../components/primitives'
-import { Callout, PageHeader, Panel } from '../components/ui'
+import { Callout, PageHeader } from '../components/ui'
 import { Visualizer } from '../components/Visualizer'
 
 export function LabsIndex() {
@@ -75,93 +75,133 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
   const lab = LABS[module]
   const dark = useApp((x) => x.settings.theme === 'dark')
   const e = lab?.experiments.find((x) => x.id === exp) ?? lab?.experiments[0]
-  const [vals, setVals] = useState<Vals>(() => Object.fromEntries(e.controls.map((c) => [c.key, c.def])))
+  const defaults = (x: typeof e): Vals => Object.fromEntries(x.controls.map((c) => [c.key, c.def]))
+  const [vals, setVals] = useState<Vals>(() => defaults(e))
   const [free, setFree] = useState(false)
   const [freeCode, setFreeCode] = useState('')
   const [run, setRun] = useState<RunResult>()
   const [step, setStep] = useState(0)
+  const [asked, setAsked] = useState(false) // the student has run it themselves: only then is the predict-first answer shown
+  const [guess, setGuess] = useState('')
   const code = useMemo(() => e.code(vals), [e, vals])
+  // every experiment opens already run with its default controls, paused at step 1, so the right column is never empty
+  useEffect(() => {
+    const v = defaults(e)
+    setVals(v)
+    setFree(false)
+    setRun(runC(e.code(v)))
+    setStep(0)
+    setAsked(false)
+    setGuess('')
+  }, [e.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const go = (src: string) => {
     const r = runC(src)
     setRun(r)
     setStep(0)
+    setAsked(true)
     void appendEvents([{ type: 'lab_run', payload: { module, experimentId: e.id } }])
   }
   const change = (k: string, v: string | number | boolean) => {
     const nv = { ...vals, [k]: v }
     setVals(nv)
-    if (run) go(e.code(nv))
+    go(e.code(nv))
   }
-  const [guess, setGuess] = useState('')
   const shown = free ? freeCode : code
   const usesHeap = /\b(malloc|calloc|realloc|free)\s*\(/.test(shown)
+  // on a wide screen both columns end at the bottom of the window and scroll inside themselves, so the page does not scroll
+  const colsRef = useRef<HTMLDivElement>(null)
+  const [maxH, setMaxH] = useState<number>()
+  useLayoutEffect(() => {
+    const calc = () => {
+      const el = colsRef.current
+      if (!el || window.innerWidth < 1024) return setMaxH(undefined)
+      setMaxH(Math.max(260, window.innerHeight - (el.getBoundingClientRect().top + window.scrollY) - 24))
+    }
+    calc()
+    window.addEventListener('resize', calc)
+    const ro = new ResizeObserver(calc)
+    ro.observe(document.body)
+    return () => { window.removeEventListener('resize', calc); ro.disconnect() }
+  }, [e.id])
+  const cap = ''
   return (
-    <div className="min-w-0 space-y-6">
-      <PageHeader
-        eyebrow={<><Link to="/labs" className="tap hover:underline">← All laboratories</Link> · {lab.title}</>}
-        title={e.title}
-        summary={<span className="flex flex-wrap gap-2" aria-label="Topics this experiment covers">{e.so.map((so) => <Link key={so} to={`/so/${so}`} className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-sm text-accent hover:bg-sunken">SO {so} · {content.objectives[so].title}</Link>)}</span>}
-        actions={<div className="flex flex-wrap gap-1.5" role="group" aria-label="Experiments">
-          {lab.experiments.map((x) => (
-            <button key={x.id} aria-pressed={x.id === e.id} onClick={() => { navigate(`/labs/${module}/${x.id}`); setVals(Object.fromEntries(x.controls.map((c) => [c.key, c.def]))); setRun(undefined); setFree(false); setGuess('') }} className={`btn btn-sm ${x.id === e.id ? 'border border-accent bg-accent-soft font-medium text-ink' : 'btn-outline text-ink-muted'}`}>{x.title}</button>
-          ))}
-        </div>}
-      />
-      <div className="grid items-start gap-4 md:grid-cols-2">
-        <section className="cf-panel p-4 shadow-[inset_4px_0_0_var(--accent),var(--shadow-rest)]" aria-label="What to observe" data-testid="lab-observe">
-          <h2 className="text-base font-semibold">What to observe</h2>
-          <p className="mt-1 text-[15px]">{e.observe}</p>
-        </section>
-        <section className="cf-panel p-4" aria-label="Predict first" data-testid="lab-predict">
-          <h2 className="text-base font-semibold">Predict first <span className="text-sm font-normal text-ink-muted">· practice only, never counted</span></h2>
-          <p className="mt-1 text-[15px]">{e.predict.q}</p>
-          <label className="mt-2 block"><span className="sr-only">Your guess (optional, not saved)</span>
-            <input className="input" value={guess} onChange={(ev) => setGuess(ev.target.value)} placeholder="Your guess (optional, not saved)" />
-          </label>
-          {run ? <p className="mt-2 text-[15px]" data-testid="lab-predict-answer"><b>Answer:</b> {e.predict.a}</p> : <p className="mt-2 text-sm text-ink-muted">The answer appears after you run the experiment.</p>}
-        </section>
-      </div>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <div className="min-w-0 space-y-6">
-          <Panel title="Controls">
-            <div className="space-y-4 p-5">
-              <p className="text-[15px] text-ink-muted">{e.intro}</p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {e.controls.map((c) => (
-                  <label key={c.key} className="block text-sm">
-                    <span className="label">{c.label}</span>
-                    {c.type === 'number' && (
-                      <div className="mt-1 flex items-center gap-2">
-                        <input type="range" min={c.min} max={c.max} value={Number(vals[c.key])} onChange={(ev) => change(c.key, +ev.target.value)} className="flex-1 accent-[var(--accent)]" />
-                        <span className="code w-8 text-right">{String(vals[c.key])}</span>
-                      </div>
-                    )}
-                    {c.type === 'select' && (
-                      <select className="input mt-1" value={String(vals[c.key])} onChange={(ev) => change(c.key, ev.target.value)}>
-                        {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                      </select>
-                    )}
-                    {c.type === 'toggle' && (
-                      <button type="button" onClick={() => change(c.key, !vals[c.key])} className={`mt-1 flex min-h-[44px] w-full items-center justify-between rounded-md border px-3 py-2 ${vals[c.key] ? 'border-accent bg-accent-soft' : 'border-line'}`} aria-pressed={!!vals[c.key]}>
-                        <span>{vals[c.key] ? 'On' : 'Off'}</span><span className={`h-5 w-9 rounded-full p-0.5 transition ${vals[c.key] ? 'bg-accent' : 'bg-line-strong'}`}><span className={`block h-4 w-4 rounded-full bg-surface transition ${vals[c.key] ? 'translate-x-4' : ''}`} /></span>
-                      </button>
-                    )}
-                  </label>
-                ))}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button className="btn btn-primary" onClick={() => go(free ? freeCode : code)}><Icon name="play" size={14} />Run experiment</button>
-                <button className="btn btn-outline" onClick={() => { setFree(!free); setFreeCode(code) }}>{free ? 'Back to guided controls' : 'Edit the code freely'}</button>
-              </div>
-            </div>
-          </Panel>
-          <Panel title="Code">
-            {free ? <div className="h-80 overflow-hidden"><Editor value={freeCode} onChange={setFreeCode} dark={dark} /></div> : <div className="p-3"><CodeBlock code={code} lines hl={run?.snapshots[step]?.line} /></div>}
-            {free && <p className="border-t border-line px-3 py-1.5 text-xs text-ink-muted">Tab indents. To move on with the keyboard, press Esc, then Tab.</p>}
-          </Panel>
+    <div className="min-w-0 space-y-3">
+      <header className="space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5">
+          <div className="text-sm text-ink-muted"><Link to="/labs" className="tap hover:underline">← All laboratories</Link> · {lab.title}</div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Experiments">
+            {lab.experiments.map((x) => (
+              <button key={x.id} aria-pressed={x.id === e.id} onClick={() => navigate(`/labs/${module}/${x.id}`)} className={`btn btn-sm ${x.id === e.id ? 'border border-accent bg-accent-soft font-medium text-ink' : 'btn-outline text-ink-muted'}`}>{x.title}</button>
+            ))}
+          </div>
         </div>
-        <Panel className="lg:sticky lg:top-16" title="Execution and memory" aside={<span className="text-sm text-ink-muted">Simulated narration; voice is optional</span>}>
-          <div className="p-5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">{e.title}</h1>
+          <span className="flex flex-wrap gap-2" aria-label="Objectives this experiment covers">{e.so.map((so) => <Link key={so} to={`/so/${so}`} className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-sm text-accent hover:bg-sunken">SO {so} · {content.objectives[so].title}</Link>)}</span>
+        </div>
+      </header>
+
+      <section className="cf-panel grid md:grid-cols-2 md:divide-x md:divide-line" aria-label="Observe and predict">
+        <div className="px-4 py-3 shadow-[inset_4px_0_0_var(--accent)]" data-testid="lab-observe">
+          <h2 className="text-base font-semibold">What to observe</h2>
+          <p className="mt-0.5 text-sm">{e.observe}</p>
+          <p className="mt-1.5 text-sm text-ink-muted"><b className="font-medium text-ink">Try it:</b> {e.intro}</p>
+        </div>
+        <div className="px-4 py-3" data-testid="lab-predict">
+          <h2 className="text-base font-semibold">Predict first <span className="text-sm font-normal text-ink-muted">· practice only, never counted</span></h2>
+          <p className="mt-0.5 text-sm">{e.predict.q}</p>
+          <div className="mt-1.5 grid">
+            <div className={`col-start-1 row-start-1 flex flex-wrap items-center gap-x-3 gap-y-1 ${asked && run ? 'invisible' : ''}`}>
+              <label className="min-w-[12rem] flex-1"><span className="sr-only">Your guess (optional, not saved)</span><input className="input" value={guess} onChange={(ev) => setGuess(ev.target.value)} placeholder="Your guess (optional, not saved)" /></label>
+              <span className="text-sm text-ink-muted">The answer appears after you run the experiment.</span>
+            </div>
+            <p className={`col-start-1 row-start-1 text-sm ${asked && run ? '' : 'invisible'}`} data-testid="lab-predict-answer"><b>Answer:</b> {e.predict.a}</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="cf-panel flex flex-wrap items-end gap-x-5 gap-y-3 px-4 py-2.5" aria-label="Controls">
+        {e.controls.map((c) => (
+          <label key={c.key} className="block text-sm">
+            <span className="label">{c.label}</span>
+            {c.type === 'number' && (
+              <div className="mt-1 flex h-9 items-center gap-2">
+                <input type="range" min={c.min} max={c.max} value={Number(vals[c.key])} onChange={(ev) => change(c.key, +ev.target.value)} className="w-40 accent-[var(--accent)]" />
+                <span className="code w-8 text-right">{String(vals[c.key])}</span>
+              </div>
+            )}
+            {c.type === 'select' && (
+              <select className="input mt-1 !w-auto min-w-[10rem]" value={String(vals[c.key])} onChange={(ev) => change(c.key, ev.target.value)}>
+                {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            )}
+            {c.type === 'toggle' && (
+              <button type="button" onClick={() => change(c.key, !vals[c.key])} className={`mt-1 flex h-9 min-w-[7rem] items-center justify-between gap-3 rounded-md border px-3 ${vals[c.key] ? 'border-accent bg-accent-soft' : 'border-line'}`} aria-pressed={!!vals[c.key]}>
+                <span>{vals[c.key] ? 'On' : 'Off'}</span><span className={`h-5 w-9 rounded-full p-0.5 transition ${vals[c.key] ? 'bg-accent' : 'bg-line-strong'}`}><span className={`block h-4 w-4 rounded-full bg-surface transition ${vals[c.key] ? 'translate-x-4' : ''}`} /></span>
+              </button>
+            )}
+          </label>
+        ))}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <button className="btn btn-primary" onClick={() => go(free ? freeCode : code)}><Icon name="play" size={14} />Run experiment</button>
+          <button className="btn btn-outline" onClick={() => { setFree(!free); setFreeCode(code) }}>{free ? 'Back to guided controls' : 'Edit the code freely'}</button>
+        </div>
+      </section>
+
+      <div ref={colsRef} style={maxH ? { height: undefined, maxHeight: maxH } : undefined} className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] [&>section]:max-h-[inherit]">
+        <section className={`cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden ${cap}`} aria-label="Code">
+          <h2 className="border-b border-line px-4 py-2 text-base font-semibold">Code</h2>
+          {free
+            ? <div className="min-h-[20rem] flex-1 overflow-hidden"><Editor value={freeCode} onChange={setFreeCode} dark={dark} /></div>
+            : <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3"><CodeBlock code={code} lines hl={run?.snapshots[step]?.line} className="!border-0 !bg-transparent !p-0 text-sm" /></div>}
+          {free && <p className="border-t border-line px-3 py-1.5 text-xs text-ink-muted">Tab indents. To move on with the keyboard, press Esc, then Tab.</p>}
+        </section>
+        <section className={`cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden ${cap}`} aria-label="Execution and memory">
+          <div className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-2">
+            <h2 className="text-base font-semibold">Execution and memory</h2>
+            <span className="text-sm text-ink-muted">Simulated narration; voice is optional</span>
+          </div>
+          <div className="scroll-thin min-h-0 flex-1 overflow-auto p-4">
             {run ? (
               run.compileErrors.length ? (
                 <Callout tone="error" title="Compile error (that is part of the experiment)">{run.compileErrors.map((d, i) => <div key={i} className="code text-sm">line {d.line}: {d.msg}</div>)}</Callout>
@@ -171,10 +211,10 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
                   <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} flow heap={usesHeap} />
                 </div>
               )
-            ) : <p className="text-[15px] text-ink-muted">Set the controls and press Run experiment. Change a control after running and the program re-runs automatically.</p>}
+            ) : <p className="text-[15px] text-ink-muted">Running…</p>}
             {run?.warnings.length ? <div className="mt-2 space-y-1">{run.warnings.map((w, i) => <div key={i} className="code rounded border border-warn bg-warn-soft p-1.5 text-sm text-warn">warning: {w.msg}</div>)}</div> : null}
           </div>
-        </Panel>
+        </section>
       </div>
     </div>
   )
