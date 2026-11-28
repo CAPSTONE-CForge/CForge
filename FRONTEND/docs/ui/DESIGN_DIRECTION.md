@@ -103,3 +103,17 @@ The tests/feedback panel stays a plain region (not a Vaul drawer); see `PROGRESS
 ## Screens in the plan
 
 Step 3 order: Shell → Learning Path → Objective → Workspace → Skill check, Quick check and Remediation flow → Labs → Integrated → Analytics → Settings → Login and sign-up. Each gets its own commit with before (`docs/ui/v2-before`, captured before Step 2) and after screenshots.
+
+## Workspace: layout per width (after, measured)
+
+Built in Step 3. Panels are resizable (drag, or arrow keys on the handle). Measured with `ui-shots/workspace-widths.spec.ts`; page overflow is 0 at every width.
+
+| Width | Layout | Problem | Editor | Visualizer | Run and Check |
+|---|---|---|---|---|---|
+| 1366 | three panels | 260 | **378** (was 347) | 422 | one row, Check filled |
+| 1280 | three panels | 260 | **378** (was 310) | 340 | one row |
+| 1024 | two panels, Problem opens as a side sheet | sheet | **406** (was 200) | 340 | one row |
+| 820 / 768 | tabs: Problem · Code · Memory · Tests | tab | full width | full width | pinned in the tab bar |
+| 375 | the same tabs | tab | full width | full width | pinned in the tab bar |
+
+The skill bar has no "Assistance" label or sub-skill row any more (both are in the Problem panel). The bottom panel is a plain region, collapsed to a tab bar until a run or a check.

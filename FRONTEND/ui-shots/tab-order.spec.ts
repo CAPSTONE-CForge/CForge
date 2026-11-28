@@ -50,3 +50,15 @@ test('learning path map: one Tab stop, arrows move, Enter opens the panel headin
   await page.keyboard.press('Tab')
   expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-node'))).toBe(false)
 })
+
+test('workspace: panels resize with the arrow keys', async ({ page }) => {
+  const { expect } = await import('@playwright/test')
+  await registerNewStudent(page, 'Split Student')
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await page.goto('/#/activity/1.1-E1')
+  const sep = page.getByRole('separator', { name: 'Resize the problem panel' })
+  await sep.focus()
+  const before = Number(await sep.getAttribute('aria-valuenow'))
+  await page.keyboard.press('ArrowRight')
+  expect(Number(await sep.getAttribute('aria-valuenow'))).toBe(before + 16)
+})

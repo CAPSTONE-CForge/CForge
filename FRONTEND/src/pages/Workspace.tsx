@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Drawer } from 'vaul'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import * as Dialog from '@radix-ui/react-dialog'
 import * as Popover from '@radix-ui/react-popover'
 import { toast } from 'sonner'
 import type { ActivityDTO, EvaluationDTO, Submission } from '../services/api/types'
@@ -11,7 +11,8 @@ import { getState, markVisualizerUsed, saveDraft, submit, svc, useApp } from '..
 import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
 import { Icon } from '../components/icons'
-import { CodeBlock, DiffBadge, Link, Notice, Pill, StatusBadge, Tabs, navigate } from '../components/primitives'
+import { CodeBlock, DiffBadge, Link, Notice, Pill, Tabs, navigate } from '../components/primitives'
+import { StatusPill } from '../components/ui'
 import { Transcript, Visualizer } from '../components/Visualizer'
 import { Tutor, maxHintLevel } from '../components/Tutor'
 import { MemoryBoxes, TokenBuilder } from '../components/DiagItems'
@@ -32,6 +33,42 @@ const TOAST: Partial<Record<Decision['kind'], string>> = {
 /** The bottom panel peeks as a 56px tab bar and opens to 45% of the viewport. */
 const PEEK = 'peek'
 const OPEN = 0.45
+
+/** True when the viewport is at least `px` wide. */
+function useMinWidth(px: number) {
+  const q = `(min-width: ${px}px)`
+  const [m, setM] = useState(() => window.matchMedia(q).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(q)
+    const on = () => setM(mq.matches)
+    mq.addEventListener('change', on)
+    on()
+    return () => mq.removeEventListener('change', on)
+  }, [q])
+  return m
+}
+
+/** A vertical drag handle between two panels. Drag with the pointer or use the arrow keys. */
+function Splitter({ label, value, min, max, invert, onChange }: { label: string; value: number; min: number; max: number; invert?: boolean; onChange: (v: number) => void }) {
+  const from = useRef<{ x: number; v: number } | null>(null)
+  const clamp = (v: number) => Math.min(max, Math.max(min, v))
+  return (
+    <div
+      role="separator" aria-orientation="vertical" aria-label={label} aria-valuenow={Math.round(value)} aria-valuemin={min} aria-valuemax={max} tabIndex={0}
+      className="group relative cursor-col-resize touch-none outline-none"
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); from.current = { x: e.clientX, v: value } }}
+      onPointerMove={(e) => { if (from.current) onChange(clamp(from.current.v + (e.clientX - from.current.x) * (invert ? -1 : 1))) }}
+      onPointerUp={() => { from.current = null }}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        e.preventDefault()
+        onChange(clamp(value + (e.key === 'ArrowRight' ? 16 : -16) * (invert ? -1 : 1)))
+      }}
+    >
+      <span className="absolute inset-y-2 left-1/2 w-px -translate-x-1/2 bg-line-strong transition-colors group-hover:w-0.5 group-hover:bg-accent group-focus-visible:w-1 group-focus-visible:bg-accent" />
+    </div>
+  )
+}
 
 export default function Workspace({ aid }: { aid: string }) {
   const [a, setA] = useState<ActivityDTO>()
@@ -112,7 +149,22 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const [rightTab, setRightTab] = useState<'viz' | 'tutor' | 'transcript'>(slipHere && a.difficulty !== 'hard' ? 'tutor' : 'viz')
   const [drawer, setDrawer] = useState<'results' | 'diagnostics' | 'console'>('results')
   const [snapPoint, setSnapPoint] = useState<number | string | null>(PEEK)
+  const desk = useMinWidth(1024)
+  const xl = useMinWidth(1280)
   const [showProblem, setShowProblem] = useState(true)
+  const [sheet, setSheet] = useState(false)
+  const [mobileTab, setMobileTab] = useState<'problem' | 'code' | 'memory' | 'tests'>('problem')
+  const [problemW, setProblemW] = useState(260)
+  const [rightW, setRightW] = useState<number | null>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const [gridW, setGridW] = useState(0)
+  useEffect(() => {
+    const el = gridRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setGridW(el.getBoundingClientRect().width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [desk])
   const expanded = snapPoint !== PEEK
   const openDrawer = (tab: typeof drawer) => { setDrawer(tab); setSnapPoint(OPEN) }
   const o = catalog.objectives.find((x) => x.id === a.objective)!
@@ -132,9 +184,9 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const sample = a.tests.find((t) => t.isSample && !t.hidden)
   // the page scrolls past the fixed bottom panel
   useEffect(() => {
-    document.documentElement.style.setProperty('--panel-space', expanded ? '45vh' : '72px')
+    document.documentElement.style.setProperty('--panel-space', !desk ? '1.5rem' : expanded ? '45vh' : '72px')
     return () => { document.documentElement.style.removeProperty('--panel-space') }
-  }, [expanded])
+  }, [expanded, desk])
 
   if (!access.allowed) {
     return (
@@ -151,6 +203,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const doRun = () => {
     setErr('')
     openDrawer('console')
+    if (!desk) setMobileTab(isCode && a.difficulty === 'easy' && !run ? 'tests' : 'memory')
     if (isPredict) {
       if (!vizOpen) return
       setRun(runC(predictProgram))
@@ -167,6 +220,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
     setPredicting(false)
     setStep(0)
     setRightTab('viz')
+    if (!desk) setMobileTab('memory')
   }
 
   const doSubmit = async () => {
@@ -185,6 +239,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       setDecisions(out.decisions)
       setRemOpened(out.remediationOpened)
       openDrawer('results')
+      if (!desk) setMobileTab('tests')
       for (const d of out.decisions) {
         const title = TOAST[d.kind]
         if (title) toast(title, { description: d.reason })
@@ -218,27 +273,140 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const prereqs = o.prereqs.map((p) => ({ id: p, label: STATUS_LABEL[model.objectives[p].status] }))
   const msg = 'rounded-md border border-line px-3 py-2 text-sm code'
 
+  const runBtn = (isCode || (isPredict && vizOpen)) && <button className="btn btn-outline btn-sm" onClick={doRun}><Icon name="play" size={14} />Run &amp; Visualize</button>
+  const checkBtn = (isCode || isTrace) && <button className="btn btn-primary btn-sm" onClick={doSubmit} disabled={busy || readOnly || (isTrace && !prediction.trim())} data-testid="check-skill">{busy ? 'Checking…' : isTrace ? 'Check my prediction' : 'Check My Skill'}</button>
+  const fileLabel = isTrace ? 'program.c (read-only — predict its output)' : a.kind === 'build' ? 'build the construction' : a.kind === 'memory' ? 'program.c (read-only — predict memory)' : a.mode === 'program' ? 'program.c' : 'solution.c — tests supply main()'
+
+  // problem, then the sub-skills this activity checks
+  const problem = (
+    <>
+      <ProblemContent a={a} prereqs={prereqs} />
+      <Section title="Sub-skills this activity checks">
+        <div className="flex flex-wrap gap-1.5 text-sm">{a.skillsUsed.length ? a.skillsUsed.map((s) => <Pill key={s} tone="sky">{skillLabel(s)}</Pill>) : <span className="text-ink-muted">Tagged per test in the feedback.</span>}</div>
+      </Section>
+    </>
+  )
+
+  const editorPanel = (
+    <section className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Code">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+        <span className="code text-xs text-ink-muted">{fileLabel}</span>
+        {desk && <div className="ml-auto flex flex-wrap items-center gap-2">{isCode && !readOnly && <button className="btn btn-ghost btn-sm" onClick={reset}>Reset</button>}{runBtn}{checkBtn}</div>}
+        {!desk && isCode && !readOnly && <button className="btn btn-ghost btn-sm ml-auto" onClick={reset}>Reset</button>}
+      </div>
+      <div className="min-h-[260px] flex-1 overflow-hidden">
+        {a.kind === 'build' ? (
+          <div className="scroll-thin h-full overflow-auto p-4">{a.starter && <CodeBlock code={a.starter} lines className="mb-3" />}<p className="mb-3 text-sm">{a.build?.prompt}</p><TokenBuilder tokens={a.build?.tokens ?? []} disabled={busy || readOnly} label="Check My Skill" onSubmit={(tokens) => void send({ kind: 'build', tokens })} /></div>
+        ) : a.kind === 'memory' ? (
+          <div className="scroll-thin h-full overflow-auto p-4"><p className="mb-3 text-sm">{a.memory?.prompt}</p><MemoryBoxes code={a.memory?.program} cells={a.memory?.cells ?? []} disabled={busy || readOnly} label="Check My Skill" onSubmit={(cells) => void send({ kind: 'memory', cells })} /></div>
+        ) : (
+          <Editor value={isTrace ? a.program ?? '' : code} onChange={isTrace || readOnly ? undefined : (v) => { setCode(v); saveDraft(a.id, v) }} readOnly={isTrace || readOnly} hlLine={snap?.line} errLine={diagnostics.find((d) => d.location === 'student' && d.severity !== 'warning')?.line} />
+        )}
+      </div>
+      {isTrace && (
+        <div className="border-t border-line p-3">
+          <label className="label" htmlFor="pred">Your predicted output (one line per printed line)</label>
+          <textarea id="pred" value={prediction} onChange={(e) => setPrediction(e.target.value)} rows={4} className="input code mt-1" spellCheck={false} placeholder="One line per printed line" disabled={readOnly} />
+          {ev?.trace && (
+            <ol className="mt-2 space-y-0.5 text-sm" aria-label="Your prediction, line by line" data-testid="trace-marks">
+              {ev.trace.lines.map((l) => <li key={l.index} className={l.status === 'correct' ? 'text-ok' : 'text-error'}>{l.status === 'correct' ? '✓' : '✗'} line {l.index + 1}: {l.status === 'correct' ? 'correct' : l.status === 'extra' ? 'the program prints fewer lines' : 'not what the program prints'}</li>)}
+              {ev.trace.missingLines > 0 && <li className="text-error">✗ {ev.trace.missingLines} more line(s) are printed</li>}
+            </ol>
+          )}
+          {!vizOpen && <p className="mt-1 text-sm text-ink-muted">The visualizer unlocks after a correct prediction or after two wrong tries, so the prediction is your own. The expected output is never shown.</p>}
+        </div>
+      )}
+    </section>
+  )
+
+  const vizPanel = (
+    <section className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Memory visualizer, tutor and transcript">
+      <Tabs className="px-2" value={rightTab} onChange={setRightTab} tabs={[{ id: 'viz', label: 'Memory visualizer' }, { id: 'tutor', label: 'AI tutor (simulated)' }, { id: 'transcript', label: 'Transcript' }]} />
+      <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3">
+        {rightTab === 'viz' && (
+          isPredict && !vizOpen ? (
+            <div className="space-y-3">
+              <Notice tone="slate">{a.kind === 'memory' ? 'Predict the memory boxes first' : 'Predict the output first'}. The step-by-step visualizer unlocks after a correct prediction or after two wrong tries.</Notice>
+              {!readOnly && <button className="btn btn-outline btn-sm" onClick={openVisualizerEarly}>Open the visualizer now (this try becomes guided)</button>}
+            </div>
+          ) : run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard} />
+            : run && run.compileErrors.length ? <Notice tone="rose" title="Did not compile">Fix the compile error to visualize execution. The Compiler diagnostics tab explains where.</Notice>
+            : <Notice tone="slate">Select <b>Run &amp; Visualize</b> to step through your program: call stack and frames, parameters, returned values, simulated addresses, pointer arrows, arrays, structs, heap blocks and console output. Execution is real, by CForge’s built-in C interpreter for a teaching subset of C.</Notice>
+        )}
+        {rightTab === 'tutor' && <Tutor a={a} snap={snap} readOnly={readOnly} autoHint={slipHere} />}
+        {rightTab === 'transcript' && (run ? <Transcript snaps={run.snapshots} step={step} setStep={(n) => { setStep(n); setRightTab('viz') }} /> : <div className="text-sm text-ink-muted">Run the program to generate a transcript.</div>)}
+      </div>
+    </section>
+  )
+
+  const bottomTabs = <Tabs className="flex-1 !border-b-0" value={drawer} onChange={(t) => openDrawer(t)} tabs={[{ id: 'results', label: 'Skill feedback' }, { id: 'diagnostics', label: `Compiler diagnostics${diagnostics.length ? ` (${diagnostics.length})` : ''}` }, { id: 'console', label: 'Console' }]} />
+  const bottomBody = (
+    <div data-vaul-no-drag className="scroll-thin overflow-auto p-4 text-sm" style={desk ? { maxHeight: 'calc(45dvh - 56px)' } : undefined}>
+      {err && <Notice tone="rose" title="Could not check your work">{err}</Notice>}
+      {drawer === 'results' && (ev ? <Feedback a={a} ev={ev} decisions={decisions} remOpened={remOpened} skillLabel={skillLabel} /> : <div className="text-ink-muted">{isTrace ? 'Predict the output, then select “Check my prediction”.' : 'Select “Check My Skill” to run every test. Results are grouped by sub-skill — there is no score.'}</div>)}
+      {drawer === 'diagnostics' && (
+        <div className="space-y-2">
+          {(run?.compileErrors ?? []).map((d, i) => <div key={'r' + i} className={`${msg} border-error bg-error-soft text-error`}>error (line {d.line}): {d.msg}</div>)}
+          {diagnostics.map((d, i) => <div key={i} className={`${msg} ${d.severity === 'warning' ? 'border-warn bg-warn-soft text-warn' : 'border-error bg-error-soft text-error'}`}>{d.severity} ({where(d)}): {d.message}</div>)}
+          {!diagnostics.length && !run?.compileErrors.length && <div className="text-ink-muted">No compiler or runtime messages.</div>}
+        </div>
+      )}
+      {drawer === 'console' && sample?.stdin !== undefined && isCode && (
+        <label className="mb-3 block"><span className="label">Standard input for Run</span>
+          <textarea value={stdinText} onChange={(e) => setStdinText(e.target.value)} rows={2} className="input code mt-1" spellCheck={false} />
+        </label>
+      )}
+      {drawer === 'console' && predicting && (
+        <div className="space-y-2" data-testid="predict-first">
+          <label className="label" htmlFor="runpred">Before you run: what will {a.mode === 'function' ? 'the sample test' : 'the program'} print?</label>
+          <textarea id="runpred" value={runPrediction} onChange={(e) => setRunPrediction(e.target.value)} rows={3} className="input code" spellCheck={false} placeholder="The output you expect" />
+          <button className="btn btn-primary btn-sm" disabled={!runPrediction.trim()} onClick={() => runCode(runPrediction)}>Run and compare</button>
+        </div>
+      )}
+      {drawer === 'console' && !predicting && (run ? (
+        <div className="space-y-2">
+          {predictedFor !== null && !run.compileErrors.length && (() => {
+            const diff = firstMismatch(predictedFor, run.output)
+            return <Notice tone={diff ? 'amber' : 'emerald'}>{diff ? `Your prediction differs from what your code prints at line ${diff.line}. Step through the visualizer to see why.` : 'Your prediction matches what your code prints.'}</Notice>
+          })()}
+          {run.compileErrors.map((d, i) => <div key={i} className={`${msg} border-error bg-error-soft text-error`}>error (line {d.line}): {d.msg}</div>)}
+          {run.runtimeError && <div className={`${msg} border-error bg-error-soft text-error`}>runtime error (line {run.runtimeError.line}): {run.runtimeError.msg}</div>}
+          {run.warnings.map((d, i) => <div key={i} className={`${msg} border-warn bg-warn-soft text-warn`}>warning (line {d.line}): {d.msg}</div>)}
+          {!run.compileErrors.length && <pre className="code rounded-md border border-line bg-sunken p-2 text-[13px]">{run.output || '(no output)'}{run.runtimeError ? '\n[program stopped]' : run.ok ? `\n[exited with ${run.exitCode ?? 0}]` : ''}</pre>}
+          {isCode && a.mode === 'function' && sample && <div className="text-ink-muted">Ran with the sample test’s main().</div>}
+        </div>
+      ) : <div className="text-ink-muted">Select Run &amp; Visualize to execute your code in CForge’s C interpreter.</div>)}
+    </div>
+  )
+
+  // geometry of the resizable panels (desktop only)
+  const SPLIT = 8
+  const W = gridW || 1000
+  const inlineProblem = desk && xl && showProblem
+  const pw = Math.min(Math.max(problemW, 220), 480)
+  const rw = Math.max(340, Math.min(rightW ?? Math.round(W * 0.42), W - (inlineProblem ? pw + SPLIT : 0) - SPLIT - 380))
+  const cols = inlineProblem ? `${pw}px ${SPLIT}px minmax(0,1fr) ${SPLIT}px ${rw}px` : `minmax(0,1fr) ${SPLIT}px ${rw}px`
+
   return (
-    <div className="flex min-h-[calc(100vh-7rem)] flex-col gap-3">
-      {/* top skill bar — deliberately no score */}
-      <div className="card flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3" data-testid="skill-bar">
+    <div className="flex flex-col gap-3">
+      {/* top bar: where I am, what this is, how this try counts. Deliberately no score. */}
+      <div className="cf-panel flex flex-col gap-2 px-4 py-3" data-testid="skill-bar">
         <div className="min-w-0">
           <Link to={`/so/${a.objective}`} className="text-sm text-ink-muted hover:text-ink hover:underline">← SO {a.objective} · {o.title}</Link>
           <h1 className="text-xl font-semibold leading-tight">{a.title}</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted">
           <DiffBadge d={a.difficulty} />
-          <span className="text-sm text-ink-muted">{KIND_LABEL[a.kind]}</span>
+          <span>{KIND_LABEL[a.kind]}</span>
           {access.context && access.context !== 'practice' && <Pill tone="amber">{access.context === 'remediation' ? 'Reinforcement' : access.context === 'resume' ? 'Resumed challenge' : access.context === 'integration' ? 'Integration practice' : 'Verification'}</Pill>}
-          <StatusBadge st={rec.status} />
-          <span className="text-sm text-ink-muted">Assistance: {a.difficulty === 'easy' ? 'full' : a.difficulty === 'medium' ? 'reduced' : 'none'}</span>
-          <span className="text-sm text-ink-muted" data-testid="hints-remaining">Hints left: {hintMax === 0 ? 'none (Hard)' : Math.max(0, hintMax - opened)}</span>
+          <StatusPill status={rec.status} />
+          <span data-testid="hints-remaining">Hints left: {hintMax === 0 ? 'none (Hard)' : Math.max(0, hintMax - opened)}</span>
           <span className="inline-flex items-center gap-1">
             <span className="cf-try" data-try={independentNow ? 'independent' : 'guided'}>This try counts as {independentNow ? 'independent' : 'guided'}</span>
             <Popover.Root>
               <Popover.Trigger asChild><button className="btn btn-ghost btn-sm w-8 px-0" aria-label="What counts as independent or guided?"><Icon name="info" size={16} /></button></Popover.Trigger>
               <Popover.Portal>
-                <Popover.Content sideOffset={6} className="z-[60] w-72 rounded-md border border-line-strong bg-surface p-3 text-sm shadow-[var(--shadow-overlay)]">
+                <Popover.Content sideOffset={6} className="z-[60] w-72 rounded-md border border-line-strong bg-surface p-3 text-sm text-ink shadow-[var(--shadow-overlay)]">
                   <p><b>Independent:</b> you pass without hints, without opening the visualizer early and without a revealed answer.</p>
                   <p className="mt-2"><b>Guided:</b> you used any of those. It is still progress, but it does not count as independent skill.</p>
                   <Popover.Arrow style={{ fill: 'var(--surface)' }} />
@@ -246,134 +414,67 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
               </Popover.Portal>
             </Popover.Root>
           </span>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <Drawer.Root>
-            <Drawer.Trigger asChild><button className="btn btn-outline btn-sm lg:!hidden"><Icon name="problem" size={16} />Problem</button></Drawer.Trigger>
-            <Drawer.Portal>
-              <Drawer.Overlay className="fixed inset-0 z-50 bg-[rgba(15,20,32,0.5)]" />
-              <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-lg border border-line bg-surface outline-none">
-                <Drawer.Handle className="!my-2 !bg-line-strong" />
-                <Drawer.Title className="px-4 pb-2 text-lg font-semibold">Problem</Drawer.Title>
-                <Drawer.Description className="sr-only">Scenario, task, requirements and sample for this activity.</Drawer.Description>
-                <div data-vaul-no-drag className="scroll-thin overflow-auto px-4 pb-6"><ProblemContent a={a} prereqs={prereqs} /></div>
-              </Drawer.Content>
-            </Drawer.Portal>
-          </Drawer.Root>
-          <button className="btn btn-ghost btn-sm hidden lg:inline-flex" onClick={() => setShowProblem(!showProblem)} aria-expanded={showProblem}>{showProblem ? 'Hide problem' : 'Show problem'}</button>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-1.5 text-sm">
-          <span className="text-ink-muted">Sub-skills used:</span>
-          {a.skillsUsed.length ? a.skillsUsed.map((s) => <Pill key={s} tone="sky">{skillLabel(s)}</Pill>) : <span className="text-ink-muted">tagged per test below</span>}
+          {desk && (xl
+            ? <button className="btn btn-ghost btn-sm" onClick={() => setShowProblem(!showProblem)} aria-expanded={showProblem}>{showProblem ? 'Hide problem' : 'Show problem'}</button>
+            : <button className="btn btn-outline btn-sm" onClick={() => setSheet(true)}><Icon name="problem" size={16} />Problem</button>)}
         </div>
       </div>
       {readOnly && <Notice tone="amber" title={rem?.originActivityId === a.id ? 'Saved challenge (read-only)' : 'Read-only'}>{access.reason}</Notice>}
       {slipHere && <Notice tone="emerald" title="The quick check says it was a slip">You handled “{content.subSkills[lastRem!.subSkill]?.label}” on its own, so keep working here. {a.difficulty === 'hard' ? 'Hard activities give no hints.' : 'The tutor’s Level 1 hint (where to look) is open; this try counts as guided.'}</Notice>}
       {access.context === 'resume' && <Notice tone="violet" title="Welcome back to your original challenge">Your saved code is restored. Show that you can apply “{rem ? skillLabel(rem.subSkill) : ''}” in this context.</Notice>}
 
-      <div className={`grid min-h-0 flex-1 grid-cols-1 gap-3 ${showProblem ? 'lg:grid-cols-[minmax(240px,0.7fr)_minmax(0,1.2fr)_minmax(0,1.6fr)]' : 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)]'}`}>
-        {/* problem panel (desktop; a drawer on small screens) */}
-        <aside className={`card scroll-thin hidden min-h-0 overflow-auto p-4 ${showProblem ? 'lg:block' : ''}`} aria-label="Problem">
-          <ProblemContent a={a} prereqs={prereqs} />
-        </aside>
-
-        {/* editor */}
-        <section className="card flex min-h-[420px] flex-col overflow-hidden">
-          <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-            <span className="code text-xs text-ink-faint">{isTrace ? 'program.c (read-only — predict its output)' : a.kind === 'build' ? 'build the construction' : a.kind === 'memory' ? 'program.c (read-only — predict memory)' : a.mode === 'program' ? 'program.c' : 'solution.c — tests supply main()'}</span>
-            <div className="ml-auto flex flex-wrap gap-1.5">
-              {isCode && !readOnly && <button className="btn btn-ghost btn-sm" onClick={reset}>Reset</button>}
-              {(isCode || (isPredict && vizOpen)) && <button className="btn btn-outline btn-sm" onClick={doRun}><Icon name="play" size={14} />Run &amp; Visualize</button>}
-              {(isCode || isTrace) && <button className="btn btn-primary btn-sm" onClick={doSubmit} disabled={busy || readOnly || (isTrace && !prediction.trim())} data-testid="check-skill">{busy ? 'Checking…' : isTrace ? 'Check my prediction' : 'Check My Skill'}</button>}
-            </div>
-          </div>
-          <div className="min-h-[260px] flex-1">
-            {a.kind === 'build' ? (
-              <div className="scroll-thin h-full overflow-auto p-4">{a.starter && <CodeBlock code={a.starter} lines className="mb-3" />}<p className="mb-3 text-sm">{a.build?.prompt}</p><TokenBuilder tokens={a.build?.tokens ?? []} disabled={busy || readOnly} label="Check My Skill" onSubmit={(tokens) => void send({ kind: 'build', tokens })} /></div>
-            ) : a.kind === 'memory' ? (
-              <div className="scroll-thin h-full overflow-auto p-4"><p className="mb-3 text-sm">{a.memory?.prompt}</p><MemoryBoxes code={a.memory?.program} cells={a.memory?.cells ?? []} disabled={busy || readOnly} label="Check My Skill" onSubmit={(cells) => void send({ kind: 'memory', cells })} /></div>
-            ) : (
-              <Editor value={isTrace ? a.program ?? '' : code} onChange={isTrace || readOnly ? undefined : (v) => { setCode(v); saveDraft(a.id, v) }} readOnly={isTrace || readOnly} hlLine={snap?.line} errLine={diagnostics.find((d) => d.location === 'student' && d.severity !== 'warning')?.line} />
-            )}
-          </div>
-          {isTrace && (
-            <div className="border-t border-line p-3">
-              <label className="label" htmlFor="pred">Your predicted output (one line per printed line)</label>
-              <textarea id="pred" value={prediction} onChange={(e) => setPrediction(e.target.value)} rows={4} className="input code mt-1" spellCheck={false} placeholder="One line per printed line" disabled={readOnly} />
-              {ev?.trace && (
-                <ol className="mt-2 space-y-0.5 text-sm" aria-label="Your prediction, line by line" data-testid="trace-marks">
-                  {ev.trace.lines.map((l) => <li key={l.index} className={l.status === 'correct' ? 'text-ok' : 'text-error'}>{l.status === 'correct' ? '✓' : '✗'} line {l.index + 1}: {l.status === 'correct' ? 'correct' : l.status === 'extra' ? 'the program prints fewer lines' : 'not what the program prints'}</li>)}
-                  {ev.trace.missingLines > 0 && <li className="text-error">✗ {ev.trace.missingLines} more line(s) are printed</li>}
-                </ol>
-              )}
-              {!vizOpen && <p className="mt-1 text-sm text-ink-muted">The visualizer unlocks after a correct prediction or after two wrong tries, so the prediction is your own. The expected output is never shown.</p>}
-            </div>
+      {desk ? (
+        <div ref={gridRef} className="grid min-h-0" style={{ gridTemplateColumns: cols, height: 'max(480px, calc(100dvh - 11.5rem - var(--panel-space, 72px)))' }}>
+          {inlineProblem && (
+            <>
+              <aside className="cf-panel scroll-thin min-h-0 min-w-0 overflow-auto p-4" aria-label="Problem">{problem}</aside>
+              <Splitter label="Resize the problem panel" value={pw} min={220} max={480} onChange={setProblemW} />
+            </>
           )}
-        </section>
-
-        {/* visualizer (main focus) */}
-        <section className="card flex min-h-[460px] flex-col overflow-hidden">
-          <Tabs className="px-2" value={rightTab} onChange={setRightTab} tabs={[{ id: 'viz', label: 'Memory visualizer' }, { id: 'tutor', label: 'AI tutor' }, { id: 'transcript', label: 'Transcript' }]} />
-          <div className="min-h-0 flex-1 overflow-hidden p-3">
-            {rightTab === 'viz' && (
-              isPredict && !vizOpen ? (
-                <div className="space-y-3">
-                  <Notice tone="slate">{a.kind === 'memory' ? 'Predict the memory boxes first' : 'Predict the output first'}. The step-by-step visualizer unlocks after a correct prediction or after two wrong tries.</Notice>
-                  {!readOnly && <button className="btn btn-outline btn-sm" onClick={openVisualizerEarly}>Open the visualizer now (this try becomes guided)</button>}
-                </div>
-              ) : run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard} />
-                : run && run.compileErrors.length ? <Notice tone="rose" title="Did not compile">Fix the compile error to visualize execution. The Compiler diagnostics tab explains where.</Notice>
-                : <Notice tone="slate">Select <b>Run &amp; Visualize</b> to step through your program: call stack and frames, parameters, returned values, simulated addresses, pointer arrows, arrays, structs, heap blocks and console output. Execution is real, by CForge’s built-in C interpreter for a teaching subset of C.</Notice>
-            )}
-            {rightTab === 'tutor' && <div className="scroll-thin h-full overflow-auto pr-1"><Tutor a={a} snap={snap} readOnly={readOnly} autoHint={slipHere} /></div>}
-            {rightTab === 'transcript' && (run ? <Transcript snaps={run.snapshots} step={step} setStep={(n) => { setStep(n); setRightTab('viz') }} /> : <div className="text-sm text-ink-muted">Run the program to generate a transcript.</div>)}
+          {editorPanel}
+          <Splitter label="Resize the visualizer panel" value={rw} min={320} max={Math.max(320, W - 380 - (inlineProblem ? pw + SPLIT : 0) - SPLIT)} invert onChange={setRightW} />
+          {vizPanel}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {/* below 1024px: one view at a time; Run and Check stay in the tab bar */}
+          <div className="sticky top-12 z-20 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-canvas px-4 sm:-mx-6 sm:px-6">
+            <Tabs className="!border-b-0" value={mobileTab} onChange={setMobileTab} tabs={[{ id: 'problem', label: 'Problem' }, { id: 'code', label: 'Code' }, { id: 'memory', label: 'Memory' }, { id: 'tests', label: 'Tests' }]} />
+            <div className="ml-auto flex items-center gap-2 py-1">{runBtn}{checkBtn}</div>
           </div>
-        </section>
-      </div>
+          {mobileTab === 'problem' && <aside className="cf-panel p-4" aria-label="Problem">{problem}</aside>}
+          {mobileTab === 'code' && <div className="flex min-h-[420px] flex-col [&>section]:flex-1">{editorPanel}</div>}
+          {mobileTab === 'memory' && <div className="flex min-h-[420px] flex-col [&>section]:flex-1">{vizPanel}</div>}
+          {mobileTab === 'tests' && (
+            <section className="cf-panel overflow-hidden" aria-label="Skill feedback, compiler diagnostics and console">
+              <div className="flex items-center gap-2 px-2">{bottomTabs}</div>
+              <div className="border-t border-line">{bottomBody}</div>
+            </section>
+          )}
+        </div>
+      )}
 
-      {/* bottom panel: feedback, diagnostics, console (Vaul, non-modal so the editor stays usable) */}
-      <section aria-label="Skill feedback, compiler diagnostics and console" className="fixed inset-x-0 bottom-0 z-40 flex flex-col border-t border-line-strong bg-surface lg:left-[var(--sidebar-w,15rem)]" style={{ boxShadow: 'var(--edge-light)' }}>
-            <div className="flex items-center gap-2 px-2" style={{ height: PEEK }}>
-              <Tabs className="flex-1 !border-b-0" value={drawer} onChange={(t) => openDrawer(t)} tabs={[{ id: 'results', label: 'Skill feedback' }, { id: 'diagnostics', label: `Compiler diagnostics${diagnostics.length ? ` (${diagnostics.length})` : ''}` }, { id: 'console', label: 'Console' }]} />
-              <button className="btn btn-ghost btn-sm w-8 px-0" aria-label={expanded ? 'Collapse panel' : 'Expand panel'} aria-expanded={expanded} onClick={() => setSnapPoint(expanded ? PEEK : OPEN)}><Icon name={expanded ? 'chevronDown' : 'chevronUp'} size={18} /></button>
-            </div>
-            <div data-vaul-no-drag className="scroll-thin overflow-auto border-t border-line p-4 text-sm" style={{ maxHeight: 'calc(45dvh - 56px)' }}>
-              {err && <Notice tone="rose" title="Could not check your work">{err}</Notice>}
-              {drawer === 'results' && (ev ? <Feedback a={a} ev={ev} decisions={decisions} remOpened={remOpened} skillLabel={skillLabel} /> : <div className="text-ink-muted">{isTrace ? 'Predict the output, then select “Check my prediction”.' : 'Select “Check My Skill” to run every test. Results are grouped by sub-skill — there is no score.'}</div>)}
-              {drawer === 'diagnostics' && (
-                <div className="space-y-2">
-                  {(run?.compileErrors ?? []).map((d, i) => <div key={'r' + i} className={`${msg} border-error bg-error-soft text-error`}>error (line {d.line}): {d.msg}</div>)}
-                  {diagnostics.map((d, i) => <div key={i} className={`${msg} ${d.severity === 'warning' ? 'border-warn bg-warn-soft text-warn' : 'border-error bg-error-soft text-error'}`}>{d.severity} ({where(d)}): {d.message}</div>)}
-                  {!diagnostics.length && !run?.compileErrors.length && <div className="text-ink-muted">No compiler or runtime messages.</div>}
-                </div>
-              )}
-              {drawer === 'console' && sample?.stdin !== undefined && isCode && (
-                <label className="mb-3 block"><span className="label">Standard input for Run</span>
-                  <textarea value={stdinText} onChange={(e) => setStdinText(e.target.value)} rows={2} className="input code mt-1" spellCheck={false} />
-                </label>
-              )}
-              {drawer === 'console' && predicting && (
-                <div className="space-y-2" data-testid="predict-first">
-                  <label className="label" htmlFor="runpred">Before you run: what will {a.mode === 'function' ? 'the sample test' : 'the program'} print?</label>
-                  <textarea id="runpred" value={runPrediction} onChange={(e) => setRunPrediction(e.target.value)} rows={3} className="input code" spellCheck={false} placeholder="The output you expect" />
-                  <button className="btn btn-primary btn-sm" disabled={!runPrediction.trim()} onClick={() => runCode(runPrediction)}>Run and compare</button>
-                </div>
-              )}
-              {drawer === 'console' && !predicting && (run ? (
-                <div className="space-y-2">
-                  {predictedFor !== null && !run.compileErrors.length && (() => {
-                    const diff = firstMismatch(predictedFor, run.output)
-                    return <Notice tone={diff ? 'amber' : 'emerald'}>{diff ? `Your prediction differs from what your code prints at line ${diff.line}. Step through the visualizer to see why.` : 'Your prediction matches what your code prints.'}</Notice>
-                  })()}
-                  {run.compileErrors.map((d, i) => <div key={i} className={`${msg} border-error bg-error-soft text-error`}>error (line {d.line}): {d.msg}</div>)}
-                  {run.runtimeError && <div className={`${msg} border-error bg-error-soft text-error`}>runtime error (line {run.runtimeError.line}): {run.runtimeError.msg}</div>}
-                  {run.warnings.map((d, i) => <div key={i} className={`${msg} border-warn bg-warn-soft text-warn`}>warning (line {d.line}): {d.msg}</div>)}
-                  {!run.compileErrors.length && <pre className="code rounded-md border border-line bg-sunken p-2 text-[13px]">{run.output || '(no output)'}{run.runtimeError ? '\n[program stopped]' : run.ok ? `\n[exited with ${run.exitCode ?? 0}]` : ''}</pre>}
-                  {isCode && a.mode === 'function' && sample && <div className="text-ink-muted">Ran with the sample test’s main().</div>}
-                </div>
-              ) : <div className="text-ink-muted">Select Run &amp; Visualize to execute your code in CForge’s C interpreter.</div>)}
-            </div>
-          </section>
+      {/* the problem as a side sheet between 1024px and 1279px */}
+      <Dialog.Root open={sheet && desk && !xl} onOpenChange={setSheet}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgba(15,20,32,0.5)]" />
+          <Dialog.Content aria-describedby={undefined} className="scroll-thin fixed inset-y-0 right-0 z-50 w-[min(440px,92vw)] overflow-auto border-l border-line bg-surface p-5 outline-none">
+            <div className="mb-3 flex items-center justify-between"><Dialog.Title className="text-lg font-semibold">Problem</Dialog.Title><Dialog.Close className="btn btn-ghost btn-sm">Close</Dialog.Close></div>
+            {problem}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* desktop bottom panel: feedback, diagnostics, console (a plain region; a modal drawer would hide the editor) */}
+      {desk && (
+        <section aria-label="Skill feedback, compiler diagnostics and console" className="fixed inset-x-0 bottom-0 z-40 flex flex-col border-t border-line-strong bg-surface lg:left-[var(--sidebar-w,15rem)]" style={{ boxShadow: 'var(--edge-light)' }}>
+          <div className="flex items-center gap-2 px-2" style={{ height: PEEK }}>
+            {bottomTabs}
+            <button className="btn btn-ghost btn-sm w-8 px-0" aria-label={expanded ? 'Collapse panel' : 'Expand panel'} aria-expanded={expanded} onClick={() => setSnapPoint(expanded ? PEEK : OPEN)}><Icon name={expanded ? 'chevronDown' : 'chevronUp'} size={18} /></button>
+          </div>
+          {expanded && <div className="border-t border-line">{bottomBody}</div>}
+        </section>
+      )}
     </div>
   )
 }
@@ -386,7 +487,7 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel }: { a: ActivityDTO;
   return (
     <div className="space-y-3" data-testid="feedback">
       <div className="flex flex-wrap items-center gap-2">
-        {ev.passed ? <span className="cf-try" data-try={last?.independent ? 'independent' : 'guided'}>✅ {last?.independent ? 'Skill shown independently' : 'Passed with guidance — counts as guided'}</span> : <span className="cf-status" data-status="needs_development">❌ Not yet</span>}
+        {ev.passed ? <span className="cf-try" data-try={last?.independent ? 'independent' : 'guided'}>✅ {last?.independent ? 'Skill shown independently' : 'Passed with guidance — counts as guided'}</span> : <span className="cf-status" data-status="needs_development">Not yet</span>}
         {ev.submissionNo > 1 && <span className="text-ink-muted">Submission {ev.submissionNo} on this activity (recorded for attempts-to-correctness).</span>}
       </div>
       {!ev.passed && (

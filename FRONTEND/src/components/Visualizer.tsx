@@ -139,7 +139,7 @@ function Arrows({ root, dep }: { root: React.RefObject<HTMLDivElement | null>; d
 export function MemoryView({ snap }: { snap: Snapshot }) {
   const root = useRef<HTMLDivElement>(null)
   return (
-    <div ref={root} className="relative grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+    <div ref={root} className="relative grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-5">
       <div>
         <h3 className="mb-2 text-sm font-medium text-ink-muted">Call stack</h3>
         <div className="space-y-2">
@@ -227,7 +227,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
         <IconButton label="Next step" icon="next" onClick={() => setStep(Math.min(snaps.length - 1, step + 1))} />
         <IconButton label="Last step" icon="last" onClick={() => setStep(snaps.length - 1)} />
         <IconButton label="Replay" icon="replay" onClick={() => { setStep(0); setPlaying(true) }} />
-        <select className="input !min-h-8 !w-auto !py-0 text-sm" value={speed} onChange={(e) => setSpeed(+e.target.value)} aria-label="Playback speed">
+        <select className="input !w-auto !py-0 text-sm" value={speed} onChange={(e) => setSpeed(+e.target.value)} aria-label="Playback speed">
           {[0.5, 1, 1.5, 2].map((s) => <option key={s} value={s}>{s}×</option>)}
         </select>
         <Tip label={voiceAllowed ? (voice ? 'Voiceover on' : 'Voiceover off') : 'No voiceover on Hard activities'}>
@@ -243,7 +243,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
           </Toggle.Root>
         </Tip>
         {voice && (
-          <select className="input !min-h-8 !w-auto !py-0 text-sm" value={rate} onChange={(e) => void saveSettings({ voice: { ...voiceSetting, rate: +e.target.value } })} aria-label="Voice rate">
+          <select className="input !w-auto !py-0 text-sm" value={rate} onChange={(e) => void saveSettings({ voice: { ...voiceSetting, rate: +e.target.value } })} aria-label="Voice rate">
             {[0.8, 1, 1.2, 1.5].map((r) => <option key={r} value={r}>voice {r}×</option>)}
           </select>
         )}

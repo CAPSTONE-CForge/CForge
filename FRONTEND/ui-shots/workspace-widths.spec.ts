@@ -17,8 +17,8 @@ test('workspace widths', async ({ page }) => {
       const runBtn = [...document.querySelectorAll('button')].find((b) => /Run & Visualize/.test(b.textContent ?? ''))!.getBoundingClientRect()
       return {
         overflow: document.documentElement.scrollWidth - innerWidth,
-        sidebar: r('aside.fixed'), problem: r('aside[aria-label=Problem]'), editor: r('.cm-editor'),
-        visualizer: r('[role=tablist] + div, section:has([role=tab])'), panel: r('section[aria-label^="Skill feedback"]'),
+        sidebar: r('aside.fixed'), problem: r('aside[aria-label=Problem]'), editor: r('.cm-editor'), editorPanel: r('section[aria-label=Code]'),
+        visualizer: r('section[aria-label^="Memory visualizer"]'), panel: r('section[aria-label^="Skill feedback"]'),
         checkWrapsBelowRun: Math.round(run.top) > Math.round(runBtn.top),
       }
     })
