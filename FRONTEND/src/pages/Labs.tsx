@@ -13,14 +13,14 @@ export function LabsIndex() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold">Interactive Laboratories</h1>
-        <p className="text-sm text-slate-500">Experiment before you code: change values, flip switches, break things on purpose, and watch memory react step by step. Laboratory work is formative — it never counts toward competency.</p>
+        <p className="text-sm text-ink-muted">Experiment before you code: change values, flip switches, break things on purpose, and watch memory react step by step. Laboratory work is formative — it never counts toward competency.</p>
       </div>
       <div className="grid gap-4 md:grid-cols-3">
         {(Object.keys(LABS) as ModuleId[]).map((m) => (
           <Card key={m} title={LABS[m].title}>
-            <p className="text-sm text-slate-600 dark:text-slate-300">{LABS[m].intro}</p>
+            <p className="text-sm text-ink-muted">{LABS[m].intro}</p>
             <ul className="mt-3 space-y-1 text-sm">
-              {LABS[m].experiments.map((e) => <li key={e.id}><Link to={`/labs/${m}/${e.id}`} className="text-brand-600 hover:underline">{e.title}</Link> <span className="text-xs text-slate-400">SO {e.so.join(', ')}</span></li>)}
+              {LABS[m].experiments.map((e) => <li key={e.id}><Link to={`/labs/${m}/${e.id}`} className="text-accent hover:underline">{e.title}</Link> <span className="text-xs text-ink-muted">SO {e.so.join(', ')}</span></li>)}
             </ul>
             <Link to={`/labs/${m}`} className="btn-outline btn-sm mt-3">Open laboratory</Link>
           </Card>
@@ -63,12 +63,12 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link to="/labs" className="text-xs text-slate-500 hover:underline">← Laboratories</Link>
+          <Link to="/labs" className="text-xs text-ink-muted hover:underline">← Laboratories</Link>
           <h1 className="text-2xl font-bold">{lab.title}</h1>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {lab.experiments.map((x) => (
-            <button key={x.id} onClick={() => { navigate(`/labs/${module}/${x.id}`); setVals(Object.fromEntries(x.controls.map((c) => [c.key, c.def]))); setRun(undefined); setFree(false) }} className={`rounded-full px-3 py-1 text-xs font-medium ${x.id === e.id ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'}`}>{x.title}</button>
+            <button key={x.id} onClick={() => { navigate(`/labs/${module}/${x.id}`); setVals(Object.fromEntries(x.controls.map((c) => [c.key, c.def]))); setRun(undefined); setFree(false) }} className={`rounded-md border px-3 py-1.5 text-sm font-medium ${x.id === e.id ? 'border-accent bg-accent-soft text-ink' : 'border-line text-ink-muted hover:bg-sunken'}`}>{x.title}</button>
           ))}
         </div>
       </div>
@@ -92,8 +92,8 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
                     </select>
                   )}
                   {c.type === 'toggle' && (
-                    <button type="button" onClick={() => change(c.key, !vals[c.key])} className={`mt-1 flex w-full items-center justify-between rounded-lg border px-3 py-2 ${vals[c.key] ? 'border-brand-400 bg-brand-50 dark:bg-brand-950' : 'border-slate-300 dark:border-slate-700'}`} aria-pressed={!!vals[c.key]}>
-                      <span>{vals[c.key] ? 'On' : 'Off'}</span><span className={`h-5 w-9 rounded-full p-0.5 transition ${vals[c.key] ? 'bg-brand-600' : 'bg-slate-300'}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${vals[c.key] ? 'translate-x-4' : ''}`} /></span>
+                    <button type="button" onClick={() => change(c.key, !vals[c.key])} className={`mt-1 flex w-full items-center justify-between rounded-lg border px-3 py-2 ${vals[c.key] ? 'border-accent bg-accent-soft ' : 'border-line'}`} aria-pressed={!!vals[c.key]}>
+                      <span>{vals[c.key] ? 'On' : 'Off'}</span><span className={`h-5 w-9 rounded-full p-0.5 transition ${vals[c.key] ? 'bg-accent' : 'bg-line-strong'}`}><span className={`block h-4 w-4 rounded-full bg-surface transition ${vals[c.key] ? 'translate-x-4' : ''}`} /></span>
                     </button>
                   )}
                 </label>
@@ -105,7 +105,7 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
             </div>
           </Card>
           <Card title="Code">
-            {free ? <div className="h-80 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700"><Editor value={freeCode} onChange={setFreeCode} dark={dark} /></div> : <CodeBlock code={code} lines hl={run?.snapshots[step]?.line} />}
+            {free ? <div className="h-80 overflow-hidden rounded-lg border border-line"><Editor value={freeCode} onChange={setFreeCode} dark={dark} /></div> : <CodeBlock code={code} lines hl={run?.snapshots[step]?.line} />}
           </Card>
           <Notice tone="violet" title="What to observe">{e.observe}</Notice>
         </div>
@@ -120,10 +120,10 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
               </div>
             )
           ) : <Notice tone="slate">Set the controls and press <b>Run experiment</b>. Change a control after running and the program re-runs automatically.</Notice>}
-          {run?.warnings.length ? <div className="mt-2 space-y-1">{run.warnings.map((w, i) => <div key={i} className="code rounded bg-amber-50 p-1.5 text-[11px] text-amber-800 dark:bg-amber-950 dark:text-amber-200">warning: {w.msg}</div>)}</div> : null}
+          {run?.warnings.length ? <div className="mt-2 space-y-1">{run.warnings.map((w, i) => <div key={i} className="code rounded border border-warn bg-warn-soft p-1.5 text-sm text-warn">warning: {w.msg}</div>)}</div> : null}
         </Card>
       </div>
-      <p className="text-xs text-slate-500">Related objectives: {e.so.map((so) => `SO ${so} ${content.objectives[so].title}`).join(' · ')}</p>
+      <p className="text-xs text-ink-muted">Related objectives: {e.so.map((so) => `SO ${so} ${content.objectives[so].title}`).join(' · ')}</p>
     </div>
   )
 }
