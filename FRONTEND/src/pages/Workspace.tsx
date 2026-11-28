@@ -303,6 +303,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
           <Editor value={isTrace ? a.program ?? '' : code} onChange={isTrace || readOnly ? undefined : (v) => { setCode(v); saveDraft(a.id, v) }} readOnly={isTrace || readOnly} hlLine={snap?.line} errLine={diagnostics.find((d) => d.location === 'student' && d.severity !== 'warning')?.line} />
         )}
       </div>
+      {isCode && !readOnly && <p className="border-t border-line px-3 py-1.5 text-xs text-ink-muted">Tab indents. To move on with the keyboard, press Esc, then Tab.</p>}
       {isTrace && (
         <div className="border-t border-line p-3">
           <label className="label" htmlFor="pred">Your predicted output (one line per printed line)</label>

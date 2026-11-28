@@ -32,7 +32,7 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font-san
 .tok-str { color: var(--ok); }
 .tok-com { color: var(--ink-faint); font-style: italic; }
 .cm-editor { height: 100%; font-size: 13px; background: var(--surface); color: var(--ink); }
-.cm-editor.cm-focused { outline: none; }
+.cm-editor.cm-focused { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cm-scroller { font-family: var(--font-mono) !important; line-height: 1.6; }
 .cm-gutters { background: var(--sunken) !important; color: var(--ink-faint) !important; border-right: 1px solid var(--line) !important; }
 .cm-cursor { border-left-color: var(--ink) !important; }

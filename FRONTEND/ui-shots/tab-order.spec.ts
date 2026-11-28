@@ -62,3 +62,52 @@ test('workspace: panels resize with the arrow keys', async ({ page }) => {
   await page.keyboard.press('ArrowRight')
   expect(Number(await sep.getAttribute('aria-valuenow'))).toBe(before + 16)
 })
+
+async function stops(page: import('@playwright/test').Page, n: number) {
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur())
+  const out: string[] = []
+  for (let i = 0; i < n; i++) {
+    await page.keyboard.press('Tab')
+    out.push(await page.evaluate(() => {
+      const e = document.activeElement as HTMLElement
+      const cs = getComputedStyle(e); const r = e.getBoundingClientRect()
+      const name = (e.getAttribute('aria-label') || e.textContent || e.tagName).trim().replace(/\s+/g, ' ').slice(0, 40)
+      return `${name} | ${Math.round(r.left)},${Math.round(r.top)} | ${e.tabIndex > 0 ? 'POSITIVE TABINDEX ' : ''}ring:${cs.outlineStyle !== 'none' || cs.boxShadow !== 'none'}`
+    }))
+  }
+  return out
+}
+
+test('tab order: workspace and flow screens', async ({ page }) => {
+  test.setTimeout(180_000)
+  await registerNewStudent(page, 'Flow Tab')
+  const shots: Record<string, string[]> = {}
+  await page.goto('/#/diagnostic'); await page.getByRole('button', { name: 'Begin' }).click(); await page.waitForTimeout(300)
+  shots['skill check item (1366)'] = (await stops(page, 30)).slice(13)
+  await launchDemo(page, 'C')
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await page.goto('/#/activity/2.2-M1'); await page.waitForTimeout(400)
+  shots['workspace (1366)'] = (await stops(page, 36)).slice(14)
+  await page.setViewportSize({ width: 820, height: 900 }); await page.waitForTimeout(300)
+  await page.goto('/#/activity/2.2-M1'); await page.waitForTimeout(400)
+  shots['workspace (820, tabs)'] = (await stops(page, 24)).slice(4)
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await page.goto('/#/activity/2.2-E1'); await page.getByTestId('check-skill').click()
+  await page.getByTestId('start-quick-check').click(); await page.waitForTimeout(400)
+  shots['quick check (1366)'] = (await stops(page, 30)).slice(13)
+  for (const [k, v] of Object.entries(shots)) console.log(`TAB ORDER ${k}\n` + v.map((x, i) => `${i + 1}. ${x}`).join('\n'))
+})
+
+test('code editor: Esc then Tab leaves it (no keyboard trap)', async ({ page }) => {
+  const { expect } = await import('@playwright/test')
+  await registerNewStudent(page, 'Trap Student')
+  await launchDemo(page, 'C')
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await page.goto('/#/activity/2.2-M1')
+  await page.locator('.cm-content').click()
+  await page.keyboard.press('Tab') // indents
+  expect(await page.evaluate(() => document.activeElement?.classList.contains('cm-content'))).toBe(true)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.activeElement?.classList.contains('cm-content'))).toBe(false)
+})

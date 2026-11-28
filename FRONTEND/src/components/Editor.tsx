@@ -3,7 +3,7 @@ import { EditorView, basicSetup } from 'codemirror'
 import { cpp } from '@codemirror/lang-cpp'
 import { EditorState, StateEffect, StateField, RangeSetBuilder } from '@codemirror/state'
 import { Decoration, type DecorationSet, keymap } from '@codemirror/view'
-import { indentWithTab } from '@codemirror/commands'
+import { indentLess, indentMore } from '@codemirror/commands'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { tags as t } from '@lezer/highlight'
 
@@ -15,6 +15,13 @@ const highlight = HighlightStyle.define([
   { tag: [t.number, t.bool, t.null], color: 'var(--warn)' },
   { tag: [t.comment, t.lineComment, t.blockComment], color: 'var(--ink-faint)', fontStyle: 'italic' },
   { tag: [t.processingInstruction, t.meta], color: 'var(--ink-muted)' },
+])
+
+// Tab indents, but never traps the keyboard: Esc, then Tab, moves focus out of the editor (WCAG 2.1.2).
+let tabLeaves = false
+const tabKeys = keymap.of([
+  { key: 'Escape', run: () => { tabLeaves = true; return true } },
+  { key: 'Tab', run: (v) => { if (tabLeaves) { tabLeaves = false; return false } return indentMore(v) }, shift: (v) => { if (tabLeaves) { tabLeaves = false; return false } return indentLess(v) } },
 ])
 
 const setLines = StateEffect.define<{ hl?: number; err?: number }>()
@@ -51,7 +58,8 @@ export default function Editor({ value, onChange, readOnly, hlLine, errLine, hei
         doc: value,
         extensions: [
           basicSetup,
-          keymap.of([indentWithTab]),
+          tabKeys,
+          EditorView.domEventHandlers({ blur: () => { tabLeaves = false } }),
           cpp(),
           lineField,
           EditorState.readOnly.of(!!readOnly),

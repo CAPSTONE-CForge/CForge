@@ -202,7 +202,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
     }
     remediations.push(rem)
     R.active = rem
-    log({ ts, kind: 'revisit_prerequisite', objective: o, subSkill: suspect, activityId: a.activityId, remediationId: rem.id, reason: `This mistake is about “${label(suspect)}” (from SO ${o}). ${items.length ? 'Let’s do a quick check on it first.' : ''} Your original challenge and code are saved.`.replace(/\s+/g, ' ').trim() })
+    log({ ts, kind: 'revisit_prerequisite', objective: o, subSkill: suspect, activityId: a.activityId, remediationId: rem.id, reason: `This mistake is about “${label(suspect)}” (from SO ${o}). ${items.length ? 'Let’s do a quick check on it first.' : 'Let’s review it with a few practice activities.'} Your original challenge and code are saved.`.replace(/\s+/g, ' ').trim() })
     if (!items.length) confirmWeakness(rem, ts)
   }
 
