@@ -16,7 +16,7 @@ export default function LearningPathPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold">My Learning Path</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">Built from your own results. Objectives you have already demonstrated are skipped; locked ones show exactly which prerequisite is missing. Your path differs from other students’ paths.</p>
+        <p className="text-sm text-ink-muted">Built from your own results. Objectives you have already demonstrated are skipped; locked ones show exactly which prerequisite is missing. Your path differs from other students’ paths.</p>
       </div>
       <Notice tone="violet" title={`Next: ${rec.title}`}>
         {rec.reason}
@@ -31,18 +31,18 @@ export default function LearningPathPage() {
         <div className="space-y-4">
           {catalog.modules.map((m) => (
             <Card key={m.id} title={`Stage ${m.stage} · ${m.title}`} sub={m.summary}>
-              <ol className="relative space-y-2 border-l-2 border-slate-200 pl-4 dark:border-slate-700">
+              <ol className="relative space-y-2 border-l-2 border-line pl-4 dark:border-line">
                 {path.filter((p) => content.objectives[p.objective].module === m.id).map((p) => (
                   <li key={p.objective} className="relative" data-testid={`path-${p.objective}`}>
-                    <span className={`absolute -left-[23px] top-2 h-3 w-3 rounded-full border-2 border-white dark:border-slate-900 ${p.unlocked ? (p.skipped ? 'bg-emerald-500' : 'bg-brand-500') : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden />
-                    <div className={`flex flex-wrap items-center gap-2 rounded-lg p-2 ${p.unlocked ? 'hover:bg-slate-50 dark:hover:bg-slate-800/60' : 'opacity-75'}`}>
-                      <Link to={`/so/${p.objective}`} className="code text-xs font-bold text-slate-600 dark:text-slate-400">SO {p.objective}</Link>
+                    <span className={`absolute -left-[23px] top-2 h-3 w-3 rounded-full border-2 border-white${p.unlocked ? (p.skipped ? 'bg-emerald-500' : 'bg-brand-500') : 'bg-line-strong'}`} aria-hidden />
+                    <div className={`flex flex-wrap items-center gap-2 rounded-lg p-2 ${p.unlocked ? 'hover:bg-sunken' : 'opacity-75'}`}>
+                      <Link to={`/so/${p.objective}`} className="code text-xs font-bold text-ink-muted">SO {p.objective}</Link>
                       <Link to={`/so/${p.objective}`} className="flex-1 text-sm font-medium hover:underline">{content.objectives[p.objective].title}</Link>
                       {content.objectives[p.objective].kind === 'integrated' && <Pill tone="violet">integrated</Pill>}
                       <StatusBadge st={p.status} small />
                       {p.unlocked && !p.skipped && <DiffBadge d={p.difficulty} />}
                       {p.skipped && <Pill tone="emerald">skipped — demonstrated</Pill>}
-                      <div className="w-full pl-12 text-[11px] text-slate-600 dark:text-slate-400">{p.unlocked ? p.reason : '🔒 ' + p.reason}</div>
+                      <div className="w-full pl-12 text-sm text-ink-muted">{p.unlocked ? p.reason : '🔒 ' + p.reason}</div>
                     </div>
                   </li>
                 ))}
@@ -54,13 +54,13 @@ export default function LearningPathPage() {
           {decisions.length ? (
             <ul className="space-y-2.5 text-sm" data-testid="path-adjustments">
               {decisions.map((d, i) => (
-                <li key={i} className="border-l-2 border-violet-300 pl-3">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-500">{d.kind.replace(/_/g, ' ')} · {fmtTime(d.ts)}</div>
+                <li key={i} className="border-l-2 border-line-strong pl-3">
+                  <div className="text-xs text-ink-muted">{d.kind.replace(/_/g, ' ')} · {fmtTime(d.ts)}</div>
                   <div>{d.reason}</div>
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-slate-500">No adjustments yet. They appear as soon as you submit work.</p>}
+          ) : <p className="text-sm text-ink-muted">No adjustments yet. They appear as soon as you submit work.</p>}
         </Card>
       </div>
     </div>
