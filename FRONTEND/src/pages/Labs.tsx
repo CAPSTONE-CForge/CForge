@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Vals } from '../content/labs'
 import type { ModuleId } from '../services/api/types'
 import { runC, type RunResult } from '../engine/c/interpreter'
@@ -108,22 +108,41 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
   }
   const shown = free ? freeCode : code
   const usesHeap = /\b(malloc|calloc|realloc|free)\s*\(/.test(shown)
-  // on a wide screen both columns end at the bottom of the window and scroll inside themselves, so the page does not scroll
-  const colsRef = useRef<HTMLDivElement>(null)
-  const [maxH, setMaxH] = useState<number>()
-  useLayoutEffect(() => {
-    const calc = () => {
-      const el = colsRef.current
-      if (!el || window.innerWidth < 1024) return setMaxH(undefined)
-      setMaxH(Math.max(260, window.innerHeight - (el.getBoundingClientRect().top + window.scrollY) - 24))
+  // the intro card can collapse to one line; the choice is remembered per experiment
+  const introKey = `cforge.lab.intro.${e.id}`
+  const [introOpen, setIntroOpen] = useState(true)
+  useEffect(() => { try { setIntroOpen(localStorage.getItem(introKey) !== 'closed') } catch { setIntroOpen(true) } }, [introKey])
+  const toggleIntro = () => { const n = !introOpen; setIntroOpen(n); try { localStorage.setItem(introKey, n ? 'open' : 'closed') } catch { /* storage unavailable */ } }
+  // follow the run: keep the highlighted code line and the changed value in view while stepping (focus never moves)
+  const codeRef = useRef<HTMLDivElement>(null)
+  const memRef = useRef<HTMLDivElement>(null)
+  const barRef = useRef<HTMLDivElement>(null)
+  const lastStep = useRef(0)
+  useEffect(() => {
+    if (step === lastStep.current) return
+    lastStep.current = step
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    const off = (barRef.current?.offsetHeight ?? 150) + 49 + 12 // top bar + sticky playback bar + a little air
+    const targets = [codeRef.current?.querySelector<HTMLElement>('.cf-line-hl'), memRef.current?.querySelector<HTMLElement>('.changed') ?? memRef.current?.querySelector<HTMLElement>('[data-testid=active-frame]')]
+    // one scroll that brings both into view if it can (two smooth scrolls would cancel each other)
+    const need = (t?: HTMLElement | null) => {
+      if (!t) return 0
+      const r = t.getBoundingClientRect()
+      return r.top < off ? r.top - off : r.bottom > window.innerHeight - 16 ? r.bottom - (window.innerHeight - 16) : 0
     }
-    calc()
-    window.addEventListener('resize', calc)
-    const ro = new ResizeObserver(calc)
-    ro.observe(document.body)
-    return () => { window.removeEventListener('resize', calc); ro.disconnect() }
-  }, [e.id])
-  const cap = ''
+    const [dc, dm] = [need(targets[0]), need(targets[1])]
+    const dy = dc && dm && Math.sign(dc) === Math.sign(dm) ? (Math.abs(dc) > Math.abs(dm) ? dc : dm) : dc || dm
+    if (dy) window.scrollBy({ top: dy, behavior })
+  }, [step])
+  const codePanel = (
+    <section ref={codeRef} className="cf-panel min-w-0" aria-label="Code">
+      <h2 className="border-b border-line px-4 py-2 text-base font-semibold">Code</h2>
+      {free
+        ? <div className="h-80 overflow-hidden"><Editor value={freeCode} onChange={setFreeCode} dark={dark} /></div>
+        : <div className="p-3"><CodeBlock code={code} lines hl={run?.snapshots[step]?.line} className="!overflow-visible !border-0 !bg-transparent !p-0 text-sm" /></div>}
+      {free && <p className="border-t border-line px-3 py-1.5 text-xs text-ink-muted">Tab indents. To move on with the keyboard, press Esc, then Tab.</p>}
+    </section>
+  )
   return (
     <div className="min-w-0 space-y-3">
       <header className="space-y-1">
@@ -141,24 +160,34 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
         </div>
       </header>
 
-      <section className="cf-panel grid md:grid-cols-2 md:divide-x md:divide-line" aria-label="Observe and predict">
-        <div className="px-4 py-3 shadow-[inset_4px_0_0_var(--accent)]" data-testid="lab-observe">
-          <h2 className="text-base font-semibold">What to observe</h2>
-          <p className="mt-0.5 text-sm">{e.observe}</p>
-          <p className="mt-1.5 text-sm text-ink-muted"><b className="font-medium text-ink">Try it:</b> {e.intro}</p>
-        </div>
-        <div className="px-4 py-3" data-testid="lab-predict">
-          <h2 className="text-base font-semibold">Predict first <span className="text-sm font-normal text-ink-muted">· practice only, never counted</span></h2>
-          <p className="mt-0.5 text-sm">{e.predict.q}</p>
-          <div className="mt-1.5 grid">
-            <div className={`col-start-1 row-start-1 flex flex-wrap items-center gap-x-3 gap-y-1 ${asked && run ? 'invisible' : ''}`}>
-              <label className="min-w-[12rem] flex-1"><span className="sr-only">Your guess (optional, not saved)</span><input className="input" value={guess} onChange={(ev) => setGuess(ev.target.value)} placeholder="Your guess (optional, not saved)" /></label>
-              <span className="text-sm text-ink-muted">The answer appears after you run the experiment.</span>
-            </div>
-            <p className={`col-start-1 row-start-1 text-sm ${asked && run ? '' : 'invisible'}`} data-testid="lab-predict-answer"><b>Answer:</b> {e.predict.a}</p>
+      {introOpen ? (
+        <section className="cf-panel grid md:grid-cols-2 md:divide-x md:divide-line" aria-label="Observe and predict">
+          <div className="relative px-4 py-3 shadow-[inset_4px_0_0_var(--accent)]" data-testid="lab-observe">
+            <h2 className="text-base font-semibold">What to observe</h2>
+            <p className="mt-0.5 text-sm">{e.observe}</p>
+            <p className="mt-1.5 text-sm text-ink-muted"><b className="font-medium text-ink">Try it:</b> {e.intro}</p>
           </div>
-        </div>
-      </section>
+          <div className="px-4 py-3" data-testid="lab-predict">
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-base font-semibold">Predict first <span className="text-sm font-normal text-ink-muted">· practice only, never counted</span></h2>
+              <button className="btn btn-ghost btn-sm shrink-0" aria-expanded onClick={toggleIntro}>Hide</button>
+            </div>
+            <p className="mt-0.5 text-sm">{e.predict.q}</p>
+            <div className="mt-1.5 grid">
+              <div className={`col-start-1 row-start-1 flex flex-wrap items-center gap-x-3 gap-y-1 ${asked && run ? 'invisible' : ''}`}>
+                <label className="min-w-[12rem] flex-1"><span className="sr-only">Your guess (optional, not saved)</span><input className="input" value={guess} onChange={(ev) => setGuess(ev.target.value)} placeholder="Your guess (optional, not saved)" /></label>
+                <span className="text-sm text-ink-muted">The answer appears after you run the experiment.</span>
+              </div>
+              <p className={`col-start-1 row-start-1 text-sm ${asked && run ? '' : 'invisible'}`} data-testid="lab-predict-answer"><b>Answer:</b> {e.predict.a}</p>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section className="cf-panel flex items-center justify-between gap-3 px-4 py-2 shadow-[inset_4px_0_0_var(--accent)]" aria-label="Observe and predict">
+          <span className="text-sm font-medium">What to observe · Predict first</span>
+          <button className="btn btn-ghost btn-sm" aria-expanded={false} onClick={toggleIntro}>Show</button>
+        </section>
+      )}
 
       <section className="cf-panel flex flex-wrap items-end gap-x-5 gap-y-3 px-4 py-2.5" aria-label="Controls">
         {e.controls.map((c) => (
@@ -188,34 +217,50 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
         </div>
       </section>
 
-      <div ref={colsRef} style={maxH ? { height: undefined, maxHeight: maxH } : undefined} className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] [&>section]:max-h-[inherit]">
-        <section className={`cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden ${cap}`} aria-label="Code">
-          <h2 className="border-b border-line px-4 py-2 text-base font-semibold">Code</h2>
-          {free
-            ? <div className="min-h-[20rem] flex-1 overflow-hidden"><Editor value={freeCode} onChange={setFreeCode} dark={dark} /></div>
-            : <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3"><CodeBlock code={code} lines hl={run?.snapshots[step]?.line} className="!border-0 !bg-transparent !p-0 text-sm" /></div>}
-          {free && <p className="border-t border-line px-3 py-1.5 text-xs text-ink-muted">Tab indents. To move on with the keyboard, press Esc, then Tab.</p>}
-        </section>
-        <section className={`cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden ${cap}`} aria-label="Execution and memory">
-          <div className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-2">
-            <h2 className="text-base font-semibold">Execution and memory</h2>
-            <span className="text-sm text-ink-muted">Simulated narration; voice is optional</span>
-          </div>
-          <div className="scroll-thin min-h-0 flex-1 overflow-auto p-4">
-            {run ? (
-              run.compileErrors.length ? (
-                <Callout tone="error" title="Compile error (that is part of the experiment)">{run.compileErrors.map((d, i) => <div key={i} className="code text-sm">line {d.line}: {d.msg}</div>)}</Callout>
-              ) : (
-                <div>
-                  {run.runtimeError && <div className="mb-3"><Callout tone="error" title="The simulator stopped the program">{run.runtimeError.msg}</Callout></div>}
-                  <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} flow heap={usesHeap} />
-                </div>
-              )
-            ) : <p className="text-[15px] text-ink-muted">Running…</p>}
-            {run?.warnings.length ? <div className="mt-2 space-y-1">{run.warnings.map((w, i) => <div key={i} className="code rounded border border-warn bg-warn-soft p-1.5 text-sm text-warn">warning: {w.msg}</div>)}</div> : null}
-          </div>
-        </section>
-      </div>
+      {run && !run.compileErrors.length ? (
+        <Visualizer
+          snaps={run.snapshots}
+          step={step}
+          setStep={setStep}
+          truncated={run.truncated}
+          heap={usesHeap}
+          render={({ controls, slider, narration, memory }) => (
+            <>
+              {/* the playback bar and the narration stay under the top bar while the lab scrolls */}
+              <div ref={barRef} className="cf-panel sticky top-[49px] z-10 grid gap-x-4 gap-y-2 px-4 py-2.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]" data-testid="lab-playback">
+                <div className="order-2 lg:order-1">{narration}</div>
+                <div className="order-1 space-y-2 lg:order-2">{controls}{slider}</div>
+              </div>
+              <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                {codePanel}
+                <section ref={memRef} className="cf-panel min-w-0" aria-label="Execution and memory">
+                  <div className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-2">
+                    <h2 className="text-base font-semibold">Execution and memory</h2>
+                    <span className="text-sm text-ink-muted">Simulated narration; voice is optional</span>
+                  </div>
+                  <div className="space-y-3 p-4">
+                    {run.runtimeError && <Callout tone="error" title="The simulator stopped the program">{run.runtimeError.msg}</Callout>}
+                    {memory}
+                    {run.warnings.length ? <div className="space-y-1">{run.warnings.map((w, i) => <div key={i} className="code rounded border border-warn bg-warn-soft p-1.5 text-sm text-warn">warning: {w.msg}</div>)}</div> : null}
+                  </div>
+                </section>
+              </div>
+            </>
+          )}
+        />
+      ) : (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+          {codePanel}
+          <section className="cf-panel min-w-0" aria-label="Execution and memory">
+            <h2 className="border-b border-line px-4 py-2 text-base font-semibold">Execution and memory</h2>
+            <div className="p-4">
+              {run?.compileErrors.length
+                ? <Callout tone="error" title="Compile error (that is part of the experiment)">{run.compileErrors.map((d, i) => <div key={i} className="code text-sm">line {d.line}: {d.msg}</div>)}</Callout>
+                : <p className="text-[15px] text-ink-muted">Running…</p>}
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   )
 }

@@ -1,33 +1,37 @@
-// Lab layout: one experiment per lab, before (opened, auto-run, paused) and after the student runs and steps to the end. Dark.
-// Output: docs/ui/v2-labs-fix/<experiment>-<before|after>-<width>.png, and a measurement per shot.
+// Lab layout, all 15 experiments: no inner scrollbars, and the playback bar stays under the top bar while the page scrolls.
+// Screenshots for one experiment per lab (top of page, then scrolled down): docs/ui/v2-labs-fix/<experiment>-<top|scrolled>-<width>.png. Dark.
 import { test } from '@playwright/test'
+import { LABS } from '../src/content/labs'
 import { registerNewStudent } from '../e2e/util'
 
 const SIZES = [{ w: 1920, h: 1080 }, { w: 1366, h: 768 }, { w: 820, h: 1180 }]
-const EXPS = ['pointers/heap', 'functions/rec', 'params/copy']
+const SHOT = new Set(['pointers/heap', 'functions/rec', 'params/copy'])
+const ALL = Object.entries(LABS).flatMap(([m, l]) => l.experiments.map((e) => `${m}/${e.id}`))
 
 test('lab layout', async ({ page }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(420_000)
   await registerNewStudent(page, 'Lab Student')
   for (const s of SIZES) {
     await page.setViewportSize({ width: s.w, height: s.h })
-    for (const e of EXPS) {
+    for (const e of ALL) {
       await page.goto(`/#/labs/${e}`)
       await page.evaluate(() => document.documentElement.classList.add('dark'))
-      await page.getByRole('button', { name: 'Run experiment' }).waitFor()
-      await page.waitForTimeout(500)
-      const measure = () => page.evaluate(() => {
-        const r = (sel: string) => { const x = document.querySelector(sel)?.getBoundingClientRect(); return x ? [Math.round(x.top), Math.round(x.bottom)] : null }
-        return { pageScroll: document.documentElement.scrollHeight - innerHeight, vh: innerHeight, code: r('section[aria-label="Code"]'), exec: r('section[aria-label="Execution and memory"]') }
-      })
+      await page.locator('section[aria-label="Execution and memory"]').waitFor()
+      await page.waitForTimeout(300)
+      const hasBar = await page.getByTestId('lab-playback').count() > 0 // params/const opens on a compile error, which has no run to step
+      await page.waitForTimeout(250)
       const name = e.replace('/', '-')
-      console.log('M', name, 'before', s.w, JSON.stringify(await measure()))
-      await page.screenshot({ path: `docs/ui/v2-labs-fix/${name}-before-${s.w}.png` })
-      await page.getByRole('button', { name: 'Run experiment' }).click()
-      await page.getByRole('button', { name: 'Last step' }).click()
-      await page.waitForTimeout(500)
-      console.log('M', name, 'after', s.w, JSON.stringify(await measure()))
-      await page.screenshot({ path: `docs/ui/v2-labs-fix/${name}-after-${s.w}.png` })
+      if (SHOT.has(e)) await page.screenshot({ path: `docs/ui/v2-labs-fix/${name}-top-${s.w}.png` })
+      if (hasBar) await page.getByRole('button', { name: 'Last step' }).click()
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await page.waitForTimeout(350)
+      const m = await page.evaluate(() => {
+        const inner = [...document.querySelectorAll('main *')].filter((x) => /(auto|scroll)/.test(getComputedStyle(x).overflowY) && x.scrollHeight > x.clientHeight + 2 && x.getBoundingClientRect().width > 0).map((x) => (x.getAttribute('aria-label') || x.className.toString().split(' ')[0]).slice(0, 22))
+        const bar = document.querySelector('[data-testid=lab-playback]')?.getBoundingClientRect() ?? new DOMRect()
+        return { overflowX: document.documentElement.scrollWidth - innerWidth, pageH: document.documentElement.scrollHeight, barTop: Math.round(bar.top), barH: Math.round(bar.height), inner }
+      })
+      console.log('M', e, s.w, JSON.stringify(m))
+      if (SHOT.has(e)) await page.screenshot({ path: `docs/ui/v2-labs-fix/${name}-scrolled-${s.w}.png` })
     }
   }
 })
