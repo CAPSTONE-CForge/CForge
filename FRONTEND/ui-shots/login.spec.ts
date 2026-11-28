@@ -22,8 +22,8 @@ test('the preview shows values from the real interpreter', async ({ page }) => {
   await page.goto('/')
   const card = page.getByTestId('auth-preview')
   await expect(card).toBeVisible()
-  // at step 3 ("int t = *a;" has run) the real call stack shows t = 8 beside main's a = 8 and b = 3
-  await expect.poll(async () => { const t = (await card.innerText()).replace(/\s+/g, ' '); return t.includes('Step 3 of 6') ? t : '' }, { timeout: 20000 }).toMatch(/main\(\) a 8 b 3 swap\(\) a → a b → b t 8/)
+  // at step 3 (after score = score + 5) the real call stack shows main() myScore 80 and addBonus() score 85 (the old 80 may still be fading out)
+  await expect.poll(async () => { const t = (await card.innerText()).replace(/\s+/g, ' '); return t.includes('Step 3 of 6') ? t : '' }, { timeout: 20000 }).toMatch(/main\(\) myScore 80 result \? addBonus\(\) score (80 )?85/)
 })
 
 test('reduced motion shows one still frame', async ({ page }) => {
@@ -59,16 +59,16 @@ test('the form never moves while the preview plays, and the page fits 1366x768',
   expect(over).toBeLessThanOrEqual(0)
 })
 
-test('step by hand: mid-swap and final step screenshots', async ({ page }) => {
+test('step by hand: mid-step and final step screenshots', async ({ page }) => {
   for (const w of [1920, 1366]) {
     await page.setViewportSize({ width: w, height: w === 1920 ? 1080 : 768 })
     await page.goto('/')
     const card = page.getByTestId('auth-preview')
     await expect(card).toBeVisible()
     await page.getByRole('button', { name: 'Pause' }).click()
-    while (!(await card.innerText()).includes('Step 4 of 6')) await page.getByRole('button', { name: 'Next step' }).click()
+    while (!(await card.innerText()).includes('Step 3 of 6')) await page.getByRole('button', { name: 'Next step' }).click()
     await page.waitForTimeout(900)
-    await page.screenshot({ path: `docs/ui/${label}/preview-mid-swap-${w}.png` })
+    await page.screenshot({ path: `docs/ui/${label}/preview-mid-step-${w}.png` })
     while (!(await card.innerText()).includes('Step 6 of 6')) await page.getByRole('button', { name: 'Next step' }).click()
     await page.waitForTimeout(900)
     await page.screenshot({ path: `docs/ui/${label}/preview-final-${w}.png` })

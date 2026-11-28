@@ -4,29 +4,28 @@ import { highlightC } from '../components/primitives'
 
 // A real run of CForge's own interpreter: every value below comes from its snapshots.
 const SRC = [
-  'void swap(int *a, int *b) {',
-  '    int t = *a;',
-  '    *a = *b;',
-  '    *b = t;',
+  'int addBonus(int score) {',
+  '    score = score + 5;',
+  '    return score;',
   '}',
   '',
   'int main(void) {',
-  '    int a = 8, b = 3;',
-  '    swap(&a, &b);',
+  '    int myScore = 80;',
+  '    int result = addBonus(myScore);',
   '    return 0;',
   '}',
 ]
 const LH = 19 // code line height in px; the highlight slides by this much per line
-const ROWS = 3 // rows reserved in each frame, so the card never changes height
-const mainVal = (s: Snapshot, name: string) => s.frames[0]?.vars.find((v) => v.name === name)?.display ?? '?'
+const ROWS = 2 // rows reserved in each frame (the tallest has two), so the card never changes height
+const val = (s: Snapshot, fn: string, name: string) => s.frames.find((f) => f.fn === fn)?.vars.find((v) => v.name === name)?.display ?? '?'
 // one plain-language note per step; the numbers come from the snapshot, not from the text
 const NOTES: ((s: Snapshot) => string)[] = [
-  (s) => `a starts as ${mainVal(s, 'a')} and b as ${mainVal(s, 'b')}.`,
-  () => 'swap gets the addresses of a and b, not copies of their values.',
-  () => 't holds a copy of what a points to.',
-  () => 'Writing through a changes the original variable.',
-  () => 'The saved value goes into b. The swap is done.',
-  (s) => `swap is finished. Now a is ${mainVal(s, 'a')} and b is ${mainVal(s, 'b')}.`,
+  (s) => `myScore starts at ${val(s, 'main', 'myScore')}.`,
+  () => 'addBonus gets its own box. score is a copy of myScore.',
+  (s) => `score becomes ${val(s, 'addBonus', 'score')}. Only the copy changes.`,
+  (s) => `addBonus returns ${s.frames.find((f) => f.fn === 'addBonus')?.retVal ?? '?'}, and its box goes away.`,
+  (s) => `result gets ${val(s, 'main', 'result')}.`,
+  (s) => `myScore is still ${val(s, 'main', 'myScore')}. The function changed its own copy.`,
 ]
 
 const fingerprint = (s: Snapshot) => s.frames.map((f) => f.vars.map((v) => v.display).join(',')).join('|')
@@ -43,29 +42,26 @@ function Value({ text }: { text: string }) {
   )
 }
 
-function Frame({ f, main, shown }: { f: FrameView | undefined; main?: FrameView; shown: boolean }) {
-  const targetName = (v: VarView) => (v.kind === 'ptr' && main ? main.vars.find((m) => m.addr === v.ptr)?.name : undefined)
+function Frame({ f, name, shown }: { f: FrameView | undefined; name: string; shown: boolean }) {
   return (
-    <div className={`min-w-0 rounded-md border bg-surface p-2.5 transition-[opacity,transform] duration-300 ease-out ${shown ? 'translate-x-0 opacity-100' : 'translate-x-3 opacity-0'} ${f?.fn === 'swap' ? 'border-line-strong shadow-[-3px_0_0_var(--accent)]' : 'border-line'}`}>
+    <div className={`min-w-0 rounded-md border bg-surface p-2.5 transition-[opacity,transform] duration-300 ease-out ${shown ? 'translate-x-0 opacity-100' : 'translate-x-3 opacity-0'} ${name === 'main' ? 'border-line' : 'border-line-strong shadow-[-3px_0_0_var(--accent)]'}`}>
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <span className="code text-[13px] font-medium">{f?.fn ?? 'swap'}()</span>
+        <span className="code text-[13px] font-medium">{name}()</span>
+        {name !== 'main' && f?.retVal !== undefined && <span className="text-xs text-ink-muted">returns {f.retVal}</span>}
       </div>
       <div style={{ minHeight: ROWS * 36 }} className="space-y-1">
-        {(f?.vars ?? []).map((v) => {
-          const t = targetName(v)
-          return (
-            <div key={v.name} className="auth-in flex h-8 items-center gap-2">
-              <span className="code w-5 shrink-0 text-[13px]">{v.name}</span>
-              <Value text={t ? `→ ${t}` : v.display} />
-            </div>
-          )
-        })}
+        {(f?.vars ?? []).map((v: VarView) => (
+          <div key={v.name} className="auth-in flex h-8 items-center gap-2">
+            <span className="code w-16 shrink-0 text-[13px]">{v.name}</span>
+            <Value text={v.display} />
+          </div>
+        ))}
       </div>
     </div>
   )
 }
 
-/** swap(&a, &b) running step by step. Loops; pauses on hover; steps by hand; one still frame under reduced motion. */
+/** addBonus(myScore) running step by step. Loops; pauses on hover; steps by hand; one still frame under reduced motion. */
 export default function AuthPreview() {
   const snaps = useMemo(() => runC(SRC.join('\n')).snapshots.slice(1, 1 + NOTES.length), [])
   const [i, setI] = useState(0)
@@ -82,7 +78,7 @@ export default function AuthPreview() {
     return () => mq.removeEventListener('change', on)
   }, [])
   const go = (to: number) => { setPrev(i); setI(((to % n) + n) % n) }
-  useEffect(() => { if (reduced) { setPrev(n - 1); setI(n - 1) } }, [reduced, n]) // the still frame: the swap is done
+  useEffect(() => { if (reduced) { setPrev(n - 1); setI(n - 1) } }, [reduced, n]) // the still frame: the final step
   const playing = !reduced && !userPaused && !hover
   // pacing: ~1.6 s a step, ~2.5 s where a value changed, a 2 s hold on the last step, then a soft fade back to the start
   useEffect(() => {
@@ -98,16 +94,16 @@ export default function AuthPreview() {
     return () => { clearTimeout(t); clearTimeout(t2) }
   }, [playing, i, n, snaps])
   const snap = snaps[i]
-  const main = snap.frames[0]
-  const swap = snap.frames.find((f) => f.fn === 'swap')
-  const lastSwap = useRef<FrameView | undefined>(undefined)
-  if (swap) lastSwap.current = swap
+  const main = snap.frames.find((f) => f.fn === 'main')
+  const callee = snap.frames.find((f) => f.fn === 'addBonus')
+  const lastCallee = useRef<FrameView | undefined>(undefined)
+  if (callee) lastCallee.current = callee
   const hl = Math.max(1, snap.line)
   const btn = 'btn btn-ghost btn-sm min-w-9 px-2'
   return (
     <div className="cf-panel" data-testid="auth-preview" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2 text-sm">
-        <span className="font-medium">swap(&amp;a, &amp;b), live</span>
+        <span className="font-medium">addBonus(myScore), live</span>
         <div className="flex items-center gap-1" role="group" aria-label="Preview controls">
           <span className="mr-2 text-ink-muted" aria-live="off">Step {i + 1} of {n}</span>
           <button type="button" className={btn} aria-label="Previous step" onClick={() => { setUserPaused(true); go(i - 1) }}>◀</button>
@@ -126,8 +122,8 @@ export default function AuthPreview() {
           ))}
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Frame f={main} shown />
-          <Frame f={swap ?? lastSwap.current} main={main} shown={!!swap} />
+          <Frame f={main} name="main" shown />
+          <Frame f={callee ?? lastCallee.current} name="addBonus" shown={!!callee} />
         </div>
         <div className="relative h-11 text-[15px]">
           {[0, 1].map((layer) => {
