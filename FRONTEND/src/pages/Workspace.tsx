@@ -182,11 +182,15 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const readOnly = access.readOnly
   const snap = run?.snapshots[Math.min(step, (run?.snapshots.length ?? 1) - 1)]
   const sample = a.tests.find((t) => t.isSample && !t.hidden)
-  // the page scrolls past the fixed bottom panel
-  useEffect(() => {
-    document.documentElement.style.setProperty('--panel-space', !desk ? '1.5rem' : expanded ? '45vh' : '72px')
-    return () => { document.documentElement.style.removeProperty('--panel-space') }
-  }, [expanded, desk])
+  const locked = isPredict && !vizOpen
+  const tabNow = locked && rightTab === 'viz' ? 'tutor' : rightTab
+  const answerRef = useRef<HTMLElement>(null)
+  // "Try again" only moves focus to the answer; it never resets or recounts the attempt
+  const tryAgain = () => {
+    if (!desk) setMobileTab('code')
+    setTimeout(() => answerRef.current?.querySelector<HTMLElement>('.cm-content, textarea:not([readonly]), input, [role=group] button')?.focus(), 0)
+  }
+  const askHint = () => { setRightTab('tutor'); if (!desk) setMobileTab('memory') }
 
   if (!access.allowed) {
     return (
@@ -239,7 +243,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       setDecisions(out.decisions)
       setRemOpened(out.remediationOpened)
       openDrawer('results')
-      if (!desk) setMobileTab('tests')
+      if (!desk && out.evaluation.passed) setMobileTab('tests') // after a pass, "Continue learning" is there; after a miss the student stays at the answer
       for (const d of out.decisions) {
         const title = TOAST[d.kind]
         if (title) toast(title, { description: d.reason })
@@ -288,13 +292,13 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   )
 
   const editorPanel = (
-    <section className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Code">
+    <section ref={answerRef} className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Code">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <span className="code text-xs text-ink-muted">{fileLabel}</span>
-        {desk && <div className="ml-auto flex flex-wrap items-center gap-2">{isCode && !readOnly && <button className="btn btn-ghost btn-sm" onClick={reset}>Reset</button>}{runBtn}{checkBtn}</div>}
+        {desk && <div className="ml-auto flex flex-wrap items-center gap-2">{isCode && !readOnly && <button className="btn btn-ghost btn-sm" onClick={reset}>Reset</button>}{runBtn}</div>}
         {!desk && isCode && !readOnly && <button className="btn btn-ghost btn-sm ml-auto" onClick={reset}>Reset</button>}
       </div>
-      <div className="min-h-[260px] flex-1 overflow-hidden">
+      <div className="min-h-[72px] flex-1 overflow-hidden">
         {a.kind === 'build' ? (
           <div className="scroll-thin h-full overflow-auto p-4">{a.starter && <CodeBlock code={a.starter} lines className="mb-3" />}<p className="mb-3 text-sm">{a.build?.prompt}</p><TokenBuilder tokens={a.build?.tokens ?? []} disabled={busy || readOnly} label="Check My Skill" onSubmit={(tokens) => void send({ kind: 'build', tokens })} /></div>
         ) : a.kind === 'memory' ? (
@@ -303,18 +307,24 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
           <Editor value={isTrace ? a.program ?? '' : code} onChange={isTrace || readOnly ? undefined : (v) => { setCode(v); saveDraft(a.id, v) }} readOnly={isTrace || readOnly} hlLine={snap?.line} errLine={diagnostics.find((d) => d.location === 'student' && d.severity !== 'warning')?.line} />
         )}
       </div>
-      {isCode && !readOnly && <p className="border-t border-line px-3 py-1.5 text-xs text-ink-muted">Tab indents. To move on with the keyboard, press Esc, then Tab.</p>}
+      {isCode && !readOnly && <p className="shrink-0 border-t border-line px-3 py-1.5 text-xs text-ink-muted">Tab indents. To move on with the keyboard, press Esc, then Tab.</p>}
       {isTrace && (
-        <div className="border-t border-line p-3">
+        <div className="shrink-0 border-t border-line p-3">
           <label className="label" htmlFor="pred">Your predicted output (one line per printed line)</label>
-          <textarea id="pred" value={prediction} onChange={(e) => setPrediction(e.target.value)} rows={4} className="input code mt-1" spellCheck={false} placeholder="One line per printed line" disabled={readOnly} />
+          <textarea id="pred" value={prediction} onChange={(e) => setPrediction(e.target.value)} rows={2} className="input code mt-1" spellCheck={false} placeholder="One line per printed line" disabled={readOnly} />
           {ev?.trace && (
-            <ol className="mt-2 space-y-0.5 text-sm" aria-label="Your prediction, line by line" data-testid="trace-marks">
+            <ol className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-sm" aria-label="Your prediction, line by line" data-testid="trace-marks">
               {ev.trace.lines.map((l) => <li key={l.index} className={l.status === 'correct' ? 'text-ok' : 'text-error'}>{l.status === 'correct' ? '✓' : '✗'} line {l.index + 1}: {l.status === 'correct' ? 'correct' : l.status === 'extra' ? 'the program prints fewer lines' : 'not what the program prints'}</li>)}
               {ev.trace.missingLines > 0 && <li className="text-error">✗ {ev.trace.missingLines} more line(s) are printed</li>}
             </ol>
           )}
-          {!vizOpen && <p className="mt-1 text-sm text-ink-muted">The visualizer unlocks after a correct prediction or after two wrong tries, so the prediction is your own. The expected output is never shown.</p>}
+        </div>
+      )}
+      {(checkBtn || ev) && (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-3 py-2" data-testid="answer-footer">
+          {ev && <span role="status" data-testid="inline-result" className={`text-sm font-medium ${ev.passed ? 'text-ok' : 'text-error'}`}>{resultSummary(a, ev)}</span>}
+          {ev && !desk && <button className="btn btn-ghost btn-sm" onClick={() => setMobileTab('tests')}>Details</button>}
+          <span className="ml-auto">{checkBtn}</span>
         </div>
       )}
     </section>
@@ -322,29 +332,30 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
 
   const vizPanel = (
     <section className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Memory visualizer, tutor and transcript">
-      <Tabs className="px-2" value={rightTab} onChange={setRightTab} tabs={[{ id: 'viz', label: 'Memory visualizer' }, { id: 'tutor', label: 'AI tutor (simulated)' }, { id: 'transcript', label: 'Transcript' }]} />
+      <Tabs className="px-2" value={tabNow} onChange={setRightTab} tabs={[...(locked ? [] : [{ id: 'viz' as const, label: 'Memory visualizer' }]), { id: 'tutor' as const, label: 'AI tutor (simulated)' }, { id: 'transcript' as const, label: 'Transcript' }]} />
+      {locked && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-2 text-sm" data-testid="viz-locked">
+          <span><b className="font-medium">Visualizer locked.</b> <span className="text-ink-muted">{a.kind === 'memory' ? 'Predict the memory boxes first.' : 'Predict the output first.'} It unlocks after a correct prediction or two wrong tries.</span></span>
+          {!readOnly && <button className="btn btn-outline btn-sm" onClick={openVisualizerEarly}>Open the visualizer now (this try becomes guided)</button>}
+        </div>
+      )}
       <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3">
-        {rightTab === 'viz' && (
-          isPredict && !vizOpen ? (
-            <div className="space-y-3">
-              <Notice tone="slate">{a.kind === 'memory' ? 'Predict the memory boxes first' : 'Predict the output first'}. The step-by-step visualizer unlocks after a correct prediction or after two wrong tries.</Notice>
-              {!readOnly && <button className="btn btn-outline btn-sm" onClick={openVisualizerEarly}>Open the visualizer now (this try becomes guided)</button>}
-            </div>
-          ) : run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard} />
+        {tabNow === 'viz' && (
+          run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard} />
             : run && run.compileErrors.length ? <Notice tone="rose" title="Did not compile">Fix the compile error to visualize execution. The Compiler diagnostics tab explains where.</Notice>
             : <Notice tone="slate">Select <b>Run &amp; Visualize</b> to step through your program: call stack and frames, parameters, returned values, simulated addresses, pointer arrows, arrays, structs, heap blocks and console output. Execution is real, by CForge’s built-in C interpreter for a teaching subset of C.</Notice>
         )}
-        {rightTab === 'tutor' && <Tutor a={a} snap={snap} readOnly={readOnly} autoHint={slipHere} />}
-        {rightTab === 'transcript' && (run ? <Transcript snaps={run.snapshots} step={step} setStep={(n) => { setStep(n); setRightTab('viz') }} /> : <div className="text-sm text-ink-muted">Run the program to generate a transcript.</div>)}
+        {tabNow === 'tutor' && <Tutor a={a} snap={snap} readOnly={readOnly} autoHint={slipHere} />}
+        {tabNow === 'transcript' && (run ? <Transcript snaps={run.snapshots} step={step} setStep={(n) => { setStep(n); setRightTab('viz') }} /> : <div className="text-sm text-ink-muted">{locked ? 'The transcript appears once the visualizer is open.' : 'Run the program to generate a transcript.'}</div>)}
       </div>
     </section>
   )
 
   const bottomTabs = <Tabs className="flex-1 !border-b-0" value={drawer} onChange={(t) => openDrawer(t)} tabs={[{ id: 'results', label: 'Skill feedback' }, { id: 'diagnostics', label: `Compiler diagnostics${diagnostics.length ? ` (${diagnostics.length})` : ''}` }, { id: 'console', label: 'Console' }]} />
   const bottomBody = (
-    <div data-vaul-no-drag className="scroll-thin overflow-auto p-4 text-sm" style={desk ? { maxHeight: 'calc(45dvh - 56px)' } : undefined}>
+    <div data-vaul-no-drag className="scroll-thin overflow-auto p-4 text-sm" style={desk ? { maxHeight: '24dvh' } : undefined}>
       {err && <Notice tone="rose" title="Could not check your work">{err}</Notice>}
-      {drawer === 'results' && (ev ? <Feedback a={a} ev={ev} decisions={decisions} remOpened={remOpened} skillLabel={skillLabel} /> : <div className="text-ink-muted">{isTrace ? 'Predict the output, then select “Check my prediction”.' : 'Select “Check My Skill” to run every test. Results are grouped by sub-skill — there is no score.'}</div>)}
+      {drawer === 'results' && (ev ? <Feedback a={a} ev={ev} decisions={decisions} remOpened={remOpened} skillLabel={skillLabel} onTryAgain={tryAgain} onHint={askHint} hintsLeft={Math.max(0, hintMax - opened)} /> : <div className="text-ink-muted">{isTrace ? 'Predict the output, then select “Check my prediction”.' : 'Select “Check My Skill” to run every test. Results are grouped by sub-skill — there is no score.'}</div>)}
       {drawer === 'diagnostics' && (
         <div className="space-y-2">
           {(run?.compileErrors ?? []).map((d, i) => <div key={'r' + i} className={`${msg} border-error bg-error-soft text-error`}>error (line {d.line}): {d.msg}</div>)}
@@ -389,14 +400,14 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const cols = inlineProblem ? `${pw}px ${SPLIT}px minmax(0,1fr) ${SPLIT}px ${rw}px` : `minmax(0,1fr) ${SPLIT}px ${rw}px`
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={`flex flex-col gap-3 ${desk ? 'h-[calc(100dvh-6.5rem)] min-h-[520px]' : ''}`}>
       {/* top bar: where I am, what this is, how this try counts. Deliberately no score. */}
-      <div className="cf-panel flex flex-col gap-2 px-4 py-3" data-testid="skill-bar">
+      <div className="cf-panel flex shrink-0 flex-col gap-1.5 px-4 py-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-6" data-testid="skill-bar">
         <div className="min-w-0">
-          <Link to={`/so/${a.objective}`} className="tap text-sm text-ink-muted hover:text-ink hover:underline">← SO {a.objective} · {o.title}</Link>
+          <Link to={`/so/${a.objective}`} className="tap block truncate text-sm text-ink-muted hover:text-ink hover:underline">← SO {a.objective} · {o.title}</Link>
           <h1 className="text-xl font-semibold leading-tight">{a.title}</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted lg:justify-end">
           <DiffBadge d={a.difficulty} />
           <span>{KIND_LABEL[a.kind]}</span>
           {access.context && access.context !== 'practice' && <Pill tone="amber">{access.context === 'remediation' ? 'Reinforcement' : access.context === 'resume' ? 'Resumed challenge' : access.context === 'integration' ? 'Integration practice' : 'Verification'}</Pill>}
@@ -425,7 +436,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       {access.context === 'resume' && <Notice tone="violet" title="Welcome back to your original challenge">Your saved code is restored. Show that you can apply “{rem ? skillLabel(rem.subSkill) : ''}” in this context.</Notice>}
 
       {desk ? (
-        <div ref={gridRef} className="grid min-h-0" style={{ gridTemplateColumns: cols, height: 'max(480px, calc(100dvh - 11.5rem - var(--panel-space, 72px)))' }}>
+        <div ref={gridRef} className="grid min-h-0 flex-1" style={{ gridTemplateColumns: cols }}>
           {inlineProblem && (
             <>
               <aside className="cf-panel scroll-thin min-h-0 min-w-0 overflow-auto p-4" aria-label="Problem">{problem}</aside>
@@ -441,7 +452,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
           {/* below 1024px: one view at a time; Run and Check stay in the tab bar */}
           <div className="sticky top-12 z-20 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-canvas px-4 sm:-mx-6 sm:px-6">
             <Tabs className="!border-b-0" value={mobileTab} onChange={setMobileTab} tabs={[{ id: 'problem', label: 'Problem' }, { id: 'code', label: 'Code' }, { id: 'memory', label: 'Memory' }, { id: 'tests', label: 'Tests' }]} />
-            <div className="ml-auto flex items-center gap-2 py-1">{runBtn}{checkBtn}</div>
+            <div className="ml-auto flex items-center gap-2 py-1">{runBtn}</div>
           </div>
           {mobileTab === 'problem' && <aside className="cf-panel p-4" aria-label="Problem">{problem}</aside>}
           {mobileTab === 'code' && <div className="flex min-h-[420px] flex-col [&>section]:flex-1">{editorPanel}</div>}
@@ -466,11 +477,12 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         </Dialog.Portal>
       </Dialog.Root>
 
-      {/* desktop bottom panel: feedback, diagnostics, console (a plain region; a modal drawer would hide the editor) */}
+      {/* desktop dock: its own row, so it never covers the panels; it opens by itself after Check or Run */}
       {desk && (
-        <section aria-label="Skill feedback, compiler diagnostics and console" className="fixed inset-x-0 bottom-0 z-40 flex flex-col border-t border-line-strong bg-surface lg:left-[var(--sidebar-w,15rem)]" style={{ boxShadow: 'var(--edge-light)' }}>
-          <div className="flex items-center gap-2 px-2" style={{ height: PEEK }}>
+        <section aria-label="Skill feedback, compiler diagnostics and console" className="cf-panel shrink-0 overflow-hidden">
+          <div className="flex items-center gap-2 px-2" style={{ minHeight: 44 }}>
             {bottomTabs}
+            {ev && <button className="max-w-[40%] truncate text-sm font-medium hover:underline" data-testid="dock-summary" onClick={() => openDrawer('results')}><span className={ev.passed ? 'text-ok' : 'text-error'}>{resultSummary(a, ev)}</span></button>}
             <button className="btn btn-ghost btn-sm w-8 px-0" aria-label={expanded ? 'Collapse panel' : 'Expand panel'} aria-expanded={expanded} onClick={() => setSnapPoint(expanded ? PEEK : OPEN)}><Icon name={expanded ? 'chevronDown' : 'chevronUp'} size={18} /></button>
           </div>
           {expanded && <div className="border-t border-line">{bottomBody}</div>}
@@ -480,7 +492,30 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   )
 }
 
-function Feedback({ a, ev, decisions, remOpened, skillLabel }: { a: ActivityDTO; ev: EvaluationDTO; decisions: Decision[]; remOpened: boolean; skillLabel: (s: string) => string }) {
+/** One short line for the collapsed dock and the answer footer: real counts only, never a score. */
+function resultSummary(a: ActivityDTO, ev: EvaluationDTO) {
+  const head = ev.passed ? 'Passed' : 'Not yet'
+  let of = ''
+  if (ev.trace) { const n = ev.trace.lines.length + ev.trace.missingLines; of = `${ev.trace.lines.filter((l) => l.status === 'correct').length} of ${n} lines correct` }
+  else if (ev.cells) of = `${ev.cells.filter((c) => c.correct).length} of ${ev.cells.length} boxes correct`
+  else if ((a.kind === 'code' || a.kind === 'fix') && ev.tests.length) of = `${ev.tests.filter((t) => t.passed).length} of ${ev.tests.length} tests passed`
+  else if (ev.checks.length) of = `${ev.checks.filter((c) => c.passed).length} of ${ev.checks.length} checks passed`
+  return of ? `${head} · ${of}` : head
+}
+
+/** Where to look, never what the answer is. */
+function whereToLook(a: ActivityDTO, ev: EvaluationDTO) {
+  if (ev.trace) {
+    const bad = ev.trace.lines.find((l) => l.status !== 'correct')
+    return bad ? `Check line ${bad.index + 1} of your prediction.` : 'The program prints more lines than your prediction has.'
+  }
+  const t = ev.tests.find((x) => !x.passed)
+  if ((a.kind === 'code' || a.kind === 'fix') && t) return `Check the test “${t.name}”.`
+  if (ev.cells?.some((c) => !c.correct) || ev.checks.some((c) => !c.passed)) return 'Check the items marked ✗ below.'
+  return undefined
+}
+
+function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint, hintsLeft }: { a: ActivityDTO; ev: EvaluationDTO; decisions: Decision[]; remOpened: boolean; skillLabel: (s: string) => string; onTryAgain: () => void; onHint: () => void; hintsLeft: number }) {
   const model = useApp((s) => s.model)!
   const content = useApp((s) => s.content)!
   const last = model.attempts.filter((x) => x.activityId === a.id).at(-1)
@@ -493,14 +528,22 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel }: { a: ActivityDTO;
         {ev.passed ? <span className="cf-try" data-try={last?.independent ? 'independent' : 'guided'}>✅ {last?.independent ? 'Skill shown independently' : 'Passed with guidance — counts as guided'}</span> : <span className="cf-status" data-status="needs_development">Not yet</span>}
         {ev.submissionNo > 1 && <span className="text-ink-muted">Submission {ev.submissionNo} on this activity (recorded for attempts-to-correctness).</span>}
       </div>
+      {remOpened ? (
+        <div className="flex flex-wrap gap-2"><button className="btn btn-primary" onClick={() => navigate('/check')} data-testid="start-quick-check">Start the quick check</button></div>
+      ) : (
+        ev.passed
+          ? rec.activityId !== a.id && <div className="flex flex-wrap items-center gap-2"><button className="btn btn-primary" onClick={() => navigate(rec.route)}>{rec.action}</button><span className="text-ink-muted">Why: {rec.reason}</span></div>
+          : <div className="flex flex-wrap items-center gap-2"><button className="btn btn-primary btn-sm" onClick={onTryAgain} data-testid="try-again">Try again</button>{hintsLeft > 0 && <button className="btn btn-outline btn-sm" onClick={onHint}>Get a hint</button>}</div>
+      )}
+
       {!ev.passed && (
-        <Notice tone={ev.diagnosis.status === 'identified' ? 'rose' : 'slate'} title={ev.diagnosis.status === 'identified' && !note ? `Weak sub-skill: ${skillLabel(ev.diagnosis.subSkill!)}` : ev.diagnosis.status === 'identified' ? undefined : 'No specific sub-skill identified'}>
-          <span data-testid="diagnosis-reason">{note?.reason ?? ev.diagnosis.reason}</span>
+        <Notice tone={ev.diagnosis.status === 'identified' ? 'rose' : 'slate'} title={ev.diagnosis.status === 'identified' && !note ? `Weak sub-skill: ${skillLabel(ev.diagnosis.subSkill!)}` : undefined}>
+          <span data-testid="diagnosis-reason">{ev.diagnosis.status === 'identified' ? note?.reason ?? ev.diagnosis.reason : whereToLook(a, ev) ?? ev.diagnosis.reason}</span>
         </Notice>
       )}
       {ev.bySubSkill.length > 0 && (
         <div>
-          <div className="label mb-1">By sub-skill</div>
+          <div className="label mb-1">Skills this task checks</div>
           <div className="flex flex-wrap gap-1.5" data-testid="by-subskill">
             {ev.bySubSkill.map((x) => <Pill key={x.subSkill} tone={x.failed ? 'rose' : 'emerald'}>{skillLabel(x.subSkill)} {x.failed ? '✗ not yet' : '✓ passed'}</Pill>)}
           </div>
@@ -527,11 +570,6 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel }: { a: ActivityDTO;
       {ev.checks.length > 0 && <ul className="space-y-1">{ev.checks.map((c) => <li key={c.id} className={c.passed ? '' : 'text-error'}>{c.passed ? '✓' : '✗'} {c.description}</li>)}</ul>}
       {ev.cells && <ul className="flex flex-wrap gap-2">{ev.cells.map((c) => <li key={c.name}><Pill tone={c.correct ? 'emerald' : 'rose'}>{c.name} {c.correct ? '✓ correct' : '✗ not yet'}</Pill></li>)}</ul>}
       {decisions.filter((d) => d.kind !== 'status_change' && d !== note).map((d, i) => <Notice key={i} tone="violet" title={i === 0 ? 'Adaptive engine (provisional rules)' : undefined}>{d.reason}</Notice>)}
-      {remOpened ? (
-        <div className="flex flex-wrap gap-2"><button className="btn btn-primary" onClick={() => navigate('/check')} data-testid="start-quick-check">Start the quick check</button></div>
-      ) : (
-        rec.activityId !== a.id && <div className="flex flex-wrap items-center gap-2"><button className={`btn ${ev.passed ? 'btn-primary' : 'btn-outline'}`} onClick={() => navigate(rec.route)}>{rec.action}</button><span className="text-ink-muted">Why: {rec.reason}</span></div>
-      )}
     </div>
   )
 }

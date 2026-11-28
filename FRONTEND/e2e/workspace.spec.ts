@@ -37,5 +37,5 @@ test('trace task: a wrong prediction never shows the expected output', async ({ 
   await page.getByTestId('check-skill').click()
   await expect(page.getByTestId('trace-marks')).toContainText('line 1: not what the program prints')
   await expect(page.getByTestId('feedback')).not.toContainText('21')
-  await expect(page.getByText('The visualizer unlocks after a correct prediction or after two wrong tries')).toBeVisible()
+  await expect(page.getByTestId('viz-locked')).toContainText('unlocks after a correct prediction or two wrong tries')
 })
