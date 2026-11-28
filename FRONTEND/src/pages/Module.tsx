@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Difficulty, ModuleId, ObjectiveId } from '../services/api/types'
 import { useApp } from '../state/store'
-import { activityAccess, isUnlocked, pickActivity, reinforcementPath, statusOf } from '../adaptive'
+import { activityAccess, atLeastApplying, isUnlocked, pickActivity, recommend, reinforcementPath, statusOf } from '../adaptive'
 import { DiffBadge, Link, Notice, Pill, Tabs, fmtTime } from '../components/primitives'
 import { ActivityRow, EmptyState, LockNote, PageHeader, Panel, ProgressRing, STATUS_VAR, StatusPill } from '../components/ui'
 
@@ -17,6 +17,9 @@ export function ModulePage({ id }: { id: ModuleId }) {
   const objs = content.sequence.filter((o) => content.objectives[o].module === id)
   const open = objs.filter((o) => isUnlocked(model, content, o))
   const locked = objs.filter((o) => !isUnlocked(model, content, o))
+  const rec = recommend(model, content)
+  const nextHere = rec.objective && objs.includes(rec.objective) ? rec.objective : undefined
+  const applying = objs.filter((o) => atLeastApplying(model, o)).length
   const card = (o: ObjectiveId) => {
     const obj = catalog.objectives.find((x) => x.id === o)!
     const st = statusOf(model, o)
@@ -24,11 +27,12 @@ export function ModulePage({ id }: { id: ModuleId }) {
     const total = (content.byObjective[o] ?? []).length
     const done = (content.byObjective[o] ?? []).filter((a) => model.passedActivities.has(a.id)).length
     return (
-      <li key={o} className="cf-panel flex flex-col gap-3 p-5" style={{ boxShadow: `inset 4px 0 0 ${STATUS_VAR[st]}, var(--shadow-rest), var(--edge-light)` }}>
+      <li key={o} className="cf-panel flex flex-col gap-3 p-5" data-next={o === nextHere ? 'true' : undefined} style={{ boxShadow: `${o === nextHere ? '0 0 0 1.5px var(--accent), ' : ''}inset 4px 0 0 ${STATUS_VAR[st]}, var(--shadow-rest), var(--edge-light)` }}>
         <div>
+          {o === nextHere && <div className="mb-1.5 text-sm font-medium text-accent">Your next objective</div>}
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm text-ink-muted">
-              <span className="code">SO {o}</span>
+              <span className="code whitespace-nowrap">SO {o}</span>
               {obj.kind === 'integrated' && <span className="rounded border border-accent px-1.5 text-xs font-medium text-accent">Integrated</span>}
             </span>
             <StatusPill status={st} />
@@ -40,12 +44,13 @@ export function ModulePage({ id }: { id: ModuleId }) {
           <ProgressRing value={done} total={total} label="activities" />
           {un ? <span className="flex items-center gap-2 text-sm text-ink-muted">Next level <DiffBadge d={model.objectives[o].recommendedDifficulty} /></span> : <LockNote so={o} />}
         </div>
+        {o === nextHere && <Link to={rec.route} className="btn btn-primary w-full">{rec.action}</Link>}
       </li>
     )
   }
   return (
     <div className="space-y-8">
-      <PageHeader eyebrow={`Stage ${m.stage} of 3`} title={m.title} />
+      <PageHeader eyebrow={`Stage ${m.stage} of 3`} title={m.title} summary={<span data-testid="module-progress">{applying} of {objs.length} objectives at Applying Independently or higher</span>} />
       <section className="cf-panel grid gap-x-8 gap-y-4 p-5 md:grid-cols-3" aria-label="About this module">
         <div><h2 className="text-sm font-semibold">What you develop</h2><p className="mt-1 text-[15px] text-ink-muted">{m.summary}</p></div>
         <div><h2 className="text-sm font-semibold">Why it matters</h2><p className="mt-1 text-[15px] text-ink-muted">{m.why}</p></div>
@@ -53,7 +58,7 @@ export function ModulePage({ id }: { id: ModuleId }) {
       </section>
       <section aria-label="Available now">
         <h2 className="mb-3 px-1 text-lg font-semibold">Available now <span className="text-base font-normal text-ink-muted">· {open.length} of {objs.length}</span></h2>
-        {open.length ? <ul className="grid gap-4 md:grid-cols-2">{open.map(card)}</ul> : <div className="cf-panel"><EmptyState>Nothing in this module is open yet. Each objective below says which earlier skills it needs.</EmptyState></div>}
+        {open.length ? <ul className="grid gap-4 md:grid-cols-2">{[...open].sort((x, y) => Number(y === nextHere) - Number(x === nextHere)).map(card)}</ul> : <div className="cf-panel"><EmptyState>Nothing in this module is open yet. Each objective below says which earlier skills it needs.</EmptyState></div>}
       </section>
       {locked.length > 0 && (
         <section aria-label="Locked">
