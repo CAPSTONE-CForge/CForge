@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { ConfirmHost } from '../components/confirm'
 import { Link, Notice, navigate, useRoute } from '../components/primitives'
 import { boot, saveSettings, useApp } from '../state/store'
@@ -6,10 +6,12 @@ import { recommend } from '../adaptive'
 import Dashboard from '../pages/Dashboard'
 import LearningPathPage from '../pages/LearningPath'
 import { ModulePage, ObjectivePage } from '../pages/Module'
-import Workspace from '../pages/Workspace'
-import { DiagnosticPage } from '../pages/Diagnostic'
-import QuickCheckPage from '../pages/QuickCheck'
-import { LabsIndex, LabPage } from '../pages/Labs'
+// pages that use the CodeMirror editor load on demand, keeping it out of the first download
+const Workspace = lazy(() => import('../pages/Workspace'))
+const DiagnosticPage = lazy(() => import('../pages/Diagnostic').then((m) => ({ default: m.DiagnosticPage })))
+const QuickCheckPage = lazy(() => import('../pages/QuickCheck'))
+const LabsIndex = lazy(() => import('../pages/Labs').then((m) => ({ default: m.LabsIndex })))
+const LabPage = lazy(() => import('../pages/Labs').then((m) => ({ default: m.LabPage })))
 import Integrated from '../pages/Integrated'
 import Analytics from '../pages/Analytics'
 import Settings from '../pages/Settings'
@@ -117,7 +119,7 @@ function Shell() {
           <button className="btn-ghost btn-sm min-h-[44px]" onClick={() => void saveSettings({ theme: document.documentElement.classList.contains('dark') ? 'light' : 'dark' })} aria-label="Toggle dark mode">◐</button>
         </header>
         <ConfirmHost />
-        <main id="main" className={`mx-auto p-4 ${wide ? 'max-w-[1800px]' : 'max-w-6xl'} sm:p-6`}>{page}</main>
+        <main id="main" className={`mx-auto p-4 ${wide ? 'max-w-[1800px]' : 'max-w-6xl'} sm:p-6`}><Suspense fallback={<div className="text-sm text-slate-500" role="status">Loading…</div>}>{page}</Suspense></main>
       </div>
     </div>
   )

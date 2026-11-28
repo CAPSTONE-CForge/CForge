@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CompetencyStatus as Status, Difficulty } from '../services/api/types'
 
 import { STATUS_LABEL } from '../adaptive'
@@ -97,18 +97,31 @@ export function Tabs<T extends string>({ tabs, value, onChange, className = '' }
   )
 }
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose?: () => void; title: ReactNode; children: ReactNode; wide?: boolean }) {
+  const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
-    const f = (e: KeyboardEvent) => e.key === 'Escape' && onClose?.()
+    const before = document.activeElement as HTMLElement | null
+    const focusables = () => [...(box.current?.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') ?? [])].filter((x) => !x.hasAttribute('disabled'))
+    // keep Tab inside the dialog and restore focus on close
+    focusables()[0]?.focus() // the safe choice (close/cancel) — Enter must not confirm a destructive action
+    const f = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose?.()
+      if (e.key !== 'Tab') return
+      const list = focusables()
+      if (!list.length) return
+      const i = list.indexOf(document.activeElement as HTMLElement)
+      if (e.shiftKey && i <= 0) { e.preventDefault(); list.at(-1)!.focus() }
+      else if (!e.shiftKey && i === list.length - 1) { e.preventDefault(); list[0].focus() }
+    }
     window.addEventListener('keydown', f)
-    return () => window.removeEventListener('keydown', f)
+    return () => { window.removeEventListener('keydown', f); before?.focus?.() }
   }, [open, onClose])
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 pt-[8vh]" onClick={onClose}>
-      <div role="dialog" aria-modal className={`card w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} shadow-xl`} onClick={(e) => e.stopPropagation()}>
+      <div ref={box} role="dialog" aria-modal aria-labelledby="cf-modal-title" className={`card w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} shadow-xl`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3 dark:border-slate-800">
-          <h3 className="font-semibold">{title}</h3>
+          <h3 id="cf-modal-title" className="font-semibold">{title}</h3>
           {onClose && <button className="btn-ghost btn-sm" onClick={onClose} aria-label="Close">✕</button>}
         </div>
         <div className="p-5">{children}</div>

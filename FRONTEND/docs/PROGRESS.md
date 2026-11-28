@@ -249,3 +249,28 @@ This phase added:
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 80/80 ✔ · content validator 0 problems ✔ · build ✔ · Playwright 7/7 ✔
 
 **Known limits:** the voiceover reads each step's narration (calls, variable and pointer changes, heap operations, errors), not a separately timed script. There is no separate "repeat this step" control; Replay restarts from step 1.
+
+---
+
+## Phase 6 — Remaining pages, accessibility and performance (done)
+
+All §13 pages were rebuilt on the event-log model in Phase 1. They are:
+- **Dashboard:** recommendation with its reason, status-weighted progress with a "not a validated measure" caveat, module locks naming the exact prerequisites, path, strengths and weaknesses, weak sub-skills, recent activity, independent vs guided, integrated readiness.
+- **Learning Path:** each objective's status, lock reason, "skipped — demonstrated" marker and difficulty, the student's own order of work, and the decision log.
+- **Module and Objective pages:** the three-part overview, sub-skills with their status, the competency record, and the 15 activities with a recommended tag and access locks.
+- **Labs:** formative, and runs are logged as `lab_run` events.
+- **Integrated Challenges:** the sub-skills each objective combines, readiness, and integration history.
+- **Analytics:** every §13 indicator, computed only from events.
+- **Settings:** theme, voice, provisional thresholds, Reset Progress, demos, the "What is simulated" disclosure, and copy-as-JSON.
+
+This phase added:
+- **Dialog accessibility:** focus moves into the dialog (to the safe button, so Enter never confirms a destructive action), Tab stays inside, focus is restored on close, and the dialog is labelled by its title.
+- **A visible focus ring** on every focusable element, and **44 px targets on touch screens** (`pointer: coarse`).
+- **Code splitting:** the pages that use CodeMirror (Workspace, Labs, Diagnostic, Quick check) load on demand. The first download dropped from about 990 kB to 458 kB; the 521 kB editor chunk loads only when needed.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 80/80 ✔ · content validator 0 problems ✔ · build ✔ · Playwright 7/7 ✔
+
+**Known limits:**
+- The accessibility pass was manual. No automated audit (e.g. axe) runs.
+- About 19 lint *warnings* remain. They are React fast-refresh hints for files that export helpers next to components, and affect development only.
+- The Profile shows the name and email but can't edit them. The mock auth has no update endpoint, and adding one would change the contract.
