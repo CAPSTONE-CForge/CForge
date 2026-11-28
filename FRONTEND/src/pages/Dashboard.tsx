@@ -69,19 +69,24 @@ export default function Dashboard() {
   const attentionPanel = (
     <Panel title="Needs attention" aside={<ViewAll to="/path" />}>
       <ul className="divide-y divide-line">
-        {attention.slice(0, 4).map((so) => (
-          <li key={so} className="space-y-1 px-5 py-3" style={{ boxShadow: `inset 3px 0 0 ${STATUS_VAR[statusOf(model, so)]}` }}>
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <Link to={`/so/${so}`} className="min-w-0 font-medium hover:underline">SO {so} {content.objectives[so].title}</Link>
-              <StatusPill status={statusOf(model, so)} />
-            </div>
-            <p className="text-sm text-ink-muted">
-              {weakBy(so).length
-                ? <>Weak sub-skill: <span className="text-ink">{weakBy(so).map((s) => skillLabel(s.id)).join(', ')}</span>{weakBy(so).some((s) => s.status === 'reinforcing') ? ' · being reinforced' : ''}</>
-                : `Not yet at ${OPEN}`}
-            </p>
-          </li>
-        ))}
+        {attention.slice(0, 4).map((so) => {
+          const st = statusOf(model, so)
+          const sharp = st === 'demonstrated' // engine data is unchanged; only the wording is softer
+          const weak = weakBy(so)
+          return (
+            <li key={so} className="space-y-1 px-5 py-3" style={{ boxShadow: `inset 3px 0 0 ${sharp ? 'var(--line-strong)' : STATUS_VAR[st]}` }}>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <Link to={`/so/${so}`} className="min-w-0 font-medium hover:underline">SO {so} {content.objectives[so].title}</Link>
+                {sharp ? <span className="text-sm text-ink-muted">Demonstrated · {weak.length} sub-skill{weak.length === 1 ? '' : 's'} to keep sharp</span> : <StatusPill status={st} />}
+              </div>
+              <p className="text-sm text-ink-muted">
+                {weak.length
+                  ? <>{sharp ? 'To keep sharp' : 'Weak sub-skill'}: <span className="text-ink">{weak.map((s) => skillLabel(s.id)).join(', ')}</span>{weak.some((s) => s.status === 'reinforcing') ? ' · being reinforced' : ''}</>
+                  : `Not yet at ${OPEN}`}
+              </p>
+            </li>
+          )
+        })}
       </ul>
     </Panel>
   )

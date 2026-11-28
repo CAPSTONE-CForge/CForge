@@ -25,16 +25,25 @@ import Settings from '../pages/Settings'
 import AuthPage from '../pages/Auth'
 import type { ModuleId, ObjectiveId } from '../services/api/types'
 
-const NAV: { to: string; label: string; icon: IconName }[] = [
-  { to: '/', label: 'Dashboard', icon: 'dashboard' },
-  { to: '/path', label: 'My Learning Path', icon: 'route' },
-  { to: '/module/functions', label: 'Functions', icon: 'function' },
-  { to: '/module/pointers', label: 'Pointers', icon: 'pointer' },
-  { to: '/module/params', label: 'Parameter Passing', icon: 'swap' },
-  { to: '/labs', label: 'Interactive Laboratories', icon: 'flask' },
-  { to: '/integrated', label: 'Integrated Challenges', icon: 'layers' },
-  { to: '/analytics', label: 'Learning Analytics', icon: 'chart' },
-  { to: '/settings', label: 'Profile and Settings', icon: 'gear' },
+type NavItem = { to: string; label: string; icon: IconName }
+const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+  { title: 'Learn', items: [
+    { to: '/', label: 'Dashboard', icon: 'dashboard' },
+    { to: '/path', label: 'My Learning Path', icon: 'route' },
+  ] },
+  { title: 'Modules', items: [
+    { to: '/module/functions', label: 'Functions', icon: 'function' },
+    { to: '/module/pointers', label: 'Pointers', icon: 'pointer' },
+    { to: '/module/params', label: 'Parameter Passing', icon: 'swap' },
+  ] },
+  { title: 'Practice', items: [
+    { to: '/labs', label: 'Interactive Laboratories', icon: 'flask' },
+    { to: '/integrated', label: 'Integrated Challenges', icon: 'layers' },
+  ] },
+  { title: 'You', items: [
+    { to: '/analytics', label: 'Learning Analytics', icon: 'chart' },
+    { to: '/settings', label: 'Profile and Settings', icon: 'gear' },
+  ] },
 ]
 
 const TOASTER_STYLE = {
@@ -55,6 +64,38 @@ export default function App() {
   if (phase === 'error') return <div className="mx-auto mt-20 max-w-lg p-4"><Notice tone="rose" title="CForge could not start">{error} Reload the page; if it keeps happening, check your connection and try again.</Notice></div>
   if (phase === 'signed_out') return <AuthPage />
   return <Shell />
+}
+
+const CRUMB_LABEL: Record<string, string> = { path: 'My Learning Path', labs: 'Interactive Laboratories', integrated: 'Integrated Challenges', analytics: 'Learning Analytics', settings: 'Profile and Settings', diagnostic: 'Skill check', check: 'Quick check' }
+
+/** Where am I: Dashboard / Module / Objective / Activity, each part a link except the current page. */
+function Crumbs({ parts }: { parts: string[] }) {
+  const catalog = useApp((s) => s.catalog)!
+  const content = useApp((s) => s.content)!
+  const modTitle = (id: string) => catalog.modules.find((m) => m.id === id)?.title ?? id
+  const trail: { label: string; to?: string }[] = [{ label: 'Dashboard', to: '/' }]
+  const [kind, id] = parts
+  if (kind === 'module') trail.push({ label: modTitle(id) })
+  else if (kind === 'so' || kind === 'activity') {
+    const so = (kind === 'so' ? id : content.activities[id]?.objective) as ObjectiveId | undefined
+    const obj = so ? content.objectives[so] : undefined
+    if (obj) trail.push({ label: modTitle(obj.module), to: `/module/${obj.module}` })
+    if (kind === 'so') trail.push({ label: `SO ${id}` })
+    else { trail.push({ label: `SO ${so}`, to: `/so/${so}` }); trail.push({ label: content.activities[id]?.title ?? id }) }
+  } else if (kind === 'labs' && id) { trail.push({ label: 'Interactive Laboratories', to: '/labs' }); trail.push({ label: modTitle(id) }) }
+  else trail.push({ label: CRUMB_LABEL[kind] ?? kind })
+  return (
+    <nav aria-label="Breadcrumb" className="mb-4 text-sm text-ink-muted">
+      <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {trail.map((t, i) => (
+          <li key={i} className="flex items-center gap-2">
+            {i > 0 && <span aria-hidden className="text-ink-faint">/</span>}
+            {t.to ? <Link to={t.to} className="hover:text-ink hover:underline">{t.label}</Link> : <span aria-current="page" className="text-ink">{t.label}</span>}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )
 }
 
 function Shell() {
@@ -101,15 +142,22 @@ function Shell() {
         <span className="flex h-8 w-8 items-center justify-center rounded-md bg-accent font-semibold text-accent-ink" aria-hidden>C</span>
         {wideNav ? <span className="leading-tight"><span className="block text-base font-semibold">CForge</span><span className="block text-xs text-ink-muted">Adaptive C skill development</span></span> : <span className="sr-only">CForge home</span>}
       </Link>
-      {NAV.map((n) => {
-        const link = (
-          <Link key={n.to} to={n.to} className={`flex min-h-[44px] items-center gap-3 rounded-md px-2.5 text-sm transition-colors ${isActive(n.to) ? 'bg-accent-soft font-medium text-ink shadow-[inset_3px_0_0_var(--accent)]' : 'text-ink-muted hover:bg-sunken hover:text-ink'}`}>
-            <Icon name={n.icon} />
-            {wideNav ? <span className="flex-1 truncate">{n.label}</span> : <span className="sr-only">{n.label}</span>}
-          </Link>
-        )
-        return wideNav ? link : <Tip key={n.to} label={n.label} side="right">{link}</Tip>
-      })}
+      {NAV_GROUPS.map((g, gi) => (
+        <div key={g.title} className={gi ? 'mt-3' : ''} role="group" aria-label={g.title}>
+          {wideNav ? <div className="px-2.5 pb-1 text-xs font-medium text-ink-muted">{g.title}</div> : gi > 0 && <div className="mx-2 mb-2 h-px bg-line" aria-hidden />}
+          <div className="flex flex-col gap-1">
+            {g.items.map((n) => {
+              const link = (
+                <Link key={n.to} to={n.to} className={`flex min-h-[44px] items-center gap-3 rounded-md px-2.5 text-sm transition-colors ${isActive(n.to) ? 'bg-accent-soft font-medium text-ink shadow-[inset_3px_0_0_var(--accent)]' : 'text-ink-muted hover:bg-sunken hover:text-ink'}`}>
+                  <Icon name={n.icon} />
+                  {wideNav ? <span className="flex-1 truncate">{n.label}</span> : <span className="sr-only">{n.label}</span>}
+                </Link>
+              )
+              return wideNav ? link : <Tip key={n.to} label={n.label} side="right">{link}</Tip>
+            })}
+          </div>
+        </div>
+      ))}
       <div className="mt-auto space-y-2">
         {wideNav && student.demo && <div className="rounded-md border border-warn bg-warn-soft p-2 text-sm text-warn">Demo data — simulated student (scenario {student.demo.scenario}).</div>}
         <button className="btn btn-ghost btn-sm hidden w-full lg:flex" onClick={() => void saveSettings({ sidebarCollapsed: !collapsed })} aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'} aria-expanded={open}>
@@ -120,7 +168,9 @@ function Shell() {
   )
 
   return (
-    <div className="min-h-screen">
+    <div className="relative min-h-screen">
+      {/* full-height sidebar background, so it also fills a full-page capture */}
+      <div aria-hidden className={`absolute inset-y-0 left-0 hidden border-r border-line bg-surface lg:block ${open ? 'w-60' : 'w-16'}`} />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:p-2">Skip to content</a>
       <aside className={`fixed inset-y-0 left-0 z-30 hidden border-r border-line bg-surface lg:block ${open ? 'w-60' : 'w-16'}`}>{sidebar(open)}</aside>
       <Dialog.Root open={mobileNav} onOpenChange={setMobileNav}>
@@ -139,10 +189,13 @@ function Shell() {
             <div className="cf-notice flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1" data-tone="warn" role="status" data-testid="remediation-banner">
               <b className="cf-notice-title !inline">Reinforcement in progress:</b>
               <span className="min-w-0 flex-1">“{content.subSkills[rem.subSkill]?.label}” (SO {rem.objective}) · {rem.stage === 'confirm' ? 'quick check pending' : rem.stage === 'reinforce' ? `${rem.achieved} of ${rem.needed} independent successes` : rem.stage === 'integration' ? `integration practice ${rem.integrationAchieved} of ${rem.integrationNeeded}` : 'ready to resume'} · original challenge “{content.activities[rem.originActivityId]?.title}” saved</span>
-              <button className="btn btn-primary btn-sm shrink-0" onClick={() => navigate(rec.route)}>{rec.action}</button>
+              <button className="btn btn-outline btn-sm shrink-0" onClick={() => navigate(rec.route)}>{rec.action}</button>
             </div>
           ) : (
-            <div className="min-w-0 flex-1 truncate text-sm text-ink-muted">{student.demo ? 'Demo data — simulated student · ' : ''}{mode === 'mock' ? 'Mock mode: progress is saved in this browser' : 'Connected to the CForge server'}</div>
+            <div className="flex min-w-0 flex-1 items-center gap-2 text-xs text-ink-muted">
+              {student.demo && <span className="truncate rounded border border-warn px-1.5 py-0.5 text-warn">Demo data — simulated student</span>}
+              {mode === 'mock' ? <span className="shrink-0 rounded border border-line px-1.5 py-0.5" title="Mock mode: progress is saved in this browser">Mock mode</span> : <span className="truncate">Connected to the CForge server</span>}
+            </div>
           )}
           <Tip label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} side="bottom">
             <Toggle.Root pressed={theme === 'dark'} onPressedChange={(p) => void saveSettings({ theme: p ? 'dark' : 'light' })} aria-label="Toggle dark mode" className="btn btn-ghost btn-sm w-10 px-0 data-[state=on]:text-ink">
@@ -165,6 +218,7 @@ function Shell() {
         </header>
         <ConfirmHost />
         <main id="main" className={`mx-auto p-4 ${wide ? 'max-w-[1800px]' : 'max-w-[1200px]'} sm:p-6`} style={wide ? { paddingBottom: 'var(--panel-space, 1.5rem)' } : undefined}>
+          {parts.length > 0 && !wide && <Crumbs parts={parts} />}
           <Suspense fallback={<div className="space-y-3" role="status" aria-label="Loading page"><div className="h-10 w-1/3 animate-pulse rounded bg-sunken" /><div className="h-64 animate-pulse rounded-lg bg-sunken" /></div>}>{page}</Suspense>
         </main>
       </div>

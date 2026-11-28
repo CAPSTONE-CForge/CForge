@@ -18,7 +18,7 @@ export function blockedByRemediation(m: LearnerModel, c: EngineContent): Set<Obj
   return new Set(dependentsOf(c, r.objective))
 }
 
-/** Prerequisites (objectives, not modules) must be at Applying Independently or better. */
+/** Prerequisites (objectives, not modules) must be at Applying Independently or higher. */
 export function isUnlocked(m: LearnerModel, c: EngineContent, o: ObjectiveId): boolean {
   if (blockedByRemediation(m, c).has(o)) return false
   const obj = c.objectives[o]
@@ -38,7 +38,7 @@ export function lockReason(m: LearnerModel, c: EngineContent, o: ObjectiveId): s
   const r = m.remediation
   if (r && blockedByRemediation(m, c).has(o)) return `Locked while you reinforce “${label(c, r.subSkill)}” (${title(c, r.objective)}) — ${title(c, o)} builds on it.`
   const missing = missingPrereqs(m, c, o)
-  if (missing.length) return `Needs ${missing.map((p) => `SO ${p} (now ${STATUS_LABEL[statusOf(m, p)]})`).join(', ')} at Applying Independently or better.`
+  if (missing.length) return `Needs ${missing.map((p) => `SO ${p} (now ${STATUS_LABEL[statusOf(m, p)]})`).join(', ')} at Applying Independently or higher.`
   const weak = [...c.closure[o]].filter((p) => statusOf(m, p) === 'needs_reinforcement')
   return `Locked until ${weak.map((p) => `SO ${p}`).join(', ')} is reinforced.`
 }
@@ -159,7 +159,7 @@ export function recommend(m: LearnerModel, c: EngineContent): Recommendation {
     return { kind: 'diagnostic', decision: 'continue_practice', title: 'Interactive skill check', reason: 'CForge has no information about your current skills yet. A short hands-on check (no multiple-choice questions) finds what you already know, so you do not repeat it.', action: 'Start skill check', route: '/diagnostic' }
   }
   const [o] = prioritizedObjectives(m, c)
-  if (!o) return { kind: 'done', decision: 'integrated_challenge', title: 'Every unlocked objective is at Applying Independently or better', reason: 'Keep the skills sharp with Hard integrated challenges; they check transfer to unfamiliar problems.', action: 'Open integrated challenges', route: '/integrated' }
+  if (!o) return { kind: 'done', decision: 'integrated_challenge', title: 'Every unlocked objective is at Applying Independently or higher', reason: 'Keep the skills sharp with Hard integrated challenges; they check transfer to unfamiliar problems.', action: 'Open integrated challenges', route: '/integrated' }
   const rec = m.objectives[o]
   const obj = c.objectives[o]
   const verification = !!rec.diagnostic?.strong && !atLeastApplying(m, o) && obj.kind === 'technical'

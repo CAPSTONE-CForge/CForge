@@ -98,30 +98,31 @@ export function ProgressRing({ value, total, label, size = 36 }: { value: number
   )
 }
 
-/** One-line lock note with a "Why?" popover naming each missing skill and its status. */
+/** One-line lock note; the Why? popover holds the engine's full sentence and the missing skills with their status. */
 export function LockNote({ so }: { so: ObjectiveId }) {
   const model = useApp((s) => s.model)!
   const content = useApp((s) => s.content)!
   const missing = missingPrereqs(model, content, so)
-  // remediation or reinforcement locks have no missing prerequisite: show the engine's full reason instead
-  if (!missing.length) return <p className="flex items-start gap-1.5 text-sm text-warn"><Icon name="lock" size={14} className="mt-0.5 shrink-0" />{lockReason(model, content, so)}</p>
+  const short = missing.length ? `Locked · needs ${missing.length} earlier skill${missing.length === 1 ? '' : 's'}` : 'Locked · progress is paused'
   return (
     <div className="flex items-center gap-1.5 text-sm text-ink-muted">
       <Icon name="lock" size={14} className="shrink-0" />
-      <span>Locked · needs {missing.length} earlier skill{missing.length === 1 ? '' : 's'}</span>
+      <span>{short}</span>
       <Popover.Root>
         <Popover.Trigger asChild><button className="btn btn-ghost btn-sm px-2 text-accent" aria-label={`Why is SO ${so} locked?`}>Why?</button></Popover.Trigger>
         <Popover.Portal>
           <Popover.Content sideOffset={6} className="z-[60] w-80 rounded-md border border-line-strong bg-surface p-3 text-sm shadow-[var(--shadow-overlay)]">
-            <p className="mb-2">SO {so} opens when each of these is at <b>Applying Independently</b> or better:</p>
-            <ul className="space-y-1.5">
-              {missing.map((p) => (
-                <li key={p} className="flex items-center justify-between gap-2">
-                  <span>SO {p} {content.objectives[p]?.title}</span>
-                  <StatusPill status={statusOf(model, p)} />
-                </li>
-              ))}
-            </ul>
+            <p className="mb-2">{lockReason(model, content, so)}</p>
+            {missing.length > 0 && (
+              <ul className="space-y-1.5">
+                {missing.map((p) => (
+                  <li key={p} className="flex items-center justify-between gap-2">
+                    <span>SO {p} {content.objectives[p]?.title}</span>
+                    <StatusPill status={statusOf(model, p)} />
+                  </li>
+                ))}
+              </ul>
+            )}
             <Popover.Arrow style={{ fill: 'var(--surface)' }} />
           </Popover.Content>
         </Popover.Portal>

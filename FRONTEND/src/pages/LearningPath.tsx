@@ -1,8 +1,14 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useApp } from '../state/store'
 import { learningPath, recommend } from '../adaptive'
-import { Card, DiffBadge, Link, Notice, Pill, StatusBadge, fmtTime, navigate } from '../components/primitives'
+import type { ObjectiveId } from '../services/api/types'
+import { DiffBadge, Link, fmtTime } from '../components/primitives'
+import { Icon } from '../components/icons'
+import { PageHeader, Panel, STATUS_VAR, StatusPill } from '../components/ui'
 
 const PATH_KINDS = new Set(['continue_practice', 'explain_concept', 'interactive_demo', 'easier_activities', 'increase_difficulty', 'reduce_assistance', 'revisit_prerequisite', 'integrated_challenge', 'resume_challenge', 'quick_check', 'verification', 'integration_confirmed', 'diagnostic'])
+
+type Line = { d: string; related: 'needs' | 'opens' }
 
 export default function LearningPathPage() {
   const model = useApp((s) => s.model)!
@@ -10,59 +16,167 @@ export default function LearningPathPage() {
   const catalog = useApp((s) => s.catalog)!
   const path = learningPath(model, content)
   const rec = recommend(model, content)
-  const decisions = model.decisions.filter((d) => PATH_KINDS.has(d.kind)).slice(-25).reverse()
-  const order = path.filter((p) => p.priority !== null).sort((a, b) => a.priority! - b.priority!)
+  const [view, setView] = useState<'map' | 'list'>('map')
+  const [picked, setPicked] = useState<ObjectiveId | null>(null)
+  const [allDecisions, setAllDecisions] = useState(false)
+  const selected: ObjectiveId = picked ?? rec.objective ?? content.sequence[0]
+  const entry = (so: ObjectiveId) => path.find((p) => p.objective === so)!
+  const needs = content.objectives[selected].prereqs as ObjectiveId[]
+  const opens = content.sequence.filter((o) => (content.objectives[o].prereqs as ObjectiveId[]).includes(selected))
+  const related = new Set<ObjectiveId>([selected, ...needs, ...opens])
+
+  const decisions = model.decisions.filter((d) => PATH_KINDS.has(d.kind)).reverse()
+  const shown = allDecisions ? decisions : decisions.slice(0, 5)
+
+  // lines from the selected skill to what it needs and what it opens, measured from the rendered nodes
+  const mapRef = useRef<HTMLDivElement>(null)
+  const [lines, setLines] = useState<Line[]>([])
+  useLayoutEffect(() => {
+    const box = mapRef.current
+    if (!box || view !== 'map') return
+    const draw = () => {
+      const b = box.getBoundingClientRect()
+      const rect = (so: string) => box.querySelector(`[data-node="${so}"]`)?.getBoundingClientRect()
+      const out: Line[] = []
+      const link = (from: string, to: string, kind: Line['related']) => {
+        const a = rect(from); const c = rect(to)
+        if (!a || !c) return
+        const sameCol = Math.abs(a.left - c.left) < 8
+        const ax = (sameCol ? a.right : a.right) - b.left, ay = a.top + a.height / 2 - b.top
+        const cx = (sameCol ? c.right : c.left) - b.left, cy = c.top + c.height / 2 - b.top
+        const bend = sameCol ? 28 : Math.max(24, Math.abs(cx - ax) / 2)
+        out.push({ d: `M${ax},${ay} C${ax + bend},${ay} ${sameCol ? cx + bend : cx - bend},${cy} ${cx},${cy}`, related: kind })
+      }
+      needs.forEach((p) => link(p, selected, 'needs'))
+      opens.forEach((o) => link(selected, o, 'opens'))
+      setLines(out)
+    }
+    draw()
+    const ro = new ResizeObserver(draw)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [view, selected, needs.join(), opens.join()]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sel = entry(selected)
+  const so = content.objectives[selected]
+
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold">My Learning Path</h1>
-        <p className="text-sm text-ink-muted">Built from your own results. Objectives you have already demonstrated are skipped; locked ones show exactly which prerequisite is missing. Your path differs from other students’ paths.</p>
-      </div>
-      <Notice tone="violet" title={`Next: ${rec.title}`}>
-        {rec.reason}
-        <div className="mt-2"><button className="btn-primary btn-sm" onClick={() => navigate(rec.route)}>{rec.action}</button></div>
-      </Notice>
-      {order.length > 0 && !model.remediation && (
-        <Card title="Your order of work" sub="Weakest unlocked skill first, then the teaching sequence">
-          <ol className="flex flex-wrap gap-2 text-sm">{order.map((p) => <li key={p.objective}><Link to={`/so/${p.objective}`}><Pill tone="sky">{p.priority}. SO {p.objective}</Pill></Link></li>)}</ol>
-        </Card>
-      )}
-      <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
-        <div className="space-y-4">
-          {catalog.modules.map((m) => (
-            <Card key={m.id} title={`Stage ${m.stage} · ${m.title}`} sub={m.summary}>
-              <ol className="relative space-y-2 border-l-2 border-line pl-4 dark:border-line">
-                {path.filter((p) => content.objectives[p.objective].module === m.id).map((p) => (
-                  <li key={p.objective} className="relative" data-testid={`path-${p.objective}`}>
-                    <span className={`absolute -left-[23px] top-2 h-3 w-3 rounded-full border-2 border-white${p.unlocked ? (p.skipped ? 'bg-emerald-500' : 'bg-brand-500') : 'bg-line-strong'}`} aria-hidden />
-                    <div className={`flex flex-wrap items-center gap-2 rounded-lg p-2 ${p.unlocked ? 'hover:bg-sunken' : 'opacity-75'}`}>
-                      <Link to={`/so/${p.objective}`} className="code text-xs font-bold text-ink-muted">SO {p.objective}</Link>
-                      <Link to={`/so/${p.objective}`} className="flex-1 text-sm font-medium hover:underline">{content.objectives[p.objective].title}</Link>
-                      {content.objectives[p.objective].kind === 'integrated' && <Pill tone="violet">integrated</Pill>}
-                      <StatusBadge st={p.status} small />
-                      {p.unlocked && !p.skipped && <DiffBadge d={p.difficulty} />}
-                      {p.skipped && <Pill tone="emerald">skipped — demonstrated</Pill>}
-                      <div className="w-full pl-12 text-sm text-ink-muted">{p.unlocked ? p.reason : '🔒 ' + p.reason}</div>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </Card>
-          ))}
+    <div className="space-y-8">
+      <PageHeader
+        title="My Learning Path"
+        summary="Built from your own results. Objectives you have already shown are skipped, and a locked objective names the skills it still needs."
+        actions={
+          <div className="hidden rounded-md border border-line p-0.5 lg:flex" role="group" aria-label="View">
+            {(['map', 'list'] as const).map((v) => (
+              <button key={v} className={`btn btn-sm ${view === v ? 'bg-accent-soft font-medium text-ink' : 'btn-ghost text-ink-muted'}`} aria-pressed={view === v} onClick={() => setView(v)}>{v === 'map' ? 'Map' : 'List'}</button>
+            ))}
+          </div>
+        }
+      />
+
+      <section className="cf-panel flex flex-wrap items-center justify-between gap-x-8 gap-y-3 p-5 shadow-[inset_4px_0_0_var(--accent),var(--shadow-rest)]" aria-label="Your next step">
+        <div className="min-w-0 max-w-3xl space-y-1">
+          <p className="text-sm font-medium text-accent">Your next step</p>
+          <h2 className="text-lg font-semibold leading-tight">{rec.title}</h2>
+          <p className="text-[15px] text-ink-muted">{rec.reason}</p>
         </div>
-        <Card title="Learning path adjustments" sub="Every decision of the adaptive engine, with its reason (provisional rules)">
-          {decisions.length ? (
-            <ul className="space-y-2.5 text-sm" data-testid="path-adjustments">
-              {decisions.map((d, i) => (
-                <li key={i} className="border-l-2 border-line-strong pl-3">
-                  <div className="text-xs text-ink-muted">{d.kind.replace(/_/g, ' ')} · {fmtTime(d.ts)}</div>
-                  <div>{d.reason}</div>
+        <Link to={rec.route} className="btn btn-primary">{rec.action}</Link>
+      </section>
+
+      {/* map: stages left to right, one node per objective; lines show what the selected objective needs and opens */}
+      <div className={view === 'map' ? 'hidden lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6' : 'hidden'}>
+        <div ref={mapRef} className="relative">
+          <div className="grid grid-cols-3 gap-x-10">
+            {catalog.modules.map((m) => (
+              <section key={m.id} aria-label={`Stage ${m.stage}: ${m.title}`}>
+                <h2 className="mb-2.5 px-1 text-lg font-semibold leading-tight"><span className="block text-sm font-normal text-ink-muted">Stage {m.stage}</span>{m.title}</h2>
+                <ol className="space-y-2">
+                  {content.sequence.filter((x) => content.objectives[x].module === m.id).map((x) => {
+                    const p = entry(x)
+                    return (
+                      <li key={x}>
+                        <button
+                          data-node={x}
+                          aria-pressed={selected === x}
+                          onClick={() => setPicked(x)}
+                          className={`cf-panel block w-full px-3 py-2 text-left transition-opacity hover:border-line-strong ${selected === x ? '!border-accent' : related.has(x) ? '!border-line-strong' : ''}`}
+                          style={{ boxShadow: `inset 4px 0 0 ${STATUS_VAR[p.status]}, var(--shadow-rest), var(--edge-light)` }}
+                        >
+                          <span className="flex items-start gap-2 text-sm leading-snug">
+                            <span className="code shrink-0 text-ink-muted">{x}</span>
+                            <span className="min-w-0 flex-1 font-medium">{content.objectives[x].title}</span>
+                            {!p.unlocked && <Icon name="lock" size={14} className="mt-0.5 shrink-0 text-ink-muted" />}
+                          </span>
+                          <span className="mt-1.5 block"><StatusPill status={p.status} /></span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ol>
+              </section>
+            ))}
+          </div>
+          <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" aria-hidden>
+            {lines.map((l, i) => <path key={i} d={l.d} fill="none" strokeWidth={2} strokeDasharray={l.related === 'opens' ? '5 4' : undefined} style={{ stroke: 'var(--accent)' }} />)}
+          </svg>
+        </div>
+
+        <aside className="self-start lg:sticky lg:top-20" aria-label="Selected objective">
+          <div className="cf-panel space-y-3 p-5" style={{ boxShadow: `inset 4px 0 0 ${STATUS_VAR[sel.status]}, var(--shadow-rest), var(--edge-light)` }}>
+            <div>
+              <div className="code text-sm text-ink-muted">SO {selected}</div>
+              <h2 className="text-lg font-semibold leading-snug">{so.title}</h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-2"><StatusPill status={sel.status} />{sel.unlocked && !sel.skipped && <DiffBadge d={sel.difficulty} />}</div>
+            <p className="text-[15px] text-ink-muted">{sel.reason}</p>
+            {needs.length > 0 && (
+              <div>
+                <h3 className="mb-1 text-sm font-medium">Needs</h3>
+                <ul className="space-y-1 text-sm">{needs.map((p) => <li key={p} className="flex items-center justify-between gap-2"><Link to={`/so/${p}`} className="hover:underline">SO {p}</Link><StatusPill status={entry(p).status} /></li>)}</ul>
+              </div>
+            )}
+            {opens.length > 0 && (
+              <div>
+                <h3 className="mb-1 text-sm font-medium">Opens</h3>
+                <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm">{opens.map((o) => <li key={o}><Link to={`/so/${o}`} className="hover:underline">SO {o}</Link></li>)}</ul>
+              </div>
+            )}
+            <Link to={`/so/${selected}`} className="btn btn-outline w-full">Open this objective</Link>
+          </div>
+        </aside>
+      </div>
+
+      {/* list: the same objectives in order, with the full reason (used below 1024px, or by choice) */}
+      <div className={view === 'list' ? 'space-y-8' : 'space-y-8 lg:hidden'}>
+        {catalog.modules.map((m) => (
+          <Panel key={m.id} title={`Stage ${m.stage} · ${m.title}`}>
+            <ol className="divide-y divide-line">
+              {path.filter((p) => content.objectives[p.objective].module === m.id).map((p) => (
+                <li key={p.objective} data-testid={`path-${p.objective}`} className="space-y-1 px-5 py-3" style={{ boxShadow: `inset 4px 0 0 ${STATUS_VAR[p.status]}` }}>
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <Link to={`/so/${p.objective}`} className="min-w-0 font-medium hover:underline"><span className="code text-ink-muted">SO {p.objective}</span> {content.objectives[p.objective].title}</Link>
+                    <span className="flex items-center gap-2"><StatusPill status={p.status} />{p.unlocked && !p.skipped && <DiffBadge d={p.difficulty} />}</span>
+                  </div>
+                  <p className="flex items-start gap-1.5 text-sm text-ink-muted">{!p.unlocked && <Icon name="lock" size={14} className="mt-0.5 shrink-0" />}{p.reason}</p>
                 </li>
               ))}
-            </ul>
-          ) : <p className="text-sm text-ink-muted">No adjustments yet. They appear as soon as you submit work.</p>}
-        </Card>
+            </ol>
+          </Panel>
+        ))}
       </div>
+
+      <Panel title="Path adjustments" aside={decisions.length > 5 ? <button className="text-sm font-medium text-accent hover:underline" onClick={() => setAllDecisions((v) => !v)}>{allDecisions ? 'Show fewer' : `View all ${decisions.length} →`}</button> : undefined}>
+        {shown.length ? (
+          <ul className="divide-y divide-line" data-testid="path-adjustments">
+            {shown.map((d, i) => (
+              <li key={i} className="space-y-0.5 px-5 py-3">
+                <div className="text-sm text-ink-muted">{d.kind.replace(/_/g, ' ')} · {fmtTime(d.ts)}</div>
+                <div className="text-[15px]">{d.reason}</div>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="p-5 text-[15px] text-ink-muted">No adjustments yet. Each one appears here, with its reason, as soon as you submit work.</p>}
+      </Panel>
     </div>
   )
 }
