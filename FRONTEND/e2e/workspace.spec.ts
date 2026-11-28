@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { registerNewStudent } from './util'
+import { ACT } from '../src/content/bank/index'
 
 test('workspace: skill bar without a score, submission feedback grouped by sub-skill', async ({ page }) => {
   await registerNewStudent(page)
@@ -12,6 +13,21 @@ test('workspace: skill bar without a score, submission feedback grouped by sub-s
   await page.getByTestId('check-skill').click()
   await expect(page.getByTestId('feedback')).toContainText('Not yet')
   await expect(page.getByTestId('diagnosis-reason')).toContainText('declares a function before calling it')
+})
+
+test('Easy code task starts with a prediction; Run uses the standard input box', async ({ page }) => {
+  await registerNewStudent(page, 'Predict Student')
+  await page.goto('/#/activity/1.1-E2')
+  await page.locator('.cm-content').fill(ACT['1.1-E2'].ref)
+  await page.getByRole('button', { name: /Run & Visualize/ }).click()
+  await expect(page.getByTestId('predict-first')).toBeVisible()
+  await page.getByLabel(/Before you run/).fill('49')
+  await page.getByRole('button', { name: 'Run and compare' }).click()
+  await expect(page.getByText('Your prediction matches what your code prints.')).toBeVisible()
+  await page.getByLabel('Standard input for Run').fill('5')
+  await page.getByRole('button', { name: /Run & Visualize/ }).click()
+  await expect(page.locator('pre').filter({ hasText: '25' }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Previous step' })).toBeVisible()
 })
 
 test('trace task: a wrong prediction never shows the expected output', async ({ page }) => {

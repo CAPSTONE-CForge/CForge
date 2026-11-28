@@ -227,3 +227,25 @@ The trade-offs are listed in the contract (§0). The decision belongs to the bac
 - **Bug found by the browser test, fixed:** a passed reinforcement activity dropped out of the shown top-6 path, so its page flipped to "Not available" and hid the success feedback. The access check now uses the whole pool, and finished practice stays viewable (read-only) in later stages. A unit test covers it.
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 80/80 ✔ · content validator 0 problems ✔ · build ✔ · Playwright 6/6 ✔
+
+---
+
+## Phase 5 — Workspace and no-reveal feedback (done)
+
+Most of §12 was built in Phase 1 and tightened in Phase 4. Already in place:
+- a skill bar with no score: objective, sub-skills used, status, difficulty, assistance, hints left, and whether the try counts as independent or guided;
+- the problem panel; the CodeMirror editor with Run & Visualize, Check My Skill, and Reset behind a confirmation;
+- the large memory visualizer: frames, parameters, returned values, simulated addresses, pointer arrows (dashed red when invalid), heap, console, highlighted changes, step controls, voice, transcript;
+- the bottom drawer: compiler diagnostics, console, and feedback grouped by sub-skill;
+- the rule-based tutor (3 levels plus quick questions);
+- the Hard restrictions; and the no-reveal tiers.
+
+This phase added:
+- **Predict first on Easy code tasks.** The first Run & Visualize asks what the sample (or program) will print. After the run, CForge says whether the prediction matched, or at which line it first differs. This is formative and never affects grading or independence.
+- **A standard-input box** for whole-program activities that read input, prefilled with the sample input, so students can run their own inputs.
+- **The problem panel collapses on desktop too.** The editor and visualizer then take the full width.
+- **Browser test:** `e2e/workspace.spec.ts` — the predict-first panel and comparison, and a custom stdin run.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 80/80 ✔ · content validator 0 problems ✔ · build ✔ · Playwright 7/7 ✔
+
+**Known limits:** the voiceover reads each step's narration (calls, variable and pointer changes, heap operations, errors), not a separately timed script. There is no separate "repeat this step" control; Replay restarts from step 1.

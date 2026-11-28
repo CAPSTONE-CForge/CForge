@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ActivityDTO, EvaluationDTO, Submission } from '../services/api/types'
 import type { RunResult } from '../engine/c/interpreter'
 import { runC } from '../engine/c/interpreter'
-import { assembleProgram } from '../engine/grading/harness'
+import { assembleProgram, firstMismatch } from '../engine/grading/harness'
 import { STATUS_LABEL, activityAccess, recommend, type Decision } from '../adaptive'
 import { getState, markVisualizerUsed, saveDraft, submit, svc, useApp } from '../state/store'
 import { askConfirm } from '../components/confirm'
@@ -45,6 +45,10 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   }, [a.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [code, setCode] = useState(initial)
   const [prediction, setPrediction] = useState('')
+  const [predicting, setPredicting] = useState(false)
+  const [stdinText, setStdinText] = useState(() => a.tests.find((t) => t.isSample && !t.hidden)?.stdin ?? '')
+  const [runPrediction, setRunPrediction] = useState('')
+  const [predictedFor, setPredictedFor] = useState<string | null>(null)
   const [run, setRun] = useState<RunResult>()
   const [step, setStep] = useState(0)
   const [ev, setEv] = useState<EvaluationDTO | undefined>(() => getState().evaluations[a.id])
@@ -87,15 +91,23 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
 
   const doRun = () => {
     setErr('')
+    setDrawer('console')
     if (isPredict) {
       if (!vizOpen) return
       setRun(runC(predictProgram))
-    } else {
-      setRun(runC(assembleProgram(a.mode, code, sample?.main), { stdin: sample?.stdin }))
-    }
+    } else if (isCode && a.difficulty === 'easy' && !run) {
+      setPredicting(true) // Easy tasks start with a prediction; the visualizer then confirms it
+      return
+    } else runCode(null)
     setStep(0)
     setRightTab('viz')
-    setDrawer('console')
+  }
+  const runCode = (pred: string | null) => {
+    setRun(runC(assembleProgram(a.mode, code, sample?.main), { stdin: stdinText }))
+    setPredictedFor(pred)
+    setPredicting(false)
+    setStep(0)
+    setRightTab('viz')
   }
 
   const doSubmit = async () => {
@@ -151,7 +163,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         <span className="text-xs text-slate-600 dark:text-slate-400">Assistance: {a.difficulty === 'easy' ? 'full' : a.difficulty === 'medium' ? 'reduced' : 'none'}</span>
         <span className="text-xs text-slate-600 dark:text-slate-400" data-testid="hints-remaining">Hints left: {hintMax === 0 ? 'none (Hard)' : Math.max(0, hintMax - opened)}</span>
         <Pill tone={independentNow ? 'emerald' : 'violet'}>{independentNow ? 'This try counts as independent' : 'This try counts as guided'}</Pill>
-        <button className="btn-ghost btn-sm ml-auto lg:hidden" onClick={() => setShowProblem(!showProblem)} aria-expanded={showProblem}>{showProblem ? 'Hide' : 'Show'} problem</button>
+        <button className="btn-ghost btn-sm ml-auto" onClick={() => setShowProblem(!showProblem)} aria-expanded={showProblem}>{showProblem ? 'Hide' : 'Show'} problem</button>
         <div className="flex w-full flex-wrap items-center gap-1 text-[11px]">
           <span className="text-slate-500">Sub-skills used:</span>
           {a.skillsUsed.length ? a.skillsUsed.map((s) => <Pill key={s} tone="sky">{skillLabel(s)}</Pill>) : <span className="text-slate-500">tagged per test below</span>}
@@ -161,9 +173,9 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       {slipHere && <Notice tone="emerald" title="The quick check says it was a slip">You handled “{content.subSkills[lastRem!.subSkill]?.label}” on its own, so keep working here. {a.difficulty === 'hard' ? 'Hard activities give no hints.' : 'The tutor’s Level 1 hint (where to look) is open; this try counts as guided.'}</Notice>}
       {access.context === 'resume' && <Notice tone="violet" title="Welcome back to your original challenge">Your saved code is restored. Show that you can apply “{rem ? skillLabel(rem.subSkill) : ''}” in this context.</Notice>}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(240px,0.75fr)_minmax(0,1.35fr)_minmax(0,1.45fr)]">
+      <div className={`grid min-h-0 flex-1 grid-cols-1 gap-3 ${showProblem ? 'lg:grid-cols-[minmax(240px,0.75fr)_minmax(0,1.35fr)_minmax(0,1.45fr)]' : 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)]'}`}>
         {/* problem panel (collapsible) */}
-        <aside className={`card scroll-thin min-h-0 overflow-auto p-4 text-sm ${showProblem ? '' : 'hidden lg:block'}`} aria-label="Problem">
+        <aside className={`card scroll-thin min-h-0 overflow-auto p-4 text-sm ${showProblem ? '' : 'hidden'}`} aria-label="Problem">
           <details open>
             <summary className="label cursor-pointer">Scenario & task</summary>
             <p className="mt-1">{a.scenario}</p>
@@ -240,8 +252,24 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
                   {!diagnostics.length && !run?.compileErrors.length && <div className="text-slate-500">No compiler or runtime messages.</div>}
                 </div>
               )}
-              {drawer === 'console' && (run ? (
+              {drawer === 'console' && sample?.stdin !== undefined && isCode && (
+                <label className="mb-2 block"><span className="label">Standard input for Run</span>
+                  <textarea value={stdinText} onChange={(e) => setStdinText(e.target.value)} rows={2} className="input code mt-1" spellCheck={false} />
+                </label>
+              )}
+              {drawer === 'console' && predicting && (
+                <div className="space-y-2" data-testid="predict-first">
+                  <label className="label" htmlFor="runpred">Before you run: what will {a.mode === 'function' ? 'the sample test' : 'the program'} print?</label>
+                  <textarea id="runpred" value={runPrediction} onChange={(e) => setRunPrediction(e.target.value)} rows={3} className="input code" spellCheck={false} placeholder="Type the output you expect…" />
+                  <button className="btn-primary btn-sm min-h-[40px]" disabled={!runPrediction.trim()} onClick={() => runCode(runPrediction)}>Run and compare</button>
+                </div>
+              )}
+              {drawer === 'console' && !predicting && (run ? (
                 <div className="space-y-2">
+                  {predictedFor !== null && !run.compileErrors.length && (() => {
+                    const diff = firstMismatch(predictedFor, run.output)
+                    return <Notice tone={diff ? 'amber' : 'emerald'}>{diff ? `Your prediction differs from what your code prints at line ${diff.line}. Step through the visualizer to see why.` : 'Your prediction matches what your code prints.'}</Notice>
+                  })()}
                   {run.compileErrors.map((d, i) => <div key={i} className="code rounded bg-rose-50 p-2 text-rose-900 dark:bg-rose-950 dark:text-rose-100">error (line {d.line}): {d.msg}</div>)}
                   {run.runtimeError && <div className="code rounded bg-rose-50 p-2 text-rose-900 dark:bg-rose-950 dark:text-rose-100">runtime error (line {run.runtimeError.line}): {run.runtimeError.msg}</div>}
                   {run.warnings.map((d, i) => <div key={i} className="code rounded bg-amber-50 p-2 text-amber-900 dark:bg-amber-950 dark:text-amber-100">warning (line {d.line}): {d.msg}</div>)}
