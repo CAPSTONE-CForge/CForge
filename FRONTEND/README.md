@@ -62,6 +62,27 @@ See [`docs/SIMULATED_FEATURES.md`](docs/SIMULATED_FEATURES.md), which is also in
 - **The thresholds** are provisional.
 - **The content** needs instructor review.
 
+## Demo scenarios
+
+Go to Profile and Settings → Demonstration scenarios. Each scenario creates a separate account labelled "Demo data — simulated student" and builds its history by replaying real submissions through the grader and the adaptive engine. Mock mode only.
+
+| Scenario | What it shows |
+|---|---|
+| A | Personalized path: strong 1.1/1.2 are verified, then weak 1.4 comes before 1.3. |
+| B | Adaptive difficulty: Easy → Medium → back to Easy with an explanation and an interactive demo. |
+| C | Cross-module pointer remediation (`int old = update(score);` → 3.1). |
+| D | Cross-module return-value remediation (`update(&score);` → 1.4). |
+| E | Integration: everything demonstrated; a mixed problem fails on one tagged sub-skill, and only that sub-skill is revisited. |
+
+For C, D and E, press **Check My Skill** once more. Because the prerequisite is already applied, it is the repeated mistake that opens the quick check.
+
+## Tests
+
+| Suite | What it checks |
+|---|---|
+| `npm test` (Vitest) | Interpreter; grading and the five diagnosis signals; no-reveal rules; status, difficulty, unlocking, escalation and remediation rules; demos; the content validator (all 345 reference solutions) |
+| `npm run test:e2e` (Playwright, Chromium) | New-student state; Workspace; predict-first; trace and memory visualizer locks; diagnostic → personalized path; Scenario C full loop and its slip branch; Scenarios D and E; reset progress |
+
 ## Progress
 
 Phase-by-phase status: [`docs/PROGRESS.md`](docs/PROGRESS.md).

@@ -73,7 +73,8 @@ export function diagnose(input: DiagnoseInput): DiagnosisDTO {
 
   // 2. failed tests → sub-skill tags not covered by passing tests
   const failed = input.tests.filter((t) => !t.passed)
-  if (failed.length && harnessDiags.length === 0) {
+  // harness *errors* mean a signature mismatch (signal 5); harness warnings (e.g. an uninitialized read) are only effects
+  if (failed.length && !harnessDiags.some((d) => d.severity !== 'warning')) {
     const passedTags = new Set(input.tests.filter((t) => t.passed).flatMap((t) => t.skills))
     const specific = [...new Set(failed.flatMap((t) => t.skills))].filter((s) => !passedTags.has(s) && SUBSKILL[s])
     // Only name a sub-skill when the evidence singles it out: it is the only candidate, or the only one

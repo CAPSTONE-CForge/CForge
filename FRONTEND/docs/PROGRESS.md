@@ -274,3 +274,43 @@ This phase added:
 - The accessibility pass was manual. No automated audit (e.g. axe) runs.
 - About 19 lint *warnings* remain. They are React fast-refresh hints for files that export helpers next to components, and affect development only.
 - The Profile shows the name and email but can't edit them. The mock auth has no update endpoint, and adding one would change the contract.
+
+---
+
+## Phase 7 — Demo scenarios, tests and docs (done)
+
+**What changed**
+- **Demos A, B and E** added (C and D came after Phase 4). All five replay real submissions through the store, grader and engine into a separate "Demo data — simulated student" account:
+  - **A:** skill check strong in 1.1/1.2 and weak in 1.4. Both strong skills are verified with one Hard each, then 1.4 is recommended before 1.3.
+  - **B:** two independent Easy passes raise 1.4 to Medium; two Medium failures bring it back to Easy with an explanation and an interactive demo.
+  - **E:** all 17 technical objectives demonstrated. The mixed problem 2.7-M1 (min/max through pointers, average through return; its tests are hand-tagged) is answered with the pointers aimed at local copies. Only “writes *param, not param” is revisited.
+- **Diagnosis fix:** harness *warnings* (such as an uninitialized read caused by the student's mistake) no longer block the test-tag signal. Only harness *errors* indicate a signature mismatch.
+- **`Link` passes `data-testid` through.** Two test ids were silently dropped before.
+- **Browser tests:** `e2e/scenarios.spec.ts` covers diagnostic → personalized path, the Scenario C slip branch, Scenario D, Scenario E and reset progress. The full set is now 12 tests.
+- **Docs:** the README has demo and test sections; the architecture doc gains the demo module, the escalation rule, the 403 lock and code splitting; `SIMULATED_FEATURES.md` is current.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 83/83 ✔ · content validator 0 problems ✔ · build ✔ · Playwright 12/12 ✔
+
+### Status against the definition of done (§18)
+
+| Item | Status | Evidence / caveat |
+|---|---|---|
+| New student sees 0/23, 0/345, 0%, all Not Assessed, correct locks | ✔ | unit + e2e `new-student`, e2e reset |
+| Interactive diagnostic, ≥2 items per sub-topic, sets starting points only | ✔ | 34 items, 7 types; validator; unit "never marks mastery"; e2e diagnostic → path |
+| Paths differ between students; demonstrated skills skipped | ✔ | unit (Student A vs B), demo A |
+| Failures traced to a **sub-skill** (test tags, trace divergence) | ✔ (rule-based) | unit `diagnosis.test.ts`. Tags are inferred by rules and need instructor review. Within most activities the tests share tags, so divergence and the other signals do most of the work. |
+| Remediation confirmed, targeted, enforced; resume; integration reassessed | ✔ | e2e `remediation.spec` (full loop), slip e2e, integration branch unit; server-side 403 in contract + mock |
+| Integrated problems list their sub-skills; only the failed one is revisited | ✔ (partly hand-tagged) | Integrated page; demo E + e2e. Only 2.7-M1 has hand-made per-test tags. |
+| No answers revealed | ✔ in the API shapes | unit + e2e. **Mock mode ships the reference solutions in a lazy chunk** (disclosed). |
+| Workspace centres on skill and memory visualization, no score | ✔ | e2e `workspace.spec` |
+| All five demo scenarios work through the real engine | ✔ | unit A–E; e2e C, D, E |
+| Analytics only from real interactions | ✔ | computed from the event log only |
+| Works fully in mock mode; API contract ready | ✔ mock · **Draft** contract | The Api* services are implemented but have never run against a real backend; none exists yet. |
+| Tests pass, docs current, simulated parts disclosed | ✔ | see Checks; `SIMULATED_FEATURES.md` + in-app disclosure |
+
+**Still open (not claimed as done)**
+- **The push is blocked.** GitHub refuses with HTTP 403: the account has no write permission on `CAPSTONE-CForge/CForge`.
+- **Content review:** all content still needs instructor review, including the rule-inferred tags and the generated per-activity hints.
+- **Accessibility:** the pass was manual; no automated audit runs.
+- **Voiceover** reads step narration; it is not a separately timed script.
+- **Profile:** name and email are shown but can't be edited (that would need a contract change).

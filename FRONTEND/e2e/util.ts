@@ -13,12 +13,12 @@ export async function registerNewStudent(page: Page, name = 'Ana Student') {
 }
 
 /** Launch a demo scenario from Settings (it replays real submissions) and wait for its activity. */
-export async function launchDemo(page: Page, id: 'C' | 'D') {
+export async function launchDemo(page: Page, id: 'A' | 'B' | 'C' | 'D' | 'E', route: RegExp = /#\/activity\/2\.2-E1$/) {
   await page.goto('/#/settings')
   await page.getByTestId(`launch-demo-${id}`).click()
   await page.getByRole('button', { name: 'Continue' }).click()
-  await expect(page).toHaveURL(/#\/activity\/2\.2-E1/, { timeout: 60_000 })
-  await expect(page.getByTestId('skill-bar')).toContainText('Send the Address')
+  await expect(page).toHaveURL(route, { timeout: 90_000 })
+  await expect(page.getByText('Demo data — simulated student', { exact: false }).first()).toBeVisible()
 }
 
 export const currentActivity = (page: Page) => decodeURIComponent(/#\/activity\/([^?]+)/.exec(page.url())![1])

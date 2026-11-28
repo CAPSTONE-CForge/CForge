@@ -15,8 +15,8 @@ export function useRoute() {
   }, [])
   return h
 }
-export function Link({ to, children, className, title }: { to: string; children: ReactNode; className?: string; title?: string }) {
-  return <a href={'#' + to} className={className} title={title}>{children}</a>
+export function Link({ to, children, className, title, 'data-testid': testId }: { to: string; children: ReactNode; className?: string; title?: string; 'data-testid'?: string }) {
+  return <a href={'#' + to} className={className} title={title} data-testid={testId}>{children}</a>
 }
 
 const STATUS_STYLE: Record<Status, string> = {

@@ -83,6 +83,12 @@ const CHECKS: Record<string, Check[]> = {
 const TAGS: Record<string, { skills: string[]; testSkills?: string[][] }> = {
   // keeping an index inside 0..n-1 without a loop
   '3.7-E1': { skills: ['3.2.bounds'] },
+  // a mixed problem (Scenario E): min/max come back through pointers, the average through return.
+  // Test 3 prints only the pointer outputs, so the sub-skill every failed test shares can be singled out.
+  '2.7-M1': {
+    skills: ['2.2.write-through-param', '2.2.pointer-and-return', '2.4.pass-size'],
+    testSkills: [['2.2.write-through-param', '2.2.pointer-and-return'], ['2.2.pointer-and-return', '2.2.write-through-param'], ['2.2.write-through-param']],
+  },
 }
 
 /** Value of each cell expression just before main returns, by running an instrumented copy. */

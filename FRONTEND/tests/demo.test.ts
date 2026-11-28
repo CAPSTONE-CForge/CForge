@@ -1,7 +1,40 @@
 // Demo scenarios are built by replaying real submissions through the store, grader and engine.
 import { describe, expect, it } from 'vitest'
 import { boot, getState, submit } from '../src/state/store'
-import { launchDemo } from '../src/demo/scenarios'
+import { E_MISTAKE, launchDemo } from '../src/demo/scenarios'
+import { recommend } from '../src/adaptive'
+
+describe('demo scenarios A, B and E', () => {
+  it('A: strong 1.1/1.2 are verified with one Hard each, and weak 1.4 is prioritized before 1.3', async () => {
+    await boot()
+    expect(await launchDemo('A')).toBe('/')
+    const m = getState().model!
+    expect(m.objectives['1.1'].verifiedByHard).toBe(true)
+    expect(m.objectives['1.2'].verifiedByHard).toBe(true)
+    expect(m.objectives['1.4'].status).toBe('needs_development')
+    expect(recommend(m, getState().content!).objective).toBe('1.4')
+  })
+  it('B: Easy → Medium after two independent successes, back to Easy after two Medium failures', async () => {
+    await boot()
+    expect(await launchDemo('B')).toBe('/so/1.4')
+    const m = getState().model!
+    const kinds = m.decisions.filter((d) => d.objective === '1.4').map((d) => d.kind)
+    expect(kinds).toEqual(expect.arrayContaining(['increase_difficulty', 'easier_activities', 'explain_concept', 'interactive_demo']))
+    expect(m.objectives['1.4'].recommendedDifficulty).toBe('easy')
+    expect(m.remediation).toBeNull()
+  })
+  it('E: all technical objectives demonstrated; the mixed problem fails on one tagged sub-skill and only that one is revisited', async () => {
+    await boot()
+    expect(await launchDemo('E')).toBe('/activity/2.7-M1')
+    let s = getState()
+    for (const o of ['1.1', '1.6', '3.5', '2.2', '2.6']) expect(s.model!.objectives[o as '1.1'].status).toBe('demonstrated')
+    expect(s.evaluations['2.7-M1'].diagnosis).toMatchObject({ status: 'identified', subSkill: '2.2.write-through-param', signal: 'test' })
+    expect(s.model!.remediation).toBeNull() // first occurrence: a 2.7 mistake for now
+    await submit('2.7-M1', { kind: 'code', code: E_MISTAKE })
+    s = getState()
+    expect(s.model!.remediation).toMatchObject({ stage: 'confirm', subSkill: '2.2.write-through-param', originActivityId: '2.7-M1' })
+  })
+})
 
 describe('demo scenarios C and D', () => {
   it.each([

@@ -16,6 +16,7 @@ src/
   content/        objectives, sub-skills, error patterns, activity bank (DSL), items, labs, catalog builder
   services/       interfaces + mock (localStorage) + api (fetch, JWT) — chosen by VITE_API_MODE
   state/          client store (session, catalog, events, drafts, settings, derived model)
+  demo/           demo scenarios A–E, built by replaying real submissions (mock mode)
 ```
 
 ### Rules the code follows
@@ -60,9 +61,28 @@ Remediation stages: `confirm` (quick check) → `reinforce` → `resume` → `do
 - **superseded:** the resumed challenge failed on a different sub-skill, so a new remediation opens.
 
 While a remediation is active:
-- only its activities are open;
+- only its activities are open; practice already finished stays viewable, read-only;
 - the original challenge is read-only;
 - objectives that depend on the weak objective are locked.
+
+The mock evaluation service also refuses grading for a locked activity (`403`, contract E1), the same requirement the backend must meet.
+
+**When a remediation opens.** A failure is traced to a prerequisite sub-skill (or the sub-skill it is founded on). Then:
+- **Prerequisite not yet at Applying Independently:** the quick check opens at once.
+- **Prerequisite already applied:** the first occurrence is treated as a mistake in the current objective. If the same suspected sub-skill recurs within the next 2 attempts on that objective, the quick check opens; otherwise the watch expires.
+
+## Demo scenarios (src/demo)
+
+`scenarios.ts` defines A–E. Launching one registers a separate account tagged "Demo data — simulated student". Its history is built by replaying real submissions through the store, which calls the grader and the engine:
+- reference solutions, via `replay.ts`, which turns an activity's answer into a submission;
+- skill-check answers;
+- deliberate mistakes.
+
+No status is set directly. Demos need the mock content, so they run in mock mode only.
+
+## Performance
+
+Pages that use CodeMirror (Workspace, Labs, Diagnostic, Quick check) are lazy-loaded. The content with reference solutions (`content/server.ts`) is its own lazily loaded chunk, used only by the mock services.
 
 ## Switching to the backend
 

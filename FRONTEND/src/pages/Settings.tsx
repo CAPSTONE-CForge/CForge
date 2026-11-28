@@ -84,7 +84,6 @@ export default function Settings() {
                 }}>Launch scenario {d.id}</button>
               </div>
             ))}
-            <p className="text-xs text-slate-500 md:col-span-2">Scenarios A, B and E follow in Phase 7.</p>
           </div>
         )}
         {demoBusy && <p className="mt-2 text-sm" role="status">{demoBusy}</p>}
