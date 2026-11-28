@@ -71,6 +71,7 @@ test('Scenario E: a mixed problem fails on one tagged sub-skill and only that on
   await expect(banner).toContainText('writes *param, not param')
   await expect(banner).toContainText('Statistics in One Call')
   await page.goto('/#/integrated')
+  await page.getByRole('button', { name: /Why is SO .* locked?/ }).first().click()
   await expect(page.getByText('Locked while you reinforce “writes *param, not param”').first()).toBeVisible()
 })
 
