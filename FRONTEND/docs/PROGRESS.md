@@ -314,3 +314,30 @@ This phase added:
 - **Accessibility:** the pass was manual; no automated audit runs.
 - **Voiceover** reads step narration; it is not a separately timed script.
 - **Profile:** name and email are shown but can't be edited (that would need a contract change).
+
+---
+
+## UI pass (in progress) — design tokens, shared components, Workspace
+
+Visual direction: a calm paper-and-ink study tool. Colour carries meaning only (difficulty, competency status, errors, valid or invalid pointer arrows) and is always paired with text. Tokens live in `src/styles/tokens.css` (light and dark); the approved preview is `docs/ui/tokens.png` (dev-only route `#/tokens`, `npm run ui:shots` regenerates it). Before and after screenshots are in `docs/ui/before` and `docs/ui/after`.
+
+**New packages and why**
+
+| Package | Why |
+|---|---|
+| `@fontsource/ibm-plex-sans` (400, 500, 600) | Interface font, bundled (no CDN), Latin subset only |
+| `@fontsource/jetbrains-mono` (400, 500) | Code and memory cells, bundled |
+| `@radix-ui/react-dialog` | Accessible dialog (focus trap and restore, Esc): the confirm dialog, `Modal`, mobile navigation |
+| `@radix-ui/react-tabs` | Accessible tab list (arrow-key navigation) |
+| `@radix-ui/react-tooltip` | Names for icon-only controls |
+| `@radix-ui/react-dropdown-menu` | Account menu (profile and settings, sign out) |
+| `@radix-ui/react-popover` | The "what counts as independent or guided" explanation |
+| `@radix-ui/react-toggle` | Pressed-state buttons: theme, voiceover |
+| `sonner` | Non-blocking toasts: difficulty changed, reinforcement complete, errors, editor reset |
+| `vaul` | Mobile "Problem" drawer in the Workspace |
+| `@codemirror/language`, `@lezer/highlight` | Token-based editor syntax colours (already installed as dependencies of CodeMirror) |
+
+**Decision: the Workspace bottom panel is not a Vaul drawer.** In the Vaul version used (1.1.2), `modal={false}` is not passed to the underlying Radix dialog, so a "non-modal" drawer still marked the whole page `aria-hidden` and trapped focus. Browser tests caught it. The persistent panel (feedback, diagnostics, console) is a plain fixed region that peeks and expands; Vaul is kept for the modal mobile problem drawer.
+
+**Done:** tokens applied globally; shared classes and primitives rebuilt (Tabs, Modal, Tooltip, Notice, pills); token-based CodeMirror theme; Visualizer redesign (valid arrows solid, invalid dashed with the state in words, icon controls); app shell (sidebar, header, remediation banner, account menu); Workspace and tutor restyled (14px panel text).
+**Left:** Dashboard, Learning Path, Objective/Module, Labs, Analytics, Settings (each its own commit), then the `ux-audit` skill.

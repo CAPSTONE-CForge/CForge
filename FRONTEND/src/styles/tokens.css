@@ -1,0 +1,111 @@
+/* CForge design tokens — a calm paper-and-ink study tool.
+   Colour carries meaning only: difficulty, competency status, errors, valid/invalid pointer arrows.
+   Every text pair measures ≥ 4.5:1; strong borders (inputs, buttons) ≥ 3:1. */
+:root {
+  --canvas: #f6f7f9;
+  --surface: #ffffff;
+  --sunken: #eef0f4;
+  --line: #dde1e8;
+  --line-strong: #8a93a5;
+  --ink: #1b2230;
+  --ink-muted: #4c566a;
+  --ink-faint: #667085;
+  --accent: #2b4acb;
+  --accent-hover: #2340b0;
+  --accent-ink: #ffffff;
+  --accent-soft: #e8ecfb;
+  --error: #b42318;
+  --error-soft: #fdecea;
+  --ok: #1f7a4d;
+  --ok-soft: #e6f4ec;
+  --warn: #8a5300;
+  --warn-soft: #fbf0dc;
+  --shadow-overlay: 0 4px 16px rgba(16, 24, 40, 0.07);
+  --edge-light: none;
+}
+.dark {
+  --canvas: #0f1420;
+  --surface: #161c2a;
+  --sunken: #0b0f18;
+  --line: #262e40;
+  --line-strong: #66738f;
+  --ink: #e6e9f0;
+  --ink-muted: #a3adc2;
+  --ink-faint: #8591a8;
+  --accent: #8ba2ff;
+  --accent-hover: #a5b6ff;
+  --accent-ink: #0f1420;
+  --accent-soft: #1c2547;
+  --error: #ff8a80;
+  --error-soft: #3a1f24;
+  --ok: #5fd39a;
+  --ok-soft: #12301f;
+  --warn: #f0b04b;
+  --warn-soft: #33290f;
+  --shadow-overlay: none;
+  --edge-light: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Type: IBM Plex Sans for the interface, JetBrains Mono for code and memory. Weights 400 / 500 / 600 only. */
+:root {
+  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.cf-scope { font-family: var(--font-sans); font-size: 1rem; line-height: 1.55; color: var(--ink); background: var(--canvas); }
+.cf-mono { font-family: var(--font-mono); }
+.cf-meta { font-size: 0.75rem; line-height: 1.4; color: var(--ink-faint); }
+.cf-secondary { font-size: 0.875rem; line-height: 1.5; }
+.cf-h1 { font-size: 1.5rem; line-height: 1.2; font-weight: 600; }
+.cf-h2 { font-size: 1.125rem; line-height: 1.25; font-weight: 600; }
+.cf-label { font-size: 0.875rem; font-weight: 500; color: var(--ink-muted); }
+
+  .cf-card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--edge-light); }
+  .cf-well { background: var(--sunken); border: 1px solid var(--line); border-radius: 6px; }
+
+  .cf-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 40px; padding: 0 14px; border-radius: 6px; border: 1px solid transparent; font-size: 0.875rem; font-weight: 500; line-height: 1; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+  .cf-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+  .cf-btn-primary { background: var(--accent); color: var(--accent-ink); }
+  .cf-btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .cf-btn-secondary { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
+  .cf-btn-secondary:hover:not(:disabled) { background: var(--sunken); }
+  .cf-btn-ghost { background: transparent; color: var(--ink-muted); }
+  .cf-btn-ghost:hover:not(:disabled) { background: var(--sunken); color: var(--ink); }
+  .cf-btn-danger { background: var(--surface); color: var(--error); border-color: var(--error); }
+  .cf-btn-danger:hover:not(:disabled) { background: var(--error-soft); }
+
+  /* Competency status: dot (or ↻ for needs reinforcement) + the label, never colour alone. */
+  .cf-status { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 4px; border: 1px solid transparent; font-size: 0.875rem; font-weight: 500; line-height: 1.4; white-space: nowrap; }
+  .cf-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+  .cf-status[data-status='not_assessed'] { background: var(--sunken); color: var(--ink-muted); border-color: var(--line); }
+  .cf-status[data-status='not_assessed']::before { background: transparent; border: 1.5px solid currentColor; }
+  .cf-status[data-status='needs_development'] { background: var(--error-soft); color: var(--error); }
+  .cf-status[data-status='developing'] { background: var(--warn-soft); color: var(--warn); }
+  .cf-status[data-status='applying'] { background: var(--accent-soft); color: var(--accent); }
+  .cf-status[data-status='demonstrated'] { background: var(--ok-soft); color: var(--ok); }
+  .cf-status[data-status='needs_reinforcement'] { background: var(--surface); color: var(--warn); border-color: var(--warn); }
+  .cf-status[data-status='needs_reinforcement']::before { content: '↻'; width: auto; height: auto; background: none; font-size: 1em; line-height: 1; }
+
+  /* Difficulty: the word plus 1–3 filled dots, no hue of its own. */
+  .cf-diff { display: inline-flex; align-items: center; gap: 6px; font-size: 0.875rem; font-weight: 500; color: var(--ink-muted); }
+  .cf-diff i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--ink-faint); margin-right: -2px; }
+  .cf-diff i.on { background: var(--ink-muted); border-color: var(--ink-muted); }
+
+  /* Independent vs guided. */
+  .cf-try { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 4px; font-size: 0.875rem; font-weight: 500; line-height: 1.4; }
+  .cf-try[data-try='independent'] { background: var(--ok-soft); color: var(--ok); }
+  .cf-try[data-try='guided'] { background: var(--warn-soft); color: var(--warn); }
+
+  /* Notices: neutral panel, a coloured left edge, and always a text label. */
+  .cf-notice { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--notice, var(--line-strong)); border-radius: 6px; padding: 10px 14px; font-size: 0.875rem; line-height: 1.5; }
+  .cf-notice > b { display: block; font-weight: 600; color: var(--notice-ink, var(--ink)); }
+  .cf-notice[data-tone='info'] { --notice: var(--accent); --notice-ink: var(--accent); }
+  .cf-notice[data-tone='warn'] { --notice: var(--warn); --notice-ink: var(--warn); }
+  .cf-notice[data-tone='error'] { --notice: var(--error); --notice-ink: var(--error); }
+  .cf-notice[data-tone='ok'] { --notice: var(--ok); --notice-ink: var(--ok); }
+
+/* Visible keyboard focus everywhere. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-btn { transition: none; }
+}

@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import * as Toggle from '@radix-ui/react-toggle'
 import type { Snapshot, VarView } from '../engine/c/interpreter'
 import { hex } from '../engine/c/interpreter'
 import { getState, saveSettings, useApp } from '../state/store'
+import { Icon, type IconName } from './icons'
+import { Tip } from './primitives'
 
 export function speak(text: string) {
   const s = getState().settings.voice
@@ -17,48 +20,71 @@ export function stopSpeech() {
   try { window.speechSynthesis?.cancel() } catch { /* ignore */ }
 }
 
-function Cell({ v, depth = 0 }: { v: VarView; depth?: number }) {
-  const changed = v.changed ? 'changed' : ''
+/** Plain-words state for a pointer cell, so validity is never carried by colour alone. */
+const PTR_WORD: Partial<Record<NonNullable<VarView['ptrState']>, string>> = { null: 'NULL', uninit: 'uninitialized', dangling: 'invalid: dangling', freed: 'invalid: freed', invalid: 'invalid address' }
+
+function Value({ v }: { v: VarView }) {
+  const bad = v.ptrState === 'dangling' || v.ptrState === 'freed' || v.ptrState === 'invalid' || (v.kind === 'ptr' && v.uninit)
+  const attrs = v.kind === 'ptr' && v.ptr !== undefined && v.ptr !== 0 ? { 'data-ptr': v.ptr, 'data-pstate': v.ptrState } : {}
+  const text = v.kind === 'ptr' ? (v.display === 'NULL' ? 'NULL' : v.uninit ? '?' : v.display) : v.display
+  return (
+    <div className="min-w-0">
+      <div
+        data-addr={v.addr}
+        {...attrs}
+        className={`code relative inline-block min-w-[4.5rem] rounded border px-2 py-1 text-[13px] ${v.uninit ? 'border-dashed border-line-strong text-ink-faint' : bad ? 'border-error bg-error-soft text-error' : 'border-line-strong bg-sunken text-ink'} ${v.changed ? 'changed' : ''}`}
+      >
+        {text}{v.changed && <span className="sr-only"> (changed)</span>}
+      </div>
+      <div className={`code mt-0.5 text-xs ${bad ? 'text-error' : 'text-ink-faint'}`}>
+        {hex(v.addr)}
+        {v.ptrLabel && v.ptrState === 'ok' ? ` → ${v.ptrLabel}` : v.ptrState && PTR_WORD[v.ptrState] ? ` · ${PTR_WORD[v.ptrState]}` : ''}
+      </div>
+    </div>
+  )
+}
+
+function Cell({ v }: { v: VarView }) {
   if (v.kind === 'arr' || v.kind === 'struct') {
     return (
       <div className="min-w-0">
-        <div className="flex items-baseline gap-2 text-[11px]">
-          <span className="code font-semibold">{v.name}</span>
-          <span className="text-slate-400">{v.type}</span>
-          {v.str !== undefined && <span className="code text-emerald-700 dark:text-emerald-400">"{v.str}"</span>}
+        <div className="flex items-baseline gap-2">
+          <span className="code text-[13px] font-medium">{v.name}</span>
+          <span className="code text-xs text-ink-faint">{v.type}</span>
+          {v.str !== undefined && <span className="code text-[13px] text-ok">"{v.str}"</span>}
         </div>
-        <div className={`mt-1 flex ${v.kind === 'arr' ? 'flex-row flex-wrap' : 'flex-col'} gap-1`}>
+        <div className={`mt-1 flex gap-1 ${v.kind === 'arr' ? 'flex-row flex-wrap' : 'flex-col'}`}>
           {v.children!.map((c, i) =>
             c.kind === 'arr' || c.kind === 'struct' ? (
-              <div key={i} className="rounded border border-slate-200 p-1 dark:border-slate-700"><Cell v={c} depth={depth + 1} /></div>
+              <div key={i} className="rounded border border-line p-1"><Cell v={c} /></div>
             ) : (
               <div key={i} className="flex flex-col items-center">
-                <div data-addr={c.addr} {...(c.kind === 'ptr' && c.ptr !== undefined && c.ptrState === 'ok' ? { 'data-ptr': c.ptr, 'data-pstate': c.ptrState } : {})} className={`code min-w-[2.6rem] rounded border px-1.5 py-1 text-center text-[12px] ${c.uninit ? 'border-dashed border-slate-300 text-slate-400 dark:border-slate-600' : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-950'} ${c.changed ? 'changed' : ''}`}>
+                <div
+                  data-addr={c.addr}
+                  {...(c.kind === 'ptr' && c.ptr !== undefined && c.ptrState === 'ok' ? { 'data-ptr': c.ptr, 'data-pstate': c.ptrState } : {})}
+                  className={`code min-w-[2.6rem] rounded border px-1.5 py-1 text-center text-[13px] ${c.uninit ? 'border-dashed border-line-strong text-ink-faint' : 'border-line-strong bg-sunken'} ${c.changed ? 'changed' : ''}`}
+                >
                   {c.kind === 'ptr' ? (c.display === 'NULL' ? 'NULL' : c.uninit ? '?' : '•') : c.display}
                 </div>
-                <span className="code text-[9px] text-slate-400">{c.name}</span>
+                <span className="code text-xs text-ink-faint">{c.name}</span>
               </div>
             ),
           )}
         </div>
-        <div className="code text-[9px] text-slate-400">{hex(v.addr)}</div>
+        <div className="code text-xs text-ink-faint">{hex(v.addr)}</div>
       </div>
     )
   }
-  const ptrAttrs = v.kind === 'ptr' && v.ptr !== undefined && v.ptr !== 0 ? { 'data-ptr': v.ptr, 'data-pstate': v.ptrState } : {}
-  const bad = v.ptrState === 'dangling' || v.ptrState === 'freed' || v.ptrState === 'invalid' || (v.kind === 'ptr' && v.uninit)
   return (
-    <div className="flex items-center gap-2">
-      <div className="w-24 shrink-0 text-right leading-tight">
-        <div className="code truncate text-[12px] font-semibold" title={v.name}>{v.isParam && <span className="mr-1 rounded bg-violet-100 px-1 text-[9px] font-bold text-violet-700 dark:bg-violet-900 dark:text-violet-200">param</span>}{v.name}</div>
-        <div className="truncate text-[10px] text-slate-400" title={v.type}>{v.type}</div>
-      </div>
-      <div className="flex flex-col">
-        <div data-addr={v.addr} {...ptrAttrs} className={`code relative min-w-[4.5rem] rounded-md border px-2 py-1 text-[12.5px] ${v.uninit ? 'border-dashed border-slate-300 text-slate-400 dark:border-slate-600' : bad ? 'border-rose-400 bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300' : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-950'} ${changed}`}>
-          {v.kind === 'ptr' ? (v.display === 'NULL' ? <span className="text-slate-500">NULL ⏚</span> : v.uninit ? <span className="text-rose-500">? garbage</span> : <span>{v.display}</span>) : v.display}
+    <div className="flex items-start gap-3">
+      <div className="w-28 shrink-0 text-right leading-tight">
+        <div className="code truncate text-[13px] font-medium" title={v.name}>
+          {v.isParam && <span className="mr-1 rounded border border-line px-1 text-xs font-normal text-ink-muted">param</span>}
+          {v.name}
         </div>
-        <div className="code text-[9px] text-slate-400">{hex(v.addr)}{v.ptrLabel && v.ptrState === 'ok' ? ` → ${v.ptrLabel}` : v.ptrState === 'dangling' ? ' → dead frame' : v.ptrState === 'freed' ? ' → freed block' : ''}</div>
+        <div className="code truncate text-xs text-ink-faint" title={v.type}>{v.type}</div>
       </div>
+      <Value v={v} />
     </div>
   )
 }
@@ -73,13 +99,13 @@ function Arrows({ root, dep }: { root: React.RefObject<HTMLDivElement | null>; d
       const base = el.getBoundingClientRect()
       const out: { d: string; bad: boolean }[] = []
       el.querySelectorAll<HTMLElement>('[data-ptr]').forEach((src) => {
-        const ptr = src.dataset.ptr!
-        const tgt = el.querySelector<HTMLElement>(`[data-addr="${ptr}"]`)
+        const tgt = el.querySelector<HTMLElement>(`[data-addr="${src.dataset.ptr}"]`)
         if (!tgt || tgt === src) return
         const a = src.getBoundingClientRect()
         const b = tgt.getBoundingClientRect()
         const x1 = a.right - base.left, y1 = a.top + a.height / 2 - base.top
-        let x2 = b.left - base.left, y2 = b.top + b.height / 2 - base.top
+        let x2 = b.left - base.left
+        const y2 = b.top + b.height / 2 - base.top
         let d: string
         if (x2 > x1 + 12) d = `M${x1},${y1} C${x1 + 40},${y1} ${x2 - 40},${y2} ${x2},${y2}`
         else {
@@ -100,11 +126,11 @@ function Arrows({ root, dep }: { root: React.RefObject<HTMLDivElement | null>; d
   return (
     <svg className="pointer-events-none absolute left-0 top-0" width={size.w} height={size.h} aria-hidden>
       <defs>
-        <marker id="cf-ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" className="fill-brand-600 dark:fill-brand-400" /></marker>
-        <marker id="cf-ahr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#e11d48" /></marker>
+        <marker id="cf-ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" style={{ fill: 'var(--accent)' }} /></marker>
+        <marker id="cf-ahr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" style={{ fill: 'var(--error)' }} /></marker>
       </defs>
       {paths.map((p, i) => (
-        <path key={i} d={p.d} fill="none" strokeWidth={2} className={p.bad ? '' : 'stroke-brand-600 dark:stroke-brand-400'} stroke={p.bad ? '#e11d48' : undefined} strokeDasharray={p.bad ? '5 4' : undefined} markerEnd={`url(#${p.bad ? 'cf-ahr' : 'cf-ah'})`} />
+        <path key={i} d={p.d} fill="none" strokeWidth={2} strokeDasharray={p.bad ? '5 4' : undefined} markerEnd={`url(#${p.bad ? 'cf-ahr' : 'cf-ah'})`} style={{ stroke: p.bad ? 'var(--error)' : 'var(--accent)' }} />
       ))}
     </svg>
   )
@@ -113,48 +139,48 @@ function Arrows({ root, dep }: { root: React.RefObject<HTMLDivElement | null>; d
 export function MemoryView({ snap }: { snap: Snapshot }) {
   const root = useRef<HTMLDivElement>(null)
   return (
-    <div ref={root} className="relative grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+    <div ref={root} className="relative grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
       <div>
-        <div className="label mb-2">Stack (call frames)</div>
+        <h3 className="mb-2 text-sm font-medium text-ink-muted">Call stack</h3>
         <div className="space-y-2">
           {snap.globals.length > 0 && (
-            <div className="rounded-lg border border-slate-200 p-2 dark:border-slate-700">
-              <div className="mb-1 text-[11px] font-semibold text-slate-500">Globals / static</div>
-              <div className="space-y-1.5">{snap.globals.map((v) => <Cell key={v.addr} v={v} />)}</div>
+            <div className="rounded-md border border-line p-2.5">
+              <div className="mb-1.5 text-sm font-medium text-ink-muted">Globals and static</div>
+              <div className="space-y-2">{snap.globals.map((v) => <Cell key={v.addr} v={v} />)}</div>
             </div>
           )}
           {snap.frames.map((f, i) => {
             const active = i === snap.frames.length - 1
             return (
-              <div key={f.id} className={`rounded-lg border p-2 ${active ? 'border-brand-400 bg-brand-50/60 shadow-sm dark:border-brand-500 dark:bg-brand-950/40' : 'border-slate-200 opacity-80 dark:border-slate-700'}`}>
-                <div className="mb-1.5 flex items-center justify-between text-[11px]">
-                  <span className="code font-bold">{f.fn}()</span>
-                  <span className="text-slate-400">{active ? 'running' : 'waiting'}{f.retVal !== undefined ? ` · returns ${f.retVal}` : ''}</span>
+              <div key={f.id} className={`rounded-md border bg-surface p-2.5 ${active ? 'border-line-strong shadow-[-3px_0_0_var(--accent)]' : 'border-line'}`} data-testid={active ? 'active-frame' : undefined}>
+                <div className="mb-2 flex items-baseline justify-between gap-2">
+                  <span className="code text-[13px] font-medium">{f.fn}()</span>
+                  <span className="text-xs text-ink-faint">{active ? 'running' : 'waiting'}{f.retVal !== undefined ? ` · returns ${f.retVal}` : ''}</span>
                 </div>
-                {f.vars.length === 0 ? <div className="text-[11px] italic text-slate-400">no variables yet</div> : <div className="space-y-1.5">{f.vars.map((v) => <Cell key={v.addr + v.name} v={v} />)}</div>}
+                {f.vars.length === 0 ? <div className="text-sm italic text-ink-faint">no variables yet</div> : <div className="space-y-2">{f.vars.map((v) => <Cell key={v.addr + v.name} v={v} />)}</div>}
               </div>
             )
           })}
         </div>
       </div>
       <div>
-        <div className="label mb-2">Heap (malloc)</div>
+        <h3 className="mb-2 text-sm font-medium text-ink-muted">Heap (malloc)</h3>
         {snap.heap.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-300 p-3 text-[11px] text-slate-400 dark:border-slate-700">No heap blocks</div>
+          <div className="rounded-md border border-dashed border-line-strong p-3 text-sm text-ink-faint">No heap blocks</div>
         ) : (
           <div className="space-y-2">
             {snap.heap.map((h) => (
-              <div key={h.addr} className={`rounded-lg border p-2 ${h.alive ? 'border-violet-300 dark:border-violet-700' : 'border-dashed border-rose-300 opacity-60 dark:border-rose-800'}`}>
-                <div className="mb-1 flex justify-between text-[11px]"><span className="code font-semibold">block {h.label}</span><span className="text-slate-400">{h.size} B {h.alive ? '' : '· freed'}</span></div>
+              <div key={h.addr} className={`rounded-md border p-2.5 ${h.alive ? 'border-line-strong bg-surface' : 'border-dashed border-line-strong text-ink-muted'}`}>
+                <div className="mb-1.5 flex justify-between gap-2 text-[13px]"><span className="code font-medium">block {h.label}</span><span className="text-xs text-ink-faint">{h.size} B{h.alive ? '' : ' · freed'}</span></div>
                 <div className="flex flex-wrap gap-1">
                   {h.cells.map((c, i) => (
                     <div key={i} className="flex flex-col items-center">
-                      <div data-addr={c.addr} className={`code min-w-[2.4rem] rounded border px-1 py-0.5 text-center text-[11px] ${c.uninit ? 'border-dashed border-slate-300 text-slate-400' : 'border-violet-300 bg-white dark:border-violet-700 dark:bg-slate-950'} ${c.changed ? 'changed' : ''}`}>{c.kind === 'ptr' ? '•' : c.display}</div>
-                      <span className="code text-[9px] text-slate-400">{c.name}</span>
+                      <div data-addr={c.addr} className={`code min-w-[2.4rem] rounded border px-1 py-0.5 text-center text-[13px] ${c.uninit ? 'border-dashed border-line-strong text-ink-faint' : 'border-line-strong bg-sunken'} ${c.changed ? 'changed' : ''}`}>{c.kind === 'ptr' ? '•' : c.display}</div>
+                      <span className="code text-xs text-ink-faint">{c.name}</span>
                     </div>
                   ))}
                 </div>
-                <div className="code mt-0.5 text-[9px] text-slate-400">{hex(h.addr)}{h.elemType ? ` · ${h.elemType}[]` : ''}</div>
+                <div className="code mt-0.5 text-xs text-ink-faint">{hex(h.addr)}{h.elemType ? ` · ${h.elemType}[]` : ''}</div>
               </div>
             ))}
           </div>
@@ -162,6 +188,14 @@ export function MemoryView({ snap }: { snap: Snapshot }) {
       </div>
       <Arrows root={root} dep={snap} />
     </div>
+  )
+}
+
+function IconButton({ label, icon, onClick, disabled }: { label: string; icon: IconName; onClick: () => void; disabled?: boolean }) {
+  return (
+    <Tip label={label}>
+      <button className="btn btn-outline btn-sm w-8 px-0" aria-label={label} onClick={onClick} disabled={disabled}><Icon name={icon} size={16} /></button>
+    </Tip>
   )
 }
 
@@ -180,34 +214,51 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
   }, [playing, step, snaps.length, speed, voice, setStep])
   useEffect(() => { if (snap && voice) speak(snap.narration.join('. ')) }, [snap, voice])
   useEffect(() => () => stopSpeech(), [])
-  if (!snap) return <div className="text-sm text-slate-500">Run your code to see the execution.</div>
-  const btn = 'btn-outline btn-sm px-2'
+  if (!snap) return <div className="text-sm text-ink-muted">Run your code to see the execution.</div>
+  const isError = snap.kind === 'error'
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-1.5">
-        <button className={btn} onClick={() => setStep(0)} aria-label="First step" title="First">⏮</button>
-        <button className={btn} onClick={() => setStep(Math.max(0, step - 1))} aria-label="Previous step" title="Previous">◀</button>
-        {playing ? <button className={btn} onClick={() => setPlaying(false)} aria-label="Pause">⏸ Pause</button> : <button className={btn} onClick={() => { if (step >= snaps.length - 1) setStep(0); setPlaying(true) }} aria-label="Play">▶ Play</button>}
-        <button className={btn} onClick={() => setStep(Math.min(snaps.length - 1, step + 1))} aria-label="Next step" title="Next">▶</button>
-        <button className={btn} onClick={() => setStep(snaps.length - 1)} aria-label="Last step" title="Last">⏭</button>
-        <button className={btn} onClick={() => { setStep(0); setPlaying(true) }} aria-label="Replay" title="Replay">↺</button>
-        <select className="input w-auto py-1 text-xs" value={speed} onChange={(e) => setSpeed(+e.target.value)} aria-label="Playback speed">
+        <IconButton label="First step" icon="first" onClick={() => setStep(0)} />
+        <IconButton label="Previous step" icon="prev" onClick={() => setStep(Math.max(0, step - 1))} />
+        <Tip label={playing ? 'Pause' : 'Play'}>
+          <button className="btn btn-outline btn-sm w-8 px-0" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (playing) setPlaying(false); else { if (step >= snaps.length - 1) setStep(0); setPlaying(true) } }}><Icon name={playing ? 'pause' : 'play'} size={16} /></button>
+        </Tip>
+        <IconButton label="Next step" icon="next" onClick={() => setStep(Math.min(snaps.length - 1, step + 1))} />
+        <IconButton label="Last step" icon="last" onClick={() => setStep(snaps.length - 1)} />
+        <IconButton label="Replay" icon="replay" onClick={() => { setStep(0); setPlaying(true) }} />
+        <select className="input !min-h-8 !w-auto !py-0 text-sm" value={speed} onChange={(e) => setSpeed(+e.target.value)} aria-label="Playback speed">
           {[0.5, 1, 1.5, 2].map((s) => <option key={s} value={s}>{s}×</option>)}
         </select>
-        <button className={`${btn} ${voice ? 'border-brand-500 text-brand-700 dark:text-brand-300' : ''}`} onClick={() => { if (voice) stopSpeech(); void saveSettings({ voice: { ...voiceSetting, enabled: !voiceSetting.enabled } }) }} disabled={!voiceAllowed} aria-pressed={voice} aria-label="Voiceover" title={voiceAllowed ? 'Voiceover (browser text-to-speech)' : 'Voiceover is off for Hard activities'}>{voice ? '🔊 Voice on' : voiceAllowed ? '🔈 Voice off' : '🔇 No voice (Hard)'}</button>
-        {voice && <select className="input w-auto py-1 text-xs" value={rate} onChange={(e) => void saveSettings({ voice: { ...voiceSetting, rate: +e.target.value } })} aria-label="Voice rate">{[0.8, 1, 1.2, 1.5].map((r) => <option key={r} value={r}>voice {r}×</option>)}</select>}
-        <span className="ml-auto text-xs text-slate-500">Step {step + 1} / {snaps.length}</span>
+        <Tip label={voiceAllowed ? (voice ? 'Voiceover on' : 'Voiceover off') : 'No voiceover on Hard activities'}>
+          <Toggle.Root
+            pressed={voice}
+            disabled={!voiceAllowed}
+            onPressedChange={(p) => { if (!p) stopSpeech(); void saveSettings({ voice: { ...voiceSetting, enabled: p } }) }}
+            aria-label="Voiceover"
+            className="btn btn-outline btn-sm gap-1.5 data-[state=on]:border-accent data-[state=on]:bg-accent-soft data-[state=on]:text-accent"
+          >
+            <Icon name={voice ? 'volume' : 'mute'} size={16} />
+            <span>{voiceAllowed ? (voice ? 'Voice on' : 'Voice off') : 'No voice (Hard)'}</span>
+          </Toggle.Root>
+        </Tip>
+        {voice && (
+          <select className="input !min-h-8 !w-auto !py-0 text-sm" value={rate} onChange={(e) => void saveSettings({ voice: { ...voiceSetting, rate: +e.target.value } })} aria-label="Voice rate">
+            {[0.8, 1, 1.2, 1.5].map((r) => <option key={r} value={r}>voice {r}×</option>)}
+          </select>
+        )}
+        <span className="ml-auto text-sm text-ink-muted" data-testid="step-count">Step {step + 1} of {snaps.length}</span>
       </div>
-      <input type="range" min={0} max={snaps.length - 1} value={step} onChange={(e) => setStep(+e.target.value)} aria-label="Execution step" className="w-full accent-brand-600" />
-      <div className={`rounded-lg border px-3 py-2 text-sm ${snap.kind === 'error' ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-100' : 'border-brand-200 bg-brand-50 text-brand-900 dark:border-brand-900 dark:bg-brand-950/50 dark:text-brand-100'}`} aria-live="polite">
-        <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide opacity-70">Line {snap.line} · in {snap.fn}() · simulated AI narration</div>
-        {snap.narration.length ? snap.narration.map((n, i) => <div key={i}>{n}</div>) : <div className="opacity-70">Executed line {snap.line}.</div>}
+      <input type="range" min={0} max={snaps.length - 1} value={step} onChange={(e) => setStep(+e.target.value)} aria-label="Execution step" className="w-full accent-[var(--accent)]" />
+      <div className="cf-notice" data-tone={isError ? 'error' : 'info'} aria-live="polite">
+        <b>Line {snap.line} · in {snap.fn}() · simulated narration</b>
+        {snap.narration.length ? snap.narration.map((n, i) => <div key={i}>{n}</div>) : <div className="text-ink-muted">Executed line {snap.line}.</div>}
       </div>
-      {truncated && <div className="text-[11px] text-amber-600">Only the first {snaps.length} steps are recorded for display.</div>}
+      {truncated && <div className="text-sm text-warn">Only the first {snaps.length} steps are recorded for display.</div>}
       <div className="scroll-thin min-h-0 flex-1 overflow-auto pr-1"><MemoryView snap={snap} /></div>
       <div>
-        <div className="label mb-1">Console output</div>
-        <pre className="code scroll-thin max-h-28 overflow-auto rounded-lg bg-slate-900 p-2 text-[12px] text-slate-100">{snap.out || <span className="text-slate-500">(nothing printed yet)</span>}</pre>
+        <div className="mb-1 text-sm font-medium text-ink-muted">Console output</div>
+        <pre className="code scroll-thin max-h-28 overflow-auto rounded-md border border-line bg-sunken p-2 text-[13px]">{snap.out || <span className="text-ink-faint">(nothing printed yet)</span>}</pre>
       </div>
     </div>
   )
@@ -215,11 +266,11 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
 
 export function Transcript({ snaps, step, setStep }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void }) {
   return (
-    <ol className="scroll-thin max-h-[60vh] space-y-1 overflow-auto text-[12.5px]">
+    <ol className="scroll-thin max-h-[60vh] space-y-0.5 overflow-auto text-sm">
       {snaps.map((s, i) => (
         <li key={i}>
-          <button onClick={() => setStep(i)} className={`w-full rounded px-2 py-1 text-left ${i === step ? 'bg-brand-50 dark:bg-brand-950' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
-            <span className="code mr-2 text-[10px] text-slate-400">L{s.line}</span>
+          <button onClick={() => setStep(i)} aria-current={i === step ? 'step' : undefined} className={`w-full rounded px-2 py-1.5 text-left ${i === step ? 'bg-accent-soft text-ink' : 'hover:bg-sunken'}`}>
+            <span className="code mr-2 text-xs text-ink-faint">L{s.line}</span>
             {s.narration.join(' ') || `Executed line ${s.line}`}
           </button>
         </li>

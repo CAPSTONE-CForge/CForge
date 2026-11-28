@@ -4,7 +4,18 @@ import { cpp } from '@codemirror/lang-cpp'
 import { EditorState, StateEffect, StateField, RangeSetBuilder } from '@codemirror/state'
 import { Decoration, type DecorationSet, keymap } from '@codemirror/view'
 import { indentWithTab } from '@codemirror/commands'
-import { oneDark } from '@codemirror/theme-one-dark'
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { tags as t } from '@lezer/highlight'
+
+// Syntax colours come from the design tokens, so light and dark need no separate theme.
+const highlight = HighlightStyle.define([
+  { tag: [t.keyword, t.controlKeyword, t.definitionKeyword, t.modifier], color: 'var(--accent)' },
+  { tag: [t.typeName, t.standard(t.typeName)], color: 'var(--ink)', fontWeight: '500' },
+  { tag: [t.string, t.character], color: 'var(--ok)' },
+  { tag: [t.number, t.bool, t.null], color: 'var(--warn)' },
+  { tag: [t.comment, t.lineComment, t.blockComment], color: 'var(--ink-faint)', fontStyle: 'italic' },
+  { tag: [t.processingInstruction, t.meta], color: 'var(--ink-muted)' },
+])
 
 const setLines = StateEffect.define<{ hl?: number; err?: number }>()
 const lineField = StateField.define<DecorationSet>({
@@ -28,7 +39,7 @@ const lineField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 })
 
-export default function Editor({ value, onChange, readOnly, dark, hlLine, errLine, height = '100%' }: { value: string; onChange?: (v: string) => void; readOnly?: boolean; dark?: boolean; hlLine?: number; errLine?: number; height?: string }) {
+export default function Editor({ value, onChange, readOnly, hlLine, errLine, height = '100%' }: { value: string; onChange?: (v: string) => void; readOnly?: boolean; /** ignored: the theme follows the CSS variables */ dark?: boolean; hlLine?: number; errLine?: number; height?: string }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const cb = useRef(onChange)
@@ -46,7 +57,7 @@ export default function Editor({ value, onChange, readOnly, dark, hlLine, errLin
           EditorState.readOnly.of(!!readOnly),
           EditorView.editable.of(!readOnly),
           EditorView.updateListener.of((u) => { if (u.docChanged) cb.current?.(u.state.doc.toString()) }),
-          ...(dark ? [oneDark] : []),
+          syntaxHighlighting(highlight),
           EditorView.theme({ '&': { height } }),
         ],
       }),
@@ -54,7 +65,7 @@ export default function Editor({ value, onChange, readOnly, dark, hlLine, errLin
     view.current = v
     return () => v.destroy()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readOnly, dark])
+  }, [readOnly])
   useEffect(() => {
     const v = view.current
     if (v && v.state.doc.toString() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } })

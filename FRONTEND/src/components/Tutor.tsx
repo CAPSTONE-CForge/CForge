@@ -52,7 +52,7 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
   }
   return (
     <div className="space-y-3 text-sm">
-      <Notice tone="violet" title={mode === 'mock' ? 'AI tutor (simulated, rule-based)' : 'AI tutor'}>
+      <Notice tone="sky" title={mode === 'mock' ? 'AI tutor (simulated, rule-based)' : 'AI tutor'}>
         {mode === 'mock' ? 'Explanations come from rules applied to your code, the compiler messages and the execution steps — no AI model is connected. ' : ''}It never writes corrected code or shows the expected answer.
       </Notice>
       <div>
@@ -64,15 +64,15 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
             {([1, 2, 3] as const).filter((l) => l <= max).map((l) => {
               const h = hints.find((x) => x.level === l)
               return (
-                <div key={l} className={`rounded-lg border ${h ? 'border-violet-200 bg-violet-50/60 dark:border-violet-900 dark:bg-violet-950/40' : 'border-slate-200 dark:border-slate-700'}`}>
+                <div key={l} className={`rounded-lg border ${h ? 'border-line-strong bg-surface' : 'border-line'}`}>
                   {h ? (
                     <div className="p-2.5">
-                      <div className="mb-0.5 text-xs font-semibold text-violet-700 dark:text-violet-300">{h.title}</div>
+                      <div className="mb-0.5 text-sm font-semibold">{h.title}</div>
                       <div>{h.text}</div>
                       <button className="btn-ghost btn-sm mt-1 px-1" onClick={() => speak(h.text)}>🔈 Read aloud</button>
                     </div>
                   ) : (
-                    <button disabled={readOnly || (l > 1 && !hints.some((x) => x.level === l - 1) && opened < l - 1)} className="min-h-[44px] w-full p-2.5 text-left text-xs font-medium text-slate-600 disabled:opacity-40 dark:text-slate-300" onClick={() => open(l)}>
+                    <button disabled={readOnly || (l > 1 && !hints.some((x) => x.level === l - 1) && opened < l - 1)} className="min-h-[44px] w-full p-2.5 text-left text-sm font-medium text-ink-muted disabled:opacity-40" onClick={() => open(l)}>
                       {opened >= l ? `Show level ${l} hint again` : `Open level ${l} hint (${LEVEL_LABEL[l]})`} — using hints makes this try guided
                     </button>
                   )}
@@ -85,16 +85,16 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
       <div>
         <div className="label mb-1.5">Ask the tutor</div>
         {hard ? (
-          <p className="text-xs text-slate-500">Tutor questions are off while you work on a Hard activity. After a failed submission you will see which sub-skill to look at.</p>
+          <p className="text-sm text-ink-muted">Tutor questions are off while you work on a Hard activity. After a failed submission you will see which sub-skill to look at.</p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {QUESTIONS.map((q) => <button key={q.id} className="btn-outline btn-sm min-h-[44px]" onClick={() => ask(q.id)}>{q.label}</button>)}
           </div>
         )}
-        {answer && !hard && <div className="mt-2 rounded-lg bg-slate-50 p-2.5 dark:bg-slate-800" aria-live="polite">{answer}</div>}
+        {answer && !hard && <div className="mt-2 rounded-md border border-line bg-sunken p-2.5" aria-live="polite">{answer}</div>}
       </div>
       {err && <Notice tone="rose">{err}</Notice>}
-      <div className="text-xs text-slate-500">Concept reference: <Link className="text-brand-600 underline" to={`/so/${a.objective}`}>SO {a.objective} overview</Link></div>
+      <div className="text-sm text-ink-muted">Concept reference: <Link className="text-accent underline" to={`/so/${a.objective}`}>SO {a.objective} overview</Link></div>
     </div>
   )
 }

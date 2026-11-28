@@ -13,5 +13,5 @@
     "jsx": "react-jsx",
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["scripts", "tests", "e2e", "vitest.config.ts", "playwright.config.ts", "src/vite-env.d.ts"]
+  "include": ["scripts", "tests", "e2e", "ui-shots", "playwright.ui.config.ts", "vitest.config.ts", "playwright.config.ts", "src/vite-env.d.ts"]
 }
