@@ -1,3 +1,4 @@
+import { Mark } from '../components/icons'
 import { useState } from 'react'
 import type { Difficulty, ModuleId, ObjectiveId } from '../services/api/types'
 import { useApp } from '../state/store'
@@ -142,7 +143,7 @@ export function ObjectivePage({ so }: { so: ObjectiveId }) {
           <div className="space-y-2 p-5">
             <h3 className="font-semibold">What you will develop</h3>
             <p className="text-[15px] text-ink-muted">{obj.what}</p>
-            <ul className="space-y-1 text-[15px]">{obj.competencies.map((c) => <li key={c}>✓ {c}</li>)}</ul>
+            <ul className="space-y-1 text-[15px]">{obj.competencies.map((c) => <li key={c}><Mark ok />{c}</li>)}</ul>
           </div>
           <div className="space-y-2 p-5"><h3 className="font-semibold">Why it matters</h3><p className="text-[15px] text-ink-muted">{obj.why}</p></div>
           <div className="space-y-2 p-5">

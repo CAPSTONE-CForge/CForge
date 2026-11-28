@@ -2,6 +2,7 @@
    Colour carries meaning only: difficulty, competency status, errors, valid/invalid pointer arrows.
    Every text pair measures ≥ 4.5:1; strong borders (inputs, buttons) ≥ 3:1. */
 :root {
+  --icon-refresh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5'/%3E%3C/svg%3E");
   --canvas: #f6f7f9;
   --surface: #ffffff;
   --sunken: #eef0f4;
@@ -73,7 +74,7 @@
   .cf-btn-danger { background: var(--surface); color: var(--error); border-color: var(--error); }
   .cf-btn-danger:hover:not(:disabled) { background: var(--error-soft); }
 
-  /* Competency status: dot (or ↻ for needs reinforcement) + the label, never colour alone. */
+  /* Competency status: dot (or a refresh line icon for needs reinforcement) + the label, never colour alone. */
   .cf-status { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 4px; border: 1px solid transparent; font-size: 0.875rem; font-weight: 500; line-height: 1.4; white-space: nowrap; }
   .cf-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
   .cf-status[data-status='not_assessed'] { background: var(--sunken); color: var(--ink-muted); border-color: var(--line); }
@@ -83,7 +84,7 @@
   .cf-status[data-status='applying'] { background: var(--accent-soft); color: var(--accent); }
   .cf-status[data-status='demonstrated'] { background: var(--ok-soft); color: var(--ok); }
   .cf-status[data-status='needs_reinforcement'] { background: var(--surface); color: var(--warn); border-color: var(--warn); }
-  .cf-status[data-status='needs_reinforcement']::before { content: '↻'; width: auto; height: auto; background: none; font-size: 1em; line-height: 1; }
+  .cf-status[data-status='needs_reinforcement']::before { width: 12px; height: 12px; border-radius: 0; background: currentColor; -webkit-mask: var(--icon-refresh) center / contain no-repeat; mask: var(--icon-refresh) center / contain no-repeat; }
 
   /* Difficulty: the word plus 1–3 filled dots, no hue of its own. */
   .cf-diff { display: inline-flex; align-items: center; gap: 6px; font-size: 0.875rem; font-weight: 500; color: var(--ink-muted); }

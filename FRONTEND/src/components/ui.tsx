@@ -137,7 +137,7 @@ export function ActivityRow({ title, to, lockedReason, kind, state, recommended,
   title: string; to?: string; lockedReason?: string; kind: string
   state: 'independent' | 'guided' | 'tried' | 'new'; recommended?: boolean; submissions: number
 }) {
-  const stateText = { independent: '✓ Passed · independent', guided: '✓ Passed · with guidance', tried: 'Tried, not passed yet', new: 'Not started' }[state]
+  const stateText = { independent: 'Passed · independent', guided: 'Passed · with guidance', tried: 'Tried, not passed yet', new: 'Not started' }[state]
   return (
     <li className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5">
       <div className="min-w-0 flex-1">
@@ -160,7 +160,7 @@ export function RemediationSteps({ stage }: { stage: string }) {
     <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" aria-label="Reinforcement steps">
       {REMEDIATION_STEPS.map((s, i) => (
         <li key={s} className={i === at ? 'font-semibold text-ink' : i < at ? 'text-ink-muted' : 'text-ink-faint'} aria-current={i === at ? 'step' : undefined}>
-          {i < at ? '✓ ' : ''}{s}{i < REMEDIATION_STEPS.length - 1 && <span aria-hidden className="ml-2 text-ink-faint">→</span>}
+          {i < at && <Icon name="check" size={14} className="mr-1 inline-block align-[-2px]" />}{s}{i < REMEDIATION_STEPS.length - 1 && <span aria-hidden className="ml-2 text-ink-faint">→</span>}
         </li>
       ))}
     </ol>

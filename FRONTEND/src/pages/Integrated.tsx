@@ -1,3 +1,4 @@
+import { Mark } from '../components/icons'
 import { useApp } from '../state/store'
 import { activityAccess, isUnlocked, statusOf } from '../adaptive'
 import { DiffBadge, Link, fmtTime } from '../components/primitives'
@@ -48,7 +49,7 @@ export default function Integrated() {
                         <tr key={a.id}>
                           <td className="py-2 pl-5 pr-2">{acc.allowed ? <Link to={`/activity/${a.id}`} className="hover:underline">{a.title}</Link> : <span className="text-ink-muted" title={acc.reason}>{a.title}</span>}</td>
                           <td className="px-2 py-2"><DiffBadge d={a.difficulty} /></td>
-                          <td className="py-2 pl-2 pr-5 text-right text-sm text-ink-muted">{done ? <span className="text-ok">✓ Passed</span> : 'Not passed yet'}</td>
+                          <td className="py-2 pl-2 pr-5 text-right text-sm text-ink-muted">{done ? <span className="text-ok"><Mark ok />Passed</span> : 'Not passed yet'}</td>
                         </tr>
                       )
                     })}

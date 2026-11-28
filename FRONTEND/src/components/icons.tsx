@@ -26,6 +26,7 @@ const P: Record<string, string> = {
   expand: 'M13 7l5 5-5 5M6 7l5 5-5 5',
   menu: 'M4 6h16M4 12h16M4 18h16',
   close: 'M6 6l12 12M18 6L6 18',
+  check: 'M5 12.5l4.5 4.5L19 7',
   info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 11v6M12 7.5v.01',
   problem: 'M5 4h14v16H5zM9 9h6M9 13h6',
   chevronUp: 'M6 15l6-6 6 6',
@@ -43,4 +44,9 @@ export function Icon({ name, size = 18, ...rest }: { name: IconName; size?: numb
       <path d={P[name]} />
     </svg>
   )
+}
+
+/** A pass or miss mark. Always sits next to the words "passed" or "not yet", so it never carries meaning alone. */
+export function Mark({ ok, size = 14 }: { ok: boolean; size?: number }) {
+  return <Icon name={ok ? 'check' : 'close'} size={size} className="mr-1 inline-block align-[-2px]" />
 }

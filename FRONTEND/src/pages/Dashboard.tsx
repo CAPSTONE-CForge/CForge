@@ -1,3 +1,4 @@
+import { Mark } from '../components/icons'
 import { useApp } from '../state/store'
 import { STATUS_LABEL, STATUS_RANK, isUnlocked, overall, recommend, statusOf } from '../adaptive'
 import type { CompetencyStatus, ObjectiveId } from '../services/api/types'
@@ -98,7 +99,7 @@ export default function Dashboard() {
               <span className="shrink-0 whitespace-nowrap text-sm text-ink-muted">{fmtTime(a.ts)}</span>
             </div>
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
-              <span className={a.passed ? 'text-ok' : 'text-error'}>{a.passed ? '✓ Passed' : '✗ Not yet'}</span>
+              <span className={a.passed ? 'text-ok' : 'text-error'}><Mark ok={a.passed} />{a.passed ? 'Passed' : 'Not yet'}</span>
               <span>SO {a.objective}</span>
               {a.passed && <TryPill kind={a.independent ? 'independent' : 'guided'} />}
             </p>

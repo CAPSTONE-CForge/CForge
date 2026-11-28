@@ -1,3 +1,4 @@
+import { Icon } from './icons'
 import { useEffect, useState, type ReactNode } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import * as RTabs from '@radix-ui/react-tabs'
@@ -104,7 +105,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
           >
             <div className="flex items-center justify-between border-b border-line px-5 py-3">
               <Dialog.Title className="text-lg font-semibold leading-tight">{title}</Dialog.Title>
-              {onClose && <Dialog.Close className="btn btn-ghost btn-sm" aria-label="Close dialog">✕</Dialog.Close>}
+              {onClose && <Dialog.Close className="btn btn-ghost btn-sm" aria-label="Close dialog"><Icon name="close" size={16} /></Dialog.Close>}
             </div>
             <div className="p-5">{children}</div>
           </Dialog.Content>

@@ -10,7 +10,7 @@ import { STATUS_LABEL, activityAccess, recommend, type Decision } from '../adapt
 import { getState, markVisualizerUsed, saveDraft, submit, svc, useApp } from '../state/store'
 import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
-import { Icon } from '../components/icons'
+import { Icon, Mark } from '../components/icons'
 import { CodeBlock, DiffBadge, Link, Notice, Pill, Tabs, navigate } from '../components/primitives'
 import { StatusPill } from '../components/ui'
 import { Transcript, Visualizer } from '../components/Visualizer'
@@ -314,8 +314,8 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
           <textarea id="pred" value={prediction} onChange={(e) => setPrediction(e.target.value)} rows={2} className="input code mt-1" spellCheck={false} placeholder="One line per printed line" disabled={readOnly} />
           {ev?.trace && (
             <ol className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-sm" aria-label="Your prediction, line by line" data-testid="trace-marks">
-              {ev.trace.lines.map((l) => <li key={l.index} className={l.status === 'correct' ? 'text-ok' : 'text-error'}>{l.status === 'correct' ? '✓' : '✗'} line {l.index + 1}: {l.status === 'correct' ? 'correct' : l.status === 'extra' ? 'the program prints fewer lines' : 'not what the program prints'}</li>)}
-              {ev.trace.missingLines > 0 && <li className="text-error">✗ {ev.trace.missingLines} more line(s) are printed</li>}
+              {ev.trace.lines.map((l) => <li key={l.index} className={l.status === 'correct' ? 'text-ok' : 'text-error'}><Mark ok={l.status === 'correct'} />line {l.index + 1}: {l.status === 'correct' ? 'correct' : l.status === 'extra' ? 'the program prints fewer lines' : 'not what the program prints'}</li>)}
+              {ev.trace.missingLines > 0 && <li className="text-error"><Mark ok={false} />{ev.trace.missingLines} more line(s) are printed</li>}
             </ol>
           )}
         </div>
@@ -511,7 +511,7 @@ function whereToLook(a: ActivityDTO, ev: EvaluationDTO) {
   }
   const t = ev.tests.find((x) => !x.passed)
   if ((a.kind === 'code' || a.kind === 'fix') && t) return `Check the test “${t.name}”.`
-  if (ev.cells?.some((c) => !c.correct) || ev.checks.some((c) => !c.passed)) return 'Check the items marked ✗ below.'
+  if (ev.cells?.some((c) => !c.correct) || ev.checks.some((c) => !c.passed)) return 'Check the items marked “not yet” below.'
   return undefined
 }
 
@@ -525,7 +525,7 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint,
   return (
     <div className="space-y-3" data-testid="feedback">
       <div className="flex flex-wrap items-center gap-2">
-        {ev.passed ? <span className="cf-try" data-try={last?.independent ? 'independent' : 'guided'}>✅ {last?.independent ? 'Skill shown independently' : 'Passed with guidance — counts as guided'}</span> : <span className="cf-status" data-status="needs_development">Not yet</span>}
+        {ev.passed ? <span className="cf-try" data-try={last?.independent ? 'independent' : 'guided'}><Mark ok />{last?.independent ? 'Skill shown independently' : 'Passed with guidance — counts as guided'}</span> : <span className="cf-status" data-status="needs_development">Not yet</span>}
         {ev.submissionNo > 1 && <span className="text-ink-muted">Submission {ev.submissionNo} on this activity (recorded for attempts-to-correctness).</span>}
       </div>
       {remOpened ? (
@@ -545,7 +545,7 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint,
         <div>
           <div className="label mb-1">Skills this task checks</div>
           <div className="flex flex-wrap gap-1.5" data-testid="by-subskill">
-            {ev.bySubSkill.map((x) => <Pill key={x.subSkill} tone={x.failed ? 'rose' : 'emerald'}>{skillLabel(x.subSkill)} {x.failed ? '✗ not yet' : '✓ passed'}</Pill>)}
+            {ev.bySubSkill.map((x) => <Pill key={x.subSkill} tone={x.failed ? 'rose' : 'emerald'}>{skillLabel(x.subSkill)} <Mark ok={!x.failed} />{x.failed ? 'not yet' : 'passed'}</Pill>)}
           </div>
         </div>
       )}
@@ -553,7 +553,7 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint,
         <ul className="space-y-1.5">
           {ev.tests.map((t) => (
             <li key={t.testId} className={`rounded-md border p-2 ${t.passed ? 'border-line' : 'border-error'}`}>
-              <div className="flex flex-wrap items-center gap-2 font-medium"><span className={t.passed ? 'text-ok' : 'text-error'}>{t.passed ? '✓ Passed' : '✗ Not passed'}</span> {t.name}{t.isSample && <Pill tone="sky">sample</Pill>}{t.hidden && <Pill tone="slate">hidden</Pill>}<span className="font-normal text-ink-muted">checks: {t.skills.map(skillLabel).join(', ') || '—'}</span></div>
+              <div className="flex flex-wrap items-center gap-2 font-medium"><span className={t.passed ? 'text-ok' : 'text-error'}><Mark ok={t.passed} />{t.passed ? 'Passed' : 'Not passed'}</span> {t.name}{t.isSample && <Pill tone="sky">sample</Pill>}{t.hidden && <Pill tone="slate">hidden</Pill>}<span className="font-normal text-ink-muted">checks: {t.skills.map(skillLabel).join(', ') || '—'}</span></div>
               {!t.passed && t.isSample && t.expectedOutput !== undefined && (
                 <div className="mt-1 grid grid-cols-2 gap-2">
                   <div><div className="text-xs text-ink-muted">Sample output</div><pre className="code rounded border border-line bg-sunken p-1.5 text-[13px]">{t.expectedOutput}</pre></div>
@@ -567,8 +567,8 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint,
           ))}
         </ul>
       )}
-      {ev.checks.length > 0 && <ul className="space-y-1">{ev.checks.map((c) => <li key={c.id} className={c.passed ? '' : 'text-error'}>{c.passed ? '✓' : '✗'} {c.description}</li>)}</ul>}
-      {ev.cells && <ul className="flex flex-wrap gap-2">{ev.cells.map((c) => <li key={c.name}><Pill tone={c.correct ? 'emerald' : 'rose'}>{c.name} {c.correct ? '✓ correct' : '✗ not yet'}</Pill></li>)}</ul>}
+      {ev.checks.length > 0 && <ul className="space-y-1">{ev.checks.map((c) => <li key={c.id} className={c.passed ? '' : 'text-error'}><Mark ok={c.passed} />{c.description}</li>)}</ul>}
+      {ev.cells && <ul className="flex flex-wrap gap-2">{ev.cells.map((c) => <li key={c.name}><Pill tone={c.correct ? 'emerald' : 'rose'}>{c.name} <Mark ok={c.correct} />{c.correct ? 'correct' : 'not yet'}</Pill></li>)}</ul>}
       {decisions.filter((d) => d.kind !== 'status_change' && d !== note).map((d, i) => <Notice key={i} tone="violet" title={i === 0 ? 'Adaptive engine (provisional rules)' : undefined}>{d.reason}</Notice>)}
     </div>
   )

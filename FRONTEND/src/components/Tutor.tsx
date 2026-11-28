@@ -1,3 +1,4 @@
+import { Icon } from './icons'
 import { useEffect, useState } from 'react'
 import type { ActivityDTO, HintDTO, TutorQuestion } from '../services/api/types'
 import type { Snapshot } from '../engine/c/interpreter'
@@ -69,7 +70,7 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
                     <div className="p-2.5">
                       <div className="mb-0.5 text-sm font-semibold">{h.title}</div>
                       <div>{h.text}</div>
-                      <button className="btn-ghost btn-sm mt-1 px-1" onClick={() => speak(h.text)}>🔈 Read aloud</button>
+                      <button className="btn-ghost btn-sm mt-1 px-1" onClick={() => speak(h.text)}><Icon name="volume" size={14} /> Read aloud</button>
                     </div>
                   ) : (
                     <button disabled={readOnly || (l > 1 && !hints.some((x) => x.level === l - 1) && opened < l - 1)} className="min-h-[44px] w-full p-2.5 text-left text-sm font-medium text-ink-muted disabled:opacity-40" onClick={() => open(l)}>

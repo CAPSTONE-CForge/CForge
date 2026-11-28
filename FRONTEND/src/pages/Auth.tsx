@@ -1,3 +1,4 @@
+import { Icon } from '../components/icons'
 import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
 import { login, register, useApp } from '../state/store'
 import { Callout } from '../components/ui'
@@ -106,7 +107,7 @@ export default function AuthPage() {
                 {err1('password')}
                 {reg && (
                   <ul id="pw-rule" className="mt-1.5 text-sm text-ink-muted" aria-label="Requirements">
-                    <li className={long ? 'text-ok' : ''}><span aria-hidden>{long ? '✓' : '○'}</span> At least 8 characters<span className="sr-only">{long ? ', done' : ', not yet'}</span></li>
+                    <li className={long ? 'text-ok' : ''}><span aria-hidden className="mr-0.5 inline-flex w-4 justify-center align-middle">{long ? <Icon name="check" size={14} /> : <span className="h-2.5 w-2.5 rounded-full border border-current" />}</span> At least 8 characters<span className="sr-only">{long ? ', done' : ', not yet'}</span></li>
                   </ul>
                 )}
               </div>

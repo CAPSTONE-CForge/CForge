@@ -1,3 +1,4 @@
+import { Icon } from '../components/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { runC, type FrameView, type Snapshot, type VarView } from '../engine/c/interpreter'
 import { highlightC } from '../components/primitives'
@@ -106,9 +107,9 @@ export default function AuthPreview() {
         <span className="font-medium">addBonus(myScore), live</span>
         <div className="flex items-center gap-1" role="group" aria-label="Preview controls">
           <span className="mr-2 text-ink-muted" aria-live="off">Step {i + 1} of {n}</span>
-          <button type="button" className={btn} aria-label="Previous step" onClick={() => { setUserPaused(true); go(i - 1) }}>◀</button>
+          <button type="button" className={btn} aria-label="Previous step" onClick={() => { setUserPaused(true); go(i - 1) }}><Icon name="prev" size={14} /></button>
           {!reduced && <button type="button" className={btn} aria-label={userPaused ? 'Play' : 'Pause'} aria-pressed={userPaused} onClick={() => setUserPaused((v) => !v)}>{userPaused ? 'Play' : 'Pause'}</button>}
-          <button type="button" className={btn} aria-label="Next step" onClick={() => { setUserPaused(true); go(i + 1) }}>▶</button>
+          <button type="button" className={btn} aria-label="Next step" onClick={() => { setUserPaused(true); go(i + 1) }}><Icon name="next" size={14} /></button>
         </div>
       </div>
       <div aria-hidden className={`space-y-3 p-4 transition-opacity duration-300 ${fading ? 'opacity-0' : 'opacity-100'}`}>

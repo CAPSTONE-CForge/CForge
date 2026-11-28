@@ -41,5 +41,5 @@ export async function solveCurrent(page: Page) {
     for (const tok of sub.tokens) await pieces.getByRole('button', { name: tok, exact: true, disabled: false }).first().click()
     await page.getByRole('button', { name: 'Check My Skill' }).click()
   }
-  await expect(page.getByTestId('feedback')).toContainText('✅')
+  await expect(page.getByTestId('feedback')).toContainText(/Skill shown independently|Passed with guidance/)
 }
