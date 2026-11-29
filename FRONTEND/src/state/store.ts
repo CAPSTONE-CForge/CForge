@@ -16,6 +16,7 @@ import type {
 import { DEFAULT_SETTINGS } from '../services/api/types'
 import type { Labs, Services } from '../services/interfaces'
 import { createServices } from '../services'
+import { isServiceError } from '../services/errors'
 import { activityAccess, buildModel, indexContent, type Decision, type EngineContent, type LearnerModel } from '../adaptive'
 
 export type AppState = {
@@ -104,8 +105,14 @@ export async function login(req: LoginRequest) {
 /** Demo mode keeps older local accounts working (a missing flag means verified); API mode needs an explicit true. */
 const isVerified = (s: StudentDTO) => (state.mode === 'mock' ? s.emailVerified !== false : s.emailVerified === true)
 async function enter(student: StudentDTO) {
-  if (isVerified(student)) await loadStudent(student)
-  else set({ phase: 'unverified', student, events: [], drafts: {}, evaluations: {}, model: null })
+  const hold = () => set({ phase: 'unverified', student, events: [], drafts: {}, evaluations: {}, model: null })
+  if (!isVerified(student)) return hold()
+  try {
+    await loadStudent(student)
+  } catch (e) {
+    if (isServiceError(e) && e.code === 'EMAIL_NOT_VERIFIED') return hold() // the server knows better than the cached flag
+    throw e
+  }
 }
 /** "I've verified my email": true once the server says so, and then the app loads. */
 export async function checkVerified(): Promise<boolean> {
@@ -128,7 +135,7 @@ export async function changePendingEmail(email: string) {
   return r
 }
 // the API answers 403 EMAIL_NOT_VERIFIED to protected requests from an unverified account
-if (typeof window !== 'undefined') window.addEventListener('cforge:email-not-verified', () => { if (state.student) set({ phase: 'unverified', model: null }) })
+globalThis.addEventListener?.('cforge:email-not-verified', () => { if (state.student) set({ phase: 'unverified', model: null }) })
 export async function logout() {
   await svc().auth.logout()
   set({ phase: 'signed_out', student: null, events: [], drafts: {}, evaluations: {}, model: null })

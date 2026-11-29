@@ -34,7 +34,7 @@ export class ApiClient {
       const err = (data as ApiErrorBody | undefined)?.error
       if (res.status === 401) { this.tokens.set(null); this.onUnauthorized?.() }
       // the server refuses protected requests from unverified accounts: the app shows the Verify page
-      if (res.status === 403 && err?.code === 'EMAIL_NOT_VERIFIED') window.dispatchEvent(new Event('cforge:email-not-verified'))
+      if (res.status === 403 && err?.code === 'EMAIL_NOT_VERIFIED') globalThis.dispatchEvent?.(new Event('cforge:email-not-verified'))
       const retry = res.headers.get('Retry-After')
       // cross-origin, Retry-After is readable only if the server exposes it (Access-Control-Expose-Headers)
       const details = res.status === 429 ? { ...err?.details, retryAfterSec: retry && /^\d+$/.test(retry) ? +retry : Number(err?.details?.retryAfterSec ?? 60) } : err?.details
