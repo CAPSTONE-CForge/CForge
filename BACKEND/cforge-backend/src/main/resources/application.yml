@@ -14,7 +14,7 @@ spring:
       "[mail.smtp.starttls.required]": ${SMTP_STARTTLS:true}
       "[mail.smtp.connectiontimeout]": ${SMTP_CONNECT_TIMEOUT_MS:20000}
       "[mail.smtp.timeout]": ${SMTP_READ_TIMEOUT_MS:30000}
-      "[mail.smtp.writetimeout]": 5000
+      "[mail.smtp.writetimeout]": ${SMTP_WRITE_TIMEOUT_MS:30000}
   datasource:
     url: ${SUPABASE_DB_URL}
     username: ${SUPABASE_DB_USERNAME}
