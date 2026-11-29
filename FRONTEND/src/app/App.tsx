@@ -198,7 +198,7 @@ function Shell() {
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-2 text-xs text-ink-muted">
               {student.demo && <span className="truncate rounded border border-warn px-1.5 py-0.5 text-warn">Demo data — simulated student</span>}
-              {mode === 'mock' ? <span className="shrink-0 rounded border border-line px-1.5 py-0.5" title="Mock mode: progress is saved in this browser">Mock mode</span> : <span className="truncate">Connected to the CForge server</span>}
+              {mode === 'mock' ? <span className="shrink-0 rounded border border-line px-1.5 py-0.5" title="Progress is saved in this browser while the backend is being connected.">Demo mode</span> : <span className="truncate">Connected to the CForge server</span>}
             </div>
           )}
           <Tip label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} side="bottom">

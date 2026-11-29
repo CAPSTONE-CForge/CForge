@@ -74,7 +74,7 @@ export default function AuthPage() {
           <span className="flex h-8 w-8 items-center justify-center rounded-md bg-accent font-semibold text-accent-ink" aria-hidden>C</span>
           <span className="text-lg font-semibold">CForge</span>
         </div>
-        {mode === 'mock' && <span className="rounded border border-line px-1.5 py-0.5 text-xs text-ink-muted" title="Mock mode: accounts and progress are stored only in this browser">Mock mode</span>}
+        {mode === 'mock' && <span className="rounded border border-line px-1.5 py-0.5 text-xs text-ink-muted" title="Progress is saved in this browser while the backend is being connected.">Demo mode</span>}
       </header>
       <main id="main" className="mx-auto grid max-w-[1200px] gap-x-16 gap-y-8 px-4 pb-10 pt-4 sm:px-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:pb-6 lg:pt-6">
         <section className="auth-enter space-y-5">
@@ -120,7 +120,7 @@ export default function AuthPage() {
             </p>
           </div>
           {!desktop && lines}
-          {mode === 'mock' && <p className="text-sm text-ink-muted">Mock mode: accounts live only in this browser. This is not a secure login.</p>}
+          {mode === 'mock' && <p className="text-sm text-ink-muted">Demo mode: accounts are saved in this browser.</p>}
         </section>
         {desktop && (
           <aside className="auth-enter space-y-6" style={{ animationDelay: '120ms' }}>

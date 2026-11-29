@@ -53,7 +53,7 @@ export default function Settings() {
   }
   return (
     <div className="space-y-8">
-      <PageHeader title="Profile and Settings" summary="Your account, how CForge looks and sounds, and the data it keeps in this browser." />
+      <PageHeader title="Profile and Settings" summary={`Your account, how CForge looks and sounds, and ${mode === 'mock' ? 'the data it keeps in this browser' : 'your data'}.`} />
       <div className="grid gap-8 lg:grid-cols-[200px_minmax(0,1fr)]">
         <nav aria-label="Settings sections" className="lg:sticky lg:top-20 lg:self-start">
           <ul className="flex flex-wrap gap-2 lg:flex-col lg:gap-1">
@@ -121,7 +121,7 @@ export default function Settings() {
           <section id="demos" aria-labelledby="h-demos">
             <h2 id="h-demos" tabIndex={-1} className="mb-1 px-1 text-lg font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent">Demonstration scenarios</h2>
             <p className="mb-2.5 px-1 text-[15px] text-ink-muted">Launching a scenario creates a separate demo account and signs you into it. Your own account is kept, and you can sign back in any time. Each history is built by replaying real submissions through the grader and the adaptive engine; no status is set directly.</p>
-            {mode !== 'mock' ? <Callout tone="plain">Demo scenarios need the mock content (reference solutions), so they are available in mock mode only.</Callout> : (
+            {mode !== 'mock' ? <Callout tone="plain">Demo scenarios are not available when CForge is connected to the server.</Callout> : (
               <ul className="cf-panel divide-y divide-line">
                 {DEMOS.map((d) => (
                   <li key={d.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-5">
