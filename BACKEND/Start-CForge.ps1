@@ -40,16 +40,19 @@ if ($username -notmatch '^postgres\.xyunzrwmvwtnyqcrxdid$') {
 $password = Read-Host 'Supabase database password' -AsSecureString
 if ($password.Length -eq 0) { throw 'Database password cannot be empty.' }
 
-Write-Host 'Configure the outgoing email account (Gmail App Password or another STARTTLS SMTP provider).'
+Write-Host 'Configure the outgoing email account (Gmail App Password; SSL on 465 or STARTTLS on 587).'
 $smtpHost = (Read-Host 'SMTP host [smtp.gmail.com]').Trim()
 if (-not $smtpHost) { $smtpHost = 'smtp.gmail.com' }
+$smtpPort = (Read-Host 'SMTP port [465] (465 SSL, 587 STARTTLS)').Trim()
+if (-not $smtpPort) { $smtpPort = '465' }
+if ($smtpPort -notin @('465', '587')) { throw 'Choose SMTP port 465 or 587.' }
 $smtpUser = (Read-Host 'SMTP sender email address').Trim()
 if (-not $smtpUser) { throw 'SMTP sender email is required.' }
 $smtpPassword = Read-Host 'SMTP app password' -AsSecureString
 if ($smtpPassword.Length -eq 0) { throw 'SMTP app password is required.' }
 
 $keys = @('CFORGE_GRADING_SECRET', 'CFORGE_JWT_SECRET', 'SUPABASE_DB_URL',
-    'SUPABASE_DB_USERNAME', 'SUPABASE_DB_PASSWORD', 'CFORGE_GRADING_URL', 'CFORGE_CORS_ORIGIN', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM', 'SMTP_AUTH', 'SMTP_STARTTLS', 'CFORGE_FRONTEND_URL')
+    'SUPABASE_DB_USERNAME', 'SUPABASE_DB_PASSWORD', 'CFORGE_GRADING_URL', 'CFORGE_CORS_ORIGIN', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM', 'SMTP_AUTH', 'SMTP_STARTTLS', 'SMTP_SSL', 'CFORGE_FRONTEND_URL')
 $previous = @{}
 foreach ($key in $keys) { $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 
@@ -83,11 +86,12 @@ try {
     $env:CFORGE_GRADING_URL = 'http://127.0.0.1:8081'
     $env:CFORGE_CORS_ORIGIN = 'http://localhost:5173'
     $env:SMTP_HOST = $smtpHost
-    $env:SMTP_PORT = '587'
+    $env:SMTP_PORT = $smtpPort
     $env:SMTP_USERNAME = $smtpUser
     $env:SMTP_FROM = $smtpUser
     $env:SMTP_AUTH = 'true'
-    $env:SMTP_STARTTLS = 'true'
+    $env:SMTP_STARTTLS = ($smtpPort -eq '587').ToString().ToLowerInvariant()
+    $env:SMTP_SSL = ($smtpPort -eq '465').ToString().ToLowerInvariant()
     $env:CFORGE_FRONTEND_URL = 'http://localhost:5173'
     $mailPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($smtpPassword)
     try {

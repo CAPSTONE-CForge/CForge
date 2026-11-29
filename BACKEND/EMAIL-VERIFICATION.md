@@ -27,3 +27,7 @@ The live Supabase migration is already applied to CForge. For new databases appl
 ## SMTP troubleshooting
 
 If registration reports "Could not send the verification email", check the Spring Boot terminal for "Verification email delivery failed". The server logs only exception types and possible SMTP status codes, not raw exception messages, email addresses, passwords or tokens. From PowerShell, run `Test-NetConnection smtp.gmail.com -Port 587` for Gmail. If TCP fails, check the network/firewall; if authentication fails (e.g. 535 or 534), confirm the sender and its Google app password. TLS errors require checking Java trust configuration and the system clock. Do not disable TLS or share passwords. The health endpoint does not verify SMTP. The registration rolls back on a mail exception; retry after fixing the provider configuration.
+
+### SMTP socket timeout
+
+The launcher now defaults to implicit TLS (port 465), with STARTTLS (587) available at the port prompt. It selects the correct TLS mode for the chosen port. The connection timeout defaults to 20 seconds; read/write timeouts to 30 seconds. Certificate and hostname validation remain enabled. Check TCP with `Test-NetConnection smtp.gmail.com -Port 465`. TCP success alone does not prove SMTP/TLS/authentication works. If both ports time out, try a different trusted network or mobile hotspot before changing providers. No automatic resend is attempted after a timeout because the provider may already have accepted the message.
