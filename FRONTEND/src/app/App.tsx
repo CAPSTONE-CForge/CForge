@@ -23,6 +23,7 @@ import Integrated from '../pages/Integrated'
 import Analytics from '../pages/Analytics'
 import Settings from '../pages/Settings'
 import AuthPage from '../pages/Auth'
+import { VerifyLanding, VerifyPage } from '../pages/Verify'
 import type { ModuleId, ObjectiveId } from '../services/api/types'
 
 type NavItem = { to: string; label: string; icon: IconName }
@@ -57,12 +58,16 @@ export default function App() {
   const phase = useApp((s) => s.phase)
   const error = useApp((s) => s.error)
   const theme = useApp((s) => s.settings.theme)
+  const route = useRoute()
   useEffect(() => { void boot() }, [])
   useEffect(() => { document.documentElement.classList.toggle('dark', theme === 'dark') }, [theme])
   if (TokenPreview && window.location.hash === '#/tokens') return <Suspense fallback={null}><TokenPreview /></Suspense>
   if (phase === 'booting' || phase === 'loading') return <div className="flex min-h-screen items-center justify-center text-sm text-ink-muted" role="status">Loading CForge…</div>
   if (phase === 'error') return <div className="mx-auto mt-20 max-w-lg p-4"><Notice tone="rose" title="CForge could not start">{error} Reload the page; if it keeps happening, check your connection and try again.</Notice></div>
+  // the emailed link works signed in or not; while unverified, every other route shows the Verify page
+  if (route.startsWith('/verify-email')) return <VerifyLanding key={route} token={new URLSearchParams(route.split('?')[1] ?? '').get('token') ?? ''} />
   if (phase === 'signed_out') return <AuthPage />
+  if (phase === 'unverified') return <VerifyPage />
   return <Shell />
 }
 

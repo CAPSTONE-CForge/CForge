@@ -19,7 +19,8 @@ import { createServices } from '../services'
 import { activityAccess, buildModel, indexContent, type Decision, type EngineContent, type LearnerModel } from '../adaptive'
 
 export type AppState = {
-  phase: 'booting' | 'signed_out' | 'loading' | 'ready' | 'error'
+  // unverified: signed in, but nothing else loads until the email is verified (the Verify page is all the app shows)
+  phase: 'booting' | 'signed_out' | 'unverified' | 'loading' | 'ready' | 'error'
   error?: string
   mode: 'mock' | 'api'
   student: StudentDTO | null
@@ -65,7 +66,7 @@ export async function boot() {
     set({ mode: services.mode })
     const student = await services.auth.current()
     if (!student) { set({ phase: 'signed_out', student: null }); return }
-    await loadStudent(student)
+    await enter(student)
   } catch (e) {
     set({ phase: 'error', error: message(e) })
   }
@@ -88,13 +89,43 @@ async function loadStudent(student: StudentDTO) {
 }
 
 export async function register(req: RegisterRequest) {
-  const session = await svc().auth.register(req)
-  await loadStudent(session.student)
+  const r = await svc().auth.register(req)
+  await enter(r.session.student)
 }
 export async function login(req: LoginRequest) {
   const session = await svc().auth.login(req)
-  await loadStudent(session.student)
+  await enter(session.student)
 }
+
+// ---- email verification (the guard is for the student's sake only; the server must enforce it)
+/** Demo mode keeps older local accounts working (a missing flag means verified); API mode needs an explicit true. */
+const isVerified = (s: StudentDTO) => (state.mode === 'mock' ? s.emailVerified !== false : s.emailVerified === true)
+async function enter(student: StudentDTO) {
+  if (isVerified(student)) await loadStudent(student)
+  else set({ phase: 'unverified', student, events: [], drafts: {}, evaluations: {}, model: null })
+}
+/** "I've verified my email": true once the server says so, and then the app loads. */
+export async function checkVerified(): Promise<boolean> {
+  const { verified } = await svc().auth.getVerificationStatus()
+  if (!verified) return false
+  const student = await svc().auth.current()
+  if (student) await loadStudent({ ...student, emailVerified: true })
+  return true
+}
+/** After a link was opened: load the app if this browser is signed in, else show the sign-in page. */
+export async function continueAfterVerify() {
+  const student = await svc().auth.current()
+  if (!student) { set({ phase: 'signed_out', student: null }); return }
+  await enter(student)
+}
+export async function changePendingEmail(email: string) {
+  const r = await svc().auth.changePendingEmail(email)
+  const student = await svc().auth.current()
+  if (student) set({ student })
+  return r
+}
+// the API answers 403 EMAIL_NOT_VERIFIED to protected requests from an unverified account
+if (typeof window !== 'undefined') window.addEventListener('cforge:email-not-verified', () => { if (state.student) set({ phase: 'unverified', model: null }) })
 export async function logout() {
   await svc().auth.logout()
   set({ phase: 'signed_out', student: null, events: [], drafts: {}, evaluations: {}, model: null })

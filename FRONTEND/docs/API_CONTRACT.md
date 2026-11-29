@@ -60,6 +60,7 @@ cd FRONTEND && npm run export:content
 | IDs | Student, event and evaluation ids are UUID strings. Content ids are fixed strings (`2.2-E1`, `1.4.store-return`, `d3.1a`). |
 | Errors | Every non-2xx response has the body `ApiErrorBody`: `{ "error": { "code": "VALIDATION", "message": "Readable text shown to the student", "details": {} } }` |
 | On 401 | The client drops the token and shows the sign-in screen. |
+| On 403 `EMAIL_NOT_VERIFIED` | The client shows the Verify page and loads nothing else. |
 | CORS | Allow the frontend origin, the `Authorization` header and methods GET/POST/PUT/DELETE. |
 
 **Error codes** (`ApiErrorCode`):
@@ -70,7 +71,11 @@ cd FRONTEND && npm run export:content
 | 401 | `UNAUTHORIZED` | missing/expired token, wrong password |
 | 403 | `FORBIDDEN` | e.g. a hint level not allowed at this difficulty, or grading an activity that is locked for the student (E1) |
 | 404 | `NOT_FOUND` | unknown activity/item id |
+| 403 | `EMAIL_NOT_VERIFIED` | any protected request from an account whose email is not verified (see “Email verification”) |
 | 409 | `CONFLICT` | email already registered |
+| 409 | `EMAIL_IN_USE` | A8: the new email belongs to another account |
+| 409 | `ALREADY_VERIFIED` | A6/A8: the email is already verified |
+| 429 | `RATE_LIMITED` | A5/A8: too many verification emails; send `Retry-After` (seconds) |
 | 422 | `VALIDATION` | well-formed but invalid (wrong submission kind, skipping a quick check, posting a server-only event type) |
 | 500 | `INTERNAL` | anything else |
 
@@ -82,21 +87,57 @@ cd FRONTEND && npm run export:content
 
 | # | Method & path | Request | Success | Errors | Screen |
 |---|---|---|---|---|---|
-| A1 | `POST /auth/register` | `RegisterRequest` | `201 SessionDTO` | 409, 422 | Create account; Settings → demo scenarios (sends `demo`) |
+| A1 | `POST /auth/register` | `RegisterRequest` | `201 RegisterResult` | 409, 422 | Create account; Settings → demo scenarios (sends `demo`) |
 | A2 | `POST /auth/login` | `LoginRequest` | `200 SessionDTO` | 401 | Sign in |
 | A3 | `POST /auth/logout` | — | `204` | 401 | Settings → Sign out |
 | A4 | `GET /auth/me` | — | `200 StudentDTO` | 401 | App start (restore session) |
+| A5 | `POST /auth/verification/resend` | `{ "email": "…" }` | `204` (a new link is sent; older links stop working) | 401, 429 | Verify page → Resend email; link page → Resend |
+| A6 | `POST /auth/verify-email` | `{ "token": "…" }` (no auth needed) | `200 { "status": "verified" }` | 400 invalid, 409 already verified, 410 expired | `#/verify-email?token=…` |
+| A7 | `GET /auth/verification-status` | — | `200 { "verified": boolean }` | 401 | Verify page → I’ve verified my email |
+| A8 | `PUT /auth/pending-email` | `{ "email": "…" }` | `204` (email replaced, a new link is sent) | 401, 409 `EMAIL_IN_USE` / `ALREADY_VERIFIED`, 422, 429 | Verify page → Use a different email |
 
 ```jsonc
 // RegisterRequest
 { "displayName": "Ana Cruz", "email": "ana@example.com", "password": "min 8 chars",
   "demo": { "scenario": "C", "title": "Cross-module pointer reinforcement" } }   // demo is optional
-// SessionDTO
+// SessionDTO (A2 login; also inside RegisterResult)
 { "token": "<jwt>", "expiresAt": "2026-12-28T00:00:00.000Z",
-  "student": { "id": "uuid", "displayName": "Ana Cruz", "email": "ana@example.com", "createdAt": "…", "demo": null } }
+  "student": { "id": "uuid", "displayName": "Ana Cruz", "email": "ana@example.com", "createdAt": "…", "demo": null, "emailVerified": false } }
+// RegisterResult (A1). The new student is signed in but unverified; demo accounts may start verified.
+{ "status": "pending_verification", "email": "ana@example.com", "session": { /* SessionDTO */ } }
+// A6 responses: 200 { "status": "verified" } · 409 already verified · 410 expired · 400 invalid or unknown token
+// A5/A8 when rate limited: 429 with header Retry-After: <seconds> and code RATE_LIMITED
 ```
 
+`emailVerified` is **always** present in `StudentDTO` (A2, A4 and inside A1). The frontend treats a missing value as **not verified** when talking to the API.
+
 Validation: `displayName` is non-empty, `email` is valid and stored lower-case, and `password` has at least 8 characters.
+
+### Email verification
+
+> Draft — to be agreed with the backend team, like the rest of this document.
+
+**Flow.** Register (A1) → the student is signed in but unverified and sees only the Verify page → the student opens the emailed link → the frontend route `/#/verify-email?token=…` calls A6 → “Email verified” → Continue → dashboard. Until then the frontend loads no progress, content or settings.
+
+**The frontend guard is UX only, not security.** The backend must refuse every protected request from an unverified account (content, progress, settings, evaluation, tutor: C*, P*, E*, T*) with `403` and code `EMAIL_NOT_VERIFIED`. Only A1–A8 work while unverified. When the client gets this 403 it shows the Verify page.
+
+**Rules the frontend expects** (demo mode uses these values; the backend may choose its own and report them through `Retry-After`):
+
+| Rule | Value in demo mode |
+|---|---|
+| Link lifetime | 24 hours, then A6 answers `410` |
+| Resend cooldown | 60 seconds after the last email (`429`, `Retry-After`) |
+| Hourly limit | 5 emails per hour per account, the sign-up email included (`429`, `Retry-After`) |
+| New link | invalidates older unused links (A6 answers `400` for them) |
+| Used link | A6 answers `409` (already verified) |
+| Changing the email (A8) | only while unverified; `409 EMAIL_IN_USE` if another account has it; the old link stops working |
+
+**How the email is sent: open decision** (the backend team chooses; listed in no order):
+
+- **Supabase Auth confirmation emails.** Supabase sends the email and tracks the confirmed state; the backend reads it and fills `emailVerified`. The confirmation link must be configured to land on the frontend route below.
+- **Spring Boot sends its own email** (an SMTP or email-service provider), and stores tokens and the verified flag itself.
+
+**Link format.** The link must open the frontend route **`/#/verify-email?token=…`** (for example `https://cforge.example/#/verify-email?token=abc123`). The app uses **hash routing**: everything after `#` is the route. Some providers (Supabase confirmation links, for example) append their own tokens after a `#` (such as `#access_token=…`), which would replace the route and break it. The backend team should choose a link format that keeps the route intact, for example a token or code in the query string before the `#` that the backend exchanges, or a backend redirect that ends on `/#/verify-email?token=…`. The frontend reads only `token` from the route's query string.
 
 ### Content (public: never contains reference solutions, hidden test code, item answers or check patterns)
 

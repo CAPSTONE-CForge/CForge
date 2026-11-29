@@ -41,6 +41,7 @@ export function browserStore(): KeyValueStore {
 
 type Account = StudentDTO & { passwordHash: string; salt: string }
 type Session = { token: string; studentId: string; expiresAt: string }
+export type Verification = { token: string; studentId: string; email: string; expiresAt: number; used?: boolean }
 
 const P = 'cforge:v2:'
 export const uuid = () => globalThis.crypto?.randomUUID?.() ?? `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
@@ -49,6 +50,12 @@ export async function hashPassword(password: string, salt: string): Promise<stri
   const data = new TextEncoder().encode(`${salt}:${password}`)
   const buf = await globalThis.crypto.subtle.digest('SHA-256', data)
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Older local accounts have no emailVerified flag: in demo mode they count as verified, so nobody is locked out. */
+export function toStudent(acc: Account): StudentDTO {
+  const { passwordHash: _h, salt: _s, ...student } = acc
+  return { ...student, emailVerified: acc.emailVerified !== false }
 }
 
 export class MockDb {
@@ -82,9 +89,14 @@ export class MockDb {
     if (!s) return null
     const acc = this.accounts().find((a) => a.id === s.studentId)
     if (!acc) return null
-    const { passwordHash: _h, salt: _s, ...student } = acc
-    return student
+    return toStudent(acc)
   }
+  // ---- email verification (tokens and the send log live in this browser's storage)
+  verifications(): Verification[] { return this.read<Verification[]>('verifications', []) }
+  saveVerifications(v: Verification[]) { this.write('verifications', v) }
+  sendLog(): Record<string, number[]> { return this.read<Record<string, number[]>>('verification-sends', {}) }
+  saveSendLog(l: Record<string, number[]>) { this.write('verification-sends', l) }
+
   requireStudent(): StudentDTO {
     const s = this.currentStudent()
     if (!s) this.fail('UNAUTHORIZED', 'Please sign in again.', 401)

@@ -33,7 +33,11 @@ export class ApiClient {
     if (!res.ok) {
       const err = (data as ApiErrorBody | undefined)?.error
       if (res.status === 401) { this.tokens.set(null); this.onUnauthorized?.() }
-      throw new ServiceError(err?.code ?? (res.status === 401 ? 'UNAUTHORIZED' : 'INTERNAL'), err?.message ?? `Request failed (${res.status}).`, res.status, err?.details)
+      // the server refuses protected requests from unverified accounts: the app shows the Verify page
+      if (res.status === 403 && err?.code === 'EMAIL_NOT_VERIFIED') window.dispatchEvent(new Event('cforge:email-not-verified'))
+      const retry = res.headers.get('Retry-After')
+      const details = res.status === 429 ? { ...err?.details, retryAfterSec: retry && /^\d+$/.test(retry) ? +retry : 60 } : err?.details
+      throw new ServiceError(err?.code ?? (res.status === 401 ? 'UNAUTHORIZED' : 'INTERNAL'), err?.message ?? `Request failed (${res.status}).`, res.status, details)
     }
     return data as T
   }

@@ -13,6 +13,9 @@ import type {
   LoginRequest,
   ProgressEventDTO,
   RegisterRequest,
+  RegisterResult,
+  ResendResult,
+  VerifyResult,
   SessionDTO,
   SettingsDTO,
   StudentDTO,
@@ -21,15 +24,34 @@ import type {
 } from './types'
 import type { AuthService, ContentService, EvaluationService, ProgressService, Services, TutorService } from '../interfaces'
 import { ApiClient, type TokenStore } from './client'
+import { isServiceError } from '../errors'
 import { LABS } from '../../content/labs'
 
 class ApiAuth implements AuthService {
   c: ApiClient
   constructor(c: ApiClient) { this.c = c }
-  async register(req: RegisterRequest) { const s = await this.c.request<SessionDTO>('POST', '/auth/register', req); this.c.tokens.set(s.token); return s }
+  async register(req: RegisterRequest) { const r = await this.c.request<RegisterResult>('POST', '/auth/register', req); this.c.tokens.set(r.session.token); return r }
   async login(req: LoginRequest) { const s = await this.c.request<SessionDTO>('POST', '/auth/login', req); this.c.tokens.set(s.token); return s }
   async logout() { try { await this.c.request<void>('POST', '/auth/logout') } finally { this.c.tokens.set(null) } }
   async current() { return this.c.tokens.get() ? this.c.request<StudentDTO>('GET', '/auth/me').catch(() => null) : null }
+  /** 204 → ok; 429 → rate limited (Retry-After). */
+  private async sent(p: Promise<void>): Promise<ResendResult> {
+    try { await p; return { status: 'ok' } } catch (e) {
+      if (isServiceError(e) && e.status === 429) return { status: 'rate_limited', retryAfterSec: Number(e.details?.retryAfterSec ?? 60) }
+      throw e
+    }
+  }
+  resendVerification(email: string) { return this.sent(this.c.request<void>('POST', '/auth/verification/resend', { email })) }
+  async verifyEmail(token: string): Promise<VerifyResult> {
+    try { return await this.c.request<VerifyResult>('POST', '/auth/verify-email', { token }) } catch (e) {
+      if (isServiceError(e) && e.status === 409) return { status: 'already_verified' }
+      if (isServiceError(e) && e.status === 410) return { status: 'expired' }
+      if (isServiceError(e) && (e.status === 400 || e.status === 404)) return { status: 'invalid' }
+      throw e
+    }
+  }
+  getVerificationStatus() { return this.c.request<{ verified: boolean }>('GET', '/auth/verification-status') }
+  changePendingEmail(newEmail: string) { return this.sent(this.c.request<void>('PUT', '/auth/pending-email', { email: newEmail })) }
 }
 
 class ApiContent implements ContentService {

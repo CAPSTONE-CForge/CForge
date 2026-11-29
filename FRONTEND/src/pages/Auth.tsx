@@ -1,5 +1,5 @@
 import { Icon } from '../components/icons'
-import { Suspense, lazy, useEffect, useState, type FormEvent } from 'react'
+import { Suspense, lazy, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { login, register, useApp } from '../state/store'
 import { Callout } from '../components/ui'
 
@@ -66,16 +66,7 @@ export default function AuthPage() {
   )
   const err1 = (f: Field) => shown(f) && <p id={`${f}-err`} className="mt-1 text-sm text-error">{shown(f)}</p>
   return (
-    // The dark tokens already exist (.dark in tokens.css); scoping the class here darkens only this page and leaves the saved theme alone.
-    <div className="dark relative isolate min-h-screen overflow-hidden bg-canvas text-ink">
-      <div aria-hidden className="auth-grid absolute inset-0 -z-10" />
-      <header className="mx-auto flex h-14 max-w-[1200px] items-center justify-between px-4 sm:px-6">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-accent font-semibold text-accent-ink" aria-hidden>C</span>
-          <span className="text-lg font-semibold">CForge</span>
-        </div>
-        {mode === 'mock' && <span className="rounded border border-line px-1.5 py-0.5 text-xs text-ink-muted" title="Progress is saved in this browser while the backend is being connected.">Demo mode</span>}
-      </header>
+    <AuthFrame>
       <main id="main" className="mx-auto grid max-w-[1200px] gap-x-16 gap-y-8 px-4 pb-10 pt-4 sm:px-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:pb-6 lg:pt-6">
         <section className="auth-enter space-y-5">
           <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em] sm:text-[2rem]">C practice that starts from what you already know</h1>
@@ -129,6 +120,25 @@ export default function AuthPage() {
           </aside>
         )}
       </main>
+    </AuthFrame>
+  )
+}
+
+/** The dark frame shared by sign-in, sign-up and email verification. */
+export function AuthFrame({ children }: { children: ReactNode }) {
+  const mode = useApp((s) => s.mode)
+  return (
+    // The dark tokens already exist (.dark in tokens.css); scoping the class here darkens only this page and leaves the saved theme alone.
+    <div className="dark relative isolate min-h-screen overflow-hidden bg-canvas text-ink">
+      <div aria-hidden className="auth-grid absolute inset-0 -z-10" />
+      <header className="mx-auto flex h-14 max-w-[1200px] items-center justify-between px-4 sm:px-6">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-accent font-semibold text-accent-ink" aria-hidden>C</span>
+          <span className="text-lg font-semibold">CForge</span>
+        </div>
+        {mode === 'mock' && <span className="rounded border border-line px-1.5 py-0.5 text-xs text-ink-muted" title="Progress is saved in this browser while the backend is being connected.">Demo mode</span>}
+      </header>
+      {children}
     </div>
   )
 }

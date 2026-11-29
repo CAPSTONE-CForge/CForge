@@ -14,7 +14,10 @@ import type {
   LoginRequest,
   ProgressEventDTO,
   RegisterRequest,
+  RegisterResult,
+  ResendResult,
   SessionDTO,
+  VerifyResult,
   SettingsDTO,
   StudentDTO,
   TutorAnswerDTO,
@@ -22,7 +25,7 @@ import type {
 } from '../api/types'
 import type { AuthService, ContentService, EvaluationService, ProgressService, Services, TutorService } from '../interfaces'
 import { computeAssistance } from '../assistance'
-import { MockDb, browserStore, hashPassword, uuid, type KeyValueStore } from './db'
+import { MockDb, browserStore, hashPassword, toStudent, uuid, type KeyValueStore } from './db'
 import { hintFor, answerFor } from './tutorRules'
 import { activityAccess, buildModel, indexContent, type EngineContent } from '../../adaptive'
 import { LABS } from '../../content/labs'
@@ -33,11 +36,13 @@ const server = () => (serverP ??= import('../../content/server'))
 
 const CLIENT_EVENTS = new Set(['assist', 'diagnostic_completed', 'diagnostic_reset', 'lab_run'])
 const SESSION_DAYS = 30
+// demo-mode verification rules (the backend sets its own)
+export const VERIFY = { tokenHours: 24, cooldownSec: 60, perHour: 5 }
 
 class MockAuth implements AuthService {
   db: MockDb
   constructor(db: MockDb) { this.db = db }
-  async register(req: RegisterRequest): Promise<SessionDTO> {
+  async register(req: RegisterRequest): Promise<RegisterResult> {
     const email = req.email.trim().toLowerCase()
     const displayName = req.displayName.trim()
     if (!displayName || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) this.db.fail('VALIDATION', 'Enter your name and a valid email address.', 422)
@@ -45,17 +50,20 @@ class MockAuth implements AuthService {
     const accounts = this.db.accounts()
     if (accounts.some((a) => a.email === email)) this.db.fail('CONFLICT', 'An account with this email already exists. Sign in instead.', 409)
     const salt = uuid()
-    const student: StudentDTO = { id: uuid(), displayName, email, createdAt: new Date().toISOString(), demo: req.demo ?? null }
+    // demo scenarios start verified; a real sign-up waits for the link
+    const student: StudentDTO = { id: uuid(), displayName, email, createdAt: new Date().toISOString(), demo: req.demo ?? null, emailVerified: !!req.demo }
     accounts.push({ ...student, salt, passwordHash: await hashPassword(req.password, salt) })
     this.db.saveAccounts(accounts)
-    return this.start(student)
+    const session = this.start(student)
+    if (student.emailVerified) return { status: 'verified', email, session }
+    this.send(student.id, email)
+    return { status: 'pending_verification', email, session }
   }
   async login(req: LoginRequest): Promise<SessionDTO> {
     const email = req.email.trim().toLowerCase()
     const acc = this.db.accounts().find((a) => a.email === email)
     if (!acc || (await hashPassword(req.password, acc.salt)) !== acc.passwordHash) this.db.fail('UNAUTHORIZED', 'The email or password is not correct.', 401)
-    const { passwordHash: _h, salt: _s, ...student } = acc
-    return this.start(student)
+    return this.start(toStudent(acc))
   }
   private start(student: StudentDTO): SessionDTO {
     const expiresAt = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString()
@@ -65,6 +73,59 @@ class MockAuth implements AuthService {
   }
   async logout() { this.db.setSession(null) }
   async current() { return this.db.currentStudent() }
+
+  /** Issues a new link (older unused links stop working) unless the cooldown or the hourly limit applies. */
+  private send(studentId: string, email: string): ResendResult {
+    const now = Date.now()
+    const log = this.db.sendLog()
+    const sent = (log[studentId] ?? []).filter((t) => now - t < 3600_000)
+    const last = sent.at(-1)
+    if (last !== undefined && now - last < VERIFY.cooldownSec * 1000) return { status: 'rate_limited', retryAfterSec: Math.ceil((last + VERIFY.cooldownSec * 1000 - now) / 1000) }
+    if (sent.length >= VERIFY.perHour) return { status: 'rate_limited', retryAfterSec: Math.ceil((sent[0] + 3600_000 - now) / 1000) }
+    const keep = this.db.verifications().filter((v) => v.studentId !== studentId || v.used)
+    keep.push({ token: uuid().replace(/-/g, ''), studentId, email, expiresAt: now + VERIFY.tokenHours * 3600_000 })
+    this.db.saveVerifications(keep)
+    this.db.saveSendLog({ ...log, [studentId]: [...sent, now] })
+    return { status: 'ok' }
+  }
+  private account(id: string) { return this.db.accounts().find((a) => a.id === id) }
+
+  async resendVerification(_email: string): Promise<ResendResult> {
+    const s = this.db.requireStudent()
+    if (s.emailVerified) return { status: 'ok' }
+    return this.send(s.id, s.email)
+  }
+  async verifyEmail(token: string): Promise<VerifyResult> {
+    const all = this.db.verifications()
+    const v = all.find((x) => x.token === token.trim())
+    if (!v) return { status: 'invalid' }
+    const acc = this.account(v.studentId)
+    if (!acc) return { status: 'invalid' }
+    if (v.used || acc.emailVerified !== false) return { status: 'already_verified' }
+    if (v.email !== acc.email) return { status: 'invalid' } // the student changed the email after this link was sent
+    if (Date.now() > v.expiresAt) return { status: 'expired' }
+    this.db.saveAccounts(this.db.accounts().map((a) => (a.id === acc.id ? { ...a, emailVerified: true } : a)))
+    this.db.saveVerifications(all.map((x) => (x.token === v.token ? { ...x, used: true } : x)))
+    return { status: 'verified' }
+  }
+  async getVerificationStatus() { return { verified: !!this.db.requireStudent().emailVerified } }
+  async changePendingEmail(newEmail: string): Promise<ResendResult> {
+    const s = this.db.requireStudent()
+    if (s.emailVerified) this.db.fail('ALREADY_VERIFIED', 'This email address is already verified.', 409)
+    const email = newEmail.trim().toLowerCase()
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) this.db.fail('VALIDATION', 'Enter a valid email address, for example name@example.com.', 422)
+    if (email === s.email) return this.send(s.id, email)
+    if (this.db.accounts().some((a) => a.email === email)) this.db.fail('EMAIL_IN_USE', 'This email already belongs to another account. Use a different one, or sign in to that account.', 409)
+    this.db.saveAccounts(this.db.accounts().map((a) => (a.id === s.id ? { ...a, email } : a)))
+    return this.send(s.id, email)
+  }
+  /** Demo mode only: the message that would have been emailed. The API service has no such method. */
+  mockInbox(): { email: string; token: string } | null {
+    const s = this.db.currentStudent()
+    if (!s || s.emailVerified) return null
+    const v = this.db.verifications().filter((x) => x.studentId === s.id && !x.used).at(-1)
+    return v ? { email: v.email, token: v.token } : null
+  }
 }
 
 class MockContent implements ContentService {
@@ -193,7 +254,7 @@ class MockTutor implements TutorService {
   }
 }
 
-export function createMockServices(kv: KeyValueStore = browserStore()): Services & { content: MockContent; db: MockDb } {
+export function createMockServices(kv: KeyValueStore = browserStore()): Services & { auth: MockAuth; content: MockContent; db: MockDb } {
   const db = new MockDb(kv)
   return { mode: 'mock', db, auth: new MockAuth(db), content: new MockContent(db), progress: new MockProgress(db), evaluation: new MockEvaluation(db), tutor: new MockTutor(db) }
 }

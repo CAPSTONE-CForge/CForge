@@ -9,7 +9,16 @@ export async function registerNewStudent(page: Page, name = 'Ana Student') {
   await page.getByLabel('Email').fill(`${name.replace(/\W/g, '').toLowerCase()}${Date.now()}@example.com`)
   await page.getByLabel('Password').fill('password123')
   await page.getByRole('button', { name: 'Create my account' }).click()
+  await verifyFromDemoInbox(page)
   await expect(page.getByRole('heading', { name: new RegExp(`Welcome, ${name}`) })).toBeVisible()
+}
+
+/** A new account must verify its email first: open the link from the demo inbox, then continue to the dashboard. */
+export async function verifyFromDemoInbox(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Verify your email address' })).toBeVisible()
+  await page.getByRole('link', { name: 'Open the verification link' }).click()
+  await expect(page.getByRole('heading', { name: 'Email verified' })).toBeVisible()
+  await page.getByRole('button', { name: 'Continue' }).click()
 }
 
 /** Launch a demo scenario from Settings (it replays real submissions) and wait for its activity. */

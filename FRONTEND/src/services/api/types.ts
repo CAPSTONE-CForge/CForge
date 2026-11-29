@@ -30,15 +30,21 @@ export type ISODate = string
 // ---------------------------------------------------------------- errors
 export type ApiErrorCode =
   | 'BAD_REQUEST' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'VALIDATION' | 'INTERNAL'
+  | 'EMAIL_NOT_VERIFIED' | 'EMAIL_IN_USE' | 'ALREADY_VERIFIED' | 'RATE_LIMITED'
 export type ApiErrorBody = { error: { code: ApiErrorCode; message: string; details?: Record<string, unknown> } }
 
 // ---------------------------------------------------------------- auth
 /** `demo` is set only for "Demo data — simulated student" accounts created by a demo scenario. */
 export type DemoTag = { scenario: 'A' | 'B' | 'C' | 'D' | 'E'; title: string }
-export type StudentDTO = { id: string; displayName: string; email: string; createdAt: ISODate; demo?: DemoTag | null }
+// emailVerified: the server always sends it. Demo mode treats a missing value on older local accounts as verified; API mode treats it as not verified.
+export type StudentDTO = { id: string; displayName: string; email: string; createdAt: ISODate; demo?: DemoTag | null; emailVerified?: boolean }
 export type RegisterRequest = { displayName: string; email: string; password: string; demo?: DemoTag }
 export type LoginRequest = { email: string; password: string }
 export type SessionDTO = { token: string; expiresAt: ISODate; student: StudentDTO }
+// email verification (A1, A5–A8 in docs/API_CONTRACT.md)
+export type RegisterResult = { status: 'pending_verification' | 'verified'; email: string; session: SessionDTO }
+export type ResendResult = { status: 'ok' } | { status: 'rate_limited'; retryAfterSec: number }
+export type VerifyResult = { status: 'verified' | 'already_verified' | 'expired' | 'invalid' }
 
 // ---------------------------------------------------------------- content (public — never contains reference solutions or hidden test code)
 export type ModuleDTO = { id: ModuleId; title: string; stage: 1 | 2 | 3; summary: string; why: string; next: string }

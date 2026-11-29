@@ -18,6 +18,9 @@ import type {
   SessionDTO,
   SettingsDTO,
   StudentDTO,
+  RegisterResult,
+  ResendResult,
+  VerifyResult,
   TutorAnswerDTO,
   TutorAskRequest,
 } from './api/types'
@@ -26,11 +29,19 @@ import type { LABS } from '../content/labs'
 export type Labs = typeof LABS
 
 export interface AuthService {
-  register(req: RegisterRequest): Promise<SessionDTO>
+  /** Signs the new student in. A new account starts unverified (demo scenarios start verified). */
+  register(req: RegisterRequest): Promise<RegisterResult>
   login(req: LoginRequest): Promise<SessionDTO>
   logout(): Promise<void>
   /** The signed-in student, or null. */
   current(): Promise<StudentDTO | null>
+  /** Sends a new verification link to the signed-in student's pending email. */
+  resendVerification(email: string): Promise<ResendResult>
+  /** Checks a link token; works signed in or not. */
+  verifyEmail(token: string): Promise<VerifyResult>
+  getVerificationStatus(): Promise<{ verified: boolean }>
+  /** Only while unverified: replaces the pending email and sends a new link. Rejects an email that belongs to another account. */
+  changePendingEmail(newEmail: string): Promise<ResendResult>
 }
 
 export interface ContentService {
