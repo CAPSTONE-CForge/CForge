@@ -208,7 +208,7 @@ public class VerificationService {
     }
 
     @Transactional
-    public ObjectNode verify(JsonNode input) {
+    public UUID verify(JsonNode input) {
         JsonNode value = input.path("token");
         if (!value.isTextual() || !value.asText().matches("^[A-Za-z0-9_-]{43}$")) throw invalid();
         String hash = digest(value.asText());
@@ -229,6 +229,6 @@ public class VerificationService {
         if (!link.expires().toInstant().isAfter(Instant.now())) throw new ApiFailure(410, "BAD_REQUEST", "This verification link has expired.");
         db.update("update app.students set email_verified=true where id=?", student);
         db.update("update app.email_verifications set used_at=now() where token_hash=?", hash);
-        return json.createObjectNode().put("status", "verified");
+        return student;
     }
 }

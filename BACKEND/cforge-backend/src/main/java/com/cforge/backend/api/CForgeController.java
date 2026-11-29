@@ -61,7 +61,7 @@ public class CForgeController {
 
     @PostMapping("/auth/verify-email")
     public JsonNode verifyEmail(@RequestBody JsonNode input) {
-        return verification.verify(input);
+        return auth.verifyEmail(input);
     }
 
     @GetMapping("/auth/verification-status")

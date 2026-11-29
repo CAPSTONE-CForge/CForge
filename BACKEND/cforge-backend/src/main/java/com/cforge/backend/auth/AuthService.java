@@ -96,6 +96,20 @@ public class AuthService {
         return start(accounts.get(0).student());
     }
 
+    // A6: token consumption, verification and creation of the normal login session
+    // share one database transaction. Any failure rolls back all three.
+    @Transactional
+    public ObjectNode verifyEmail(JsonNode input) {
+        UUID studentId = verification.verify(input);
+        ObjectNode student = loadStudent(studentId);
+        if (!student.path("emailVerified").asBoolean()) {
+            throw new IllegalStateException("Verified account expected.");
+        }
+        ObjectNode result = json.createObjectNode().put("status", "verified");
+        result.set("session", start(student));
+        return result;
+    }
+
     private ObjectNode start(ObjectNode student) {
         UUID studentId = UUID.fromString(student.path("id").asText());
         UUID session = UUID.randomUUID();

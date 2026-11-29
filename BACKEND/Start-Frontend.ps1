@@ -6,11 +6,11 @@ param(
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($WorktreePath)) {
     $repoRoot = Split-Path -Path $PSScriptRoot -Parent
-    $WorktreePath = Join-Path (Split-Path -Path $repoRoot -Parent) 'CForge-frontend-verification'
+    $WorktreePath = Join-Path (Split-Path -Path $repoRoot -Parent) 'CForge-frontend-auto-verification'
 }
 $root = Split-Path $PSScriptRoot -Parent
 $WorktreePath = [IO.Path]::GetFullPath($WorktreePath)
-$pinned = '07cf0b45977706c99bd6a3b79066bcc8199cae06'
+$pinned = 'da19d29784ad0bf450232f82aae469aefb113c74'
 
 $health = Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/health' -TimeoutSec 45
 if ($health.status -ne 'UP') { throw 'Start both backend services first.' }

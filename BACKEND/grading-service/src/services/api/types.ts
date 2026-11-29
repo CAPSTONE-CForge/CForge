@@ -44,7 +44,8 @@ export type SessionDTO = { token: string; expiresAt: ISODate; student: StudentDT
 // email verification (A1, A5–A8 in docs/API_CONTRACT.md)
 export type RegisterResult = { status: 'pending_verification' | 'verified'; email: string; session: SessionDTO }
 export type ResendResult = { status: 'ok' } | { status: 'rate_limited'; retryAfterSec: number }
-export type VerifyResult = { status: 'verified' | 'already_verified' | 'expired' | 'invalid' }
+/** A6. `session` (when the server sends it) signs the student in on any device; without it the student signs in. */
+export type VerifyResult = { status: 'verified'; session?: SessionDTO } | { status: 'already_verified' | 'expired' | 'invalid' }
 
 // ---------------------------------------------------------------- content (public — never contains reference solutions or hidden test code)
 export type ModuleDTO = { id: ModuleId; title: string; stage: 1 | 2 | 3; summary: string; why: string; next: string }

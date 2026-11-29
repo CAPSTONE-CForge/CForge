@@ -40,10 +40,11 @@ console.log('PASS: registration and session restoration')
 try {
   assert.equal((await api.auth.getVerificationStatus()).verified, false)
   await assert.rejects(api.progress.events(), (error: any) => error.code === 'EMAIL_NOT_VERIFIED')
-  await prompt.question('Open the verification link from your email in the browser, then press Enter: ')
+  await prompt.question('Open the email link in a fresh private browser window on this computer. Confirm the dashboard opens without entering credentials, then press Enter: ')
   prompt.close()
   assert.equal((await api.auth.getVerificationStatus()).verified, true)
   assert.equal((await api.auth.current())?.emailVerified, true)
+  console.log('PASS: original session sees verified status; confirm automatic dashboard login separately in browser')
   // Match the real React store's startup calls.
   const [catalog, events, drafts, settings, labs] = await Promise.all([
     api.content.catalog(), api.progress.events(), api.progress.drafts(), api.progress.settings(), api.content.labs(),
@@ -130,4 +131,4 @@ assert.equal(login.student.id, session.student.id)
 await api.auth.logout()
 assert.equal(await api.auth.current(), null)
 console.log('PASS: login and logout')
-console.log('All frontend-client integration checks passed. The synthetic account remains in Supabase.')
+console.log('All frontend-client integration checks passed. The test account remains in Supabase.')
