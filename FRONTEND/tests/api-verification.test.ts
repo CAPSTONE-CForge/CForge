@@ -113,4 +113,51 @@ describe('API mode: 403 EMAIL_NOT_VERIFIED sends the student to the Verify page'
     await expect(s.svc().evaluation.evaluate({ activityId: '1.1-E1', submission: { kind: 'code', code: '' } } as never)).rejects.toMatchObject({ status: 403 })
     expect(s.getState().phase).toBe('ready')
   })
+
+  // ---- the emailed link (A6) signs the student in
+  const auth = () => (vi.mocked(fetch).mock.calls as [string, RequestInit?][]).map(([u, i]) => `${u.replace(/^.*\/api\/v1/, '')} ${new Headers(i?.headers).get('Authorization') ?? '-'}`)
+
+  it('a valid link with a session signs in and opens the app, on a browser that was not signed in', async () => {
+    server({ ...data(), 'POST /auth/verify-email': { status: 200, body: { status: 'verified', session: { ...session(true), token: 'from-link' } } } })
+    const s = await store()
+    expect(s.getState().phase).toBe('signed_out')
+    expect(await s.openVerifyLink('t0k3n')).toBe('signed_in')
+    expect(s.getState().phase).toBe('ready')
+    expect(s.getState().student?.email).toBe('ana@example.com')
+    expect(auth()).toContain('/content/catalog Bearer from-link') // the new session is used from now on
+  })
+
+  it('a valid link without a session, not signed in: the sign-in page says so', async () => {
+    const calls = server({ ...data(), 'POST /auth/verify-email': { status: 200, body: { status: 'verified' } } })
+    const s = await store()
+    expect(await s.openVerifyLink('t0k3n')).toBe('sign_in')
+    expect(s.getState().phase).toBe('signed_out')
+    expect(s.getState().authNote).toBe('Email verified. Please sign in.')
+    expect(calls).not.toContain('GET /content/catalog')
+  })
+
+  it('a valid link without a session, same browser signed in and unverified: that session opens the app', async () => {
+    let verified = false
+    server({
+      ...data(),
+      'POST /auth/login': { status: 200, body: session() },
+      'GET /auth/me': () => ({ status: 200, body: student(verified) }),
+      'POST /auth/verify-email': () => { verified = true; return { status: 200, body: { status: 'verified' } } },
+    })
+    const s = await store()
+    await s.login({ email: 'ana@example.com', password: 'password123' })
+    expect(s.getState().phase).toBe('unverified')
+    expect(await s.openVerifyLink('t0k3n')).toBe('signed_in')
+    expect(s.getState().phase).toBe('ready')
+  })
+
+  it('expired, invalid and used links change nothing', async () => {
+    const replies: Reply[] = [err(410, 'BAD_REQUEST'), err(400, 'BAD_REQUEST'), err(409, 'ALREADY_VERIFIED')]
+    server({ ...data(), 'POST /auth/verify-email': () => replies.shift()! })
+    const s = await store()
+    for (const want of ['expired', 'invalid', 'already_verified']) {
+      expect(await s.openVerifyLink('t0k3n')).toBe(want)
+      expect(s.getState().phase).toBe('signed_out')
+    }
+  })
 })

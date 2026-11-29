@@ -1,0 +1,89 @@
+// The Verify page's auto-detect: polling every 5 s while visible, paused when hidden, 429 respected, and other tabs.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { announceVerified, watchVerification } from '../src/state/verifyWatch'
+import { ServiceError } from '../src/services/errors'
+
+/** A document whose visibility the test controls. */
+function page() {
+  const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as 'visible' | 'hidden' })
+  vi.stubGlobal('document', doc)
+  return (v: 'visible' | 'hidden') => { doc.visibilityState = v; doc.dispatchEvent(new Event('visibilitychange')) }
+}
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+
+describe('polling', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }))
+
+  it('asks every 5 s while visible and stops once verified', async () => {
+    page()
+    const answers = [false, false, true]
+    const check = vi.fn(async () => answers.shift()!)
+    const stop = watchVerification(check)
+    await vi.advanceTimersByTimeAsync(4999)
+    expect(check).toHaveBeenCalledTimes(0)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(check).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(check).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(check).toHaveBeenCalledTimes(3) // verified: no more requests
+    stop()
+  })
+
+  it('stops while the tab is hidden and checks again as soon as it is visible', async () => {
+    const show = page()
+    const check = vi.fn(async () => false)
+    const stop = watchVerification(check)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(check).toHaveBeenCalledTimes(1)
+    show('hidden')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(check).toHaveBeenCalledTimes(1)
+    show('visible')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(check).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(check).toHaveBeenCalledTimes(3)
+    stop()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(check).toHaveBeenCalledTimes(3) // stopped when the page closes
+  })
+
+  it('a 429 waits for Retry-After, also when the tab comes back', async () => {
+    const show = page()
+    let calls = 0
+    const check = vi.fn(async () => { if (++calls === 1) throw new ServiceError('RATE_LIMITED', 'Too many requests', 429, { retryAfterSec: 30 }); return false })
+    const stop = watchVerification(check)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(check).toHaveBeenCalledTimes(1)
+    show('hidden'); show('visible')
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(check).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(check).toHaveBeenCalledTimes(2)
+    stop()
+  })
+})
+
+describe('other tabs', () => {
+  it('a second tab checks at once when another tab announces the verification', async () => {
+    page()
+    const check = vi.fn(async () => true)
+    const stop = watchVerification(check, 60_000) // the poll is far away: only the message can trigger it
+    announceVerified() // as the tab that opened the link does
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1))
+    stop()
+  })
+
+  it('the storage event works as a fallback', async () => {
+    page()
+    const target = new EventTarget()
+    vi.stubGlobal('addEventListener', target.addEventListener.bind(target))
+    vi.stubGlobal('removeEventListener', target.removeEventListener.bind(target))
+    const check = vi.fn(async () => true)
+    const stop = watchVerification(check, 60_000)
+    target.dispatchEvent(Object.assign(new Event('storage'), { key: 'cforge:v2:verified-at' }))
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1))
+    stop()
+  })
+})

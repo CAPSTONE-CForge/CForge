@@ -43,7 +43,11 @@ class ApiAuth implements AuthService {
   }
   resendVerification(email: string) { return this.sent(this.c.request<void>('POST', '/auth/verification/resend', { email })) }
   async verifyEmail(token: string): Promise<VerifyResult> {
-    try { return await this.c.request<VerifyResult>('POST', '/auth/verify-email', { token }) } catch (e) {
+    try {
+      const r = await this.c.request<VerifyResult>('POST', '/auth/verify-email', { token })
+      if (r.status === 'verified' && r.session?.token) this.c.tokens.set(r.session.token)
+      return r
+    } catch (e) {
       if (isServiceError(e) && e.status === 409) return { status: 'already_verified' }
       if (isServiceError(e) && e.status === 410) return { status: 'expired' }
       if (isServiceError(e) && (e.status === 400 || e.status === 404)) return { status: 'invalid' }

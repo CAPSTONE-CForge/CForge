@@ -12,11 +12,13 @@ import type {
   SettingsDTO,
   StudentDTO,
   Submission,
+  VerifyResult,
 } from '../services/api/types'
 import { DEFAULT_SETTINGS } from '../services/api/types'
 import type { Labs, Services } from '../services/interfaces'
 import { createServices } from '../services'
 import { isServiceError } from '../services/errors'
+import { announceVerified } from './verifyWatch'
 import { activityAccess, buildModel, indexContent, type Decision, type EngineContent, type LearnerModel } from '../adaptive'
 
 export type AppState = {
@@ -24,6 +26,8 @@ export type AppState = {
   phase: 'booting' | 'signed_out' | 'unverified' | 'loading' | 'ready' | 'error'
   /** When the sign-up email was sent (this session), so the Verify page can show the resend countdown at once. */
   verifySentAt?: number
+  /** Shown on the sign-in page, e.g. after a link verified the email on a device that was not signed in. */
+  authNote?: string
   error?: string
   mode: 'mock' | 'api'
   student: StudentDTO | null
@@ -102,9 +106,10 @@ export async function login(req: LoginRequest) {
 }
 
 // ---- email verification (the guard is for the student's sake only; the server must enforce it)
-/** Demo mode keeps older local accounts working (a missing flag means verified); API mode needs an explicit true. */
-const isVerified = (s: StudentDTO) => (state.mode === 'mock' ? s.emailVerified !== false : s.emailVerified === true)
+/** Demo mode sends no email, so it never asks; API mode needs an explicit true. */
+const isVerified = (s: StudentDTO) => state.mode === 'mock' || s.emailVerified === true
 async function enter(student: StudentDTO) {
+  set({ authNote: undefined })
   const hold = () => set({ phase: 'unverified', student, events: [], drafts: {}, evaluations: {}, model: null })
   if (!isVerified(student)) return hold()
   try {
@@ -118,9 +123,21 @@ async function enter(student: StudentDTO) {
 export async function checkVerified(): Promise<boolean> {
   const { verified } = await svc().auth.getVerificationStatus()
   if (!verified) return false
+  announceVerified()
   const student = await svc().auth.current()
   if (student) await loadStudent({ ...student, emailVerified: true })
   return true
+}
+/** The emailed link (A6). Verified: sign in with the session the server returns, else keep this browser's session,
+ *  else show the sign-in page. Returns 'signed_in' when the app is open, 'sign_in' when the student must sign in. */
+export async function openVerifyLink(token: string): Promise<Exclude<VerifyResult['status'], 'verified'> | 'signed_in' | 'sign_in'> {
+  const r = await svc().auth.verifyEmail(token)
+  if (r.status !== 'verified') return r.status
+  announceVerified()
+  const student = r.session?.student ?? (await svc().auth.current())
+  if (!student) { set({ phase: 'signed_out', student: null, authNote: 'Email verified. Please sign in.' }); return 'sign_in' }
+  await enter(student)
+  return 'signed_in'
 }
 /** After a link was opened: load the app if this browser is signed in, else show the sign-in page. */
 export async function continueAfterVerify() {

@@ -1,22 +1,17 @@
-// Email verification: the page an unverified student sees on every route, and the landing page for the emailed link.
-// The guard is for the student's sake only; the server must refuse protected requests from unverified accounts.
+// Email verification (API mode only; demo mode sends no email): the page an unverified student sees on every route,
+// and the landing page for the emailed link. The guard is for the student's sake only; the server must refuse
+// protected requests from unverified accounts.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import type { ResendResult, VerifyResult } from '../services/api/types'
-import { changePendingEmail, checkVerified, continueAfterVerify, getState, logout, svc, useApp } from '../state/store'
+import { changePendingEmail, checkVerified, continueAfterVerify, getState, logout, openVerifyLink, svc, useApp } from '../state/store'
+import { watchVerification } from '../state/verifyWatch'
 import { Icon } from '../components/icons'
 import { navigate } from '../components/primitives'
 import { AuthFrame } from './Auth'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
-
-/** Demo mode only: the services that run in this browser can show the message that would have been emailed. */
-type DemoAuth = { mockInbox(): { email: string; token: string } | null }
-const demoInbox = (): DemoAuth | null => {
-  if (getState().mode !== 'mock') return null
-  const auth = svc().auth as unknown as Partial<DemoAuth>
-  return typeof auth.mockInbox === 'function' ? (auth as DemoAuth) : null
-}
 
 function Card({ icon, title, children }: { icon: 'mail' | 'check' | 'info' | 'close'; title: string; children: ReactNode }) {
   return (
@@ -50,10 +45,9 @@ export function VerifyPage() {
   const [editing, setEditing] = useState(false)
   const [newEmail, setNewEmail] = useState('')
   const [emailErr, setEmailErr] = useState('')
-  const [inbox, setInbox] = useState(() => demoInbox()?.mockInbox() ?? null)
-  const refreshInbox = () => setInbox(demoInbox()?.mockInbox() ?? null)
+  // opening the link in another tab, or on another device, moves this page on by itself
+  useEffect(() => watchVerification(checkVerified), [])
   const sent = (r: ResendResult, to: string) => {
-    refreshInbox()
     if (r.status === 'ok') { setLeft(60); setNote({ tone: 'ok', text: `We sent a new link to ${to}.` }); return }
     setLeft(r.retryAfterSec)
     setNote({ tone: 'plain', text: r.retryAfterSec > 60 ? `You have asked for several emails in the last hour. You can ask again in ${plural(Math.ceil(r.retryAfterSec / 60), 'minute')}.` : 'An email was sent a moment ago. You can ask for another one when the timer ends.' })
@@ -87,8 +81,7 @@ export function VerifyPage() {
   return (
     <AuthFrame>
       <Card icon="mail" title="Verify your email address">
-        <p className="text-[15px] text-ink-muted">We sent a link to <b className="font-medium text-ink" data-testid="verify-email">{student.email}</b>. Open it to finish creating your account, then come back here.</p>
-        <button className="btn btn-primary min-h-[44px] w-full" onClick={check} disabled={!!busy} aria-busy={busy === 'check'}>{busy === 'check' ? 'Checking…' : 'I’ve verified my email'}</button>
+        <p className="text-[15px] text-ink-muted">We sent a link to <b className="font-medium text-ink" data-testid="verify-email">{student.email}</b>. Open it to finish creating your account. This page continues by itself once your email is verified.</p>
         <div role="status" aria-live="polite">{note && <p className={`text-sm ${note.tone === 'error' ? 'text-error' : note.tone === 'ok' ? 'text-ok' : 'text-ink-muted'}`}>{note.text}</p>}</div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
           <button className="btn btn-outline btn-sm gap-1.5" onClick={resend} disabled={!!busy || left > 0} data-testid="resend">
@@ -108,34 +101,26 @@ export function VerifyPage() {
             </div>
           </form>
         )}
-        <button className="btn btn-ghost btn-sm -ml-2" onClick={signOut} disabled={!!busy}>Sign out</button>
-        {inbox && (
-          <aside className="rounded-md border border-dashed border-line-strong p-4" aria-label="Demo inbox" data-testid="demo-inbox">
-            <h2 className="text-sm font-semibold">Demo inbox (no real email is sent)</h2>
-            <p className="mt-1 text-sm text-ink-muted">In demo mode CForge does not send email. This is the message that would arrive at {inbox.email}:</p>
-            <div className="mt-3 rounded border border-line bg-sunken p-3 text-sm">
-              <div className="font-medium">Verify your CForge email</div>
-              <p className="mt-1 text-ink-muted">Open this link within 24 hours to verify your email address.</p>
-              <a className="mt-2 inline-flex items-center gap-1.5 font-medium text-accent hover:underline" href={`#/verify-email?token=${inbox.token}`}><Icon name="mail" size={14} />Open the verification link</a>
-            </div>
-          </aside>
-        )}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <button className="text-sm text-ink-muted underline underline-offset-4 hover:text-ink disabled:opacity-50" onClick={check} disabled={!!busy}>{busy === 'check' ? 'Checking…' : 'Already verified? Check now'}</button>
+          <button className="btn btn-ghost btn-sm -mr-2" onClick={signOut} disabled={!!busy}>Sign out</button>
+        </div>
       </Card>
     </AuthFrame>
   )
 }
 
-const LANDING: Record<VerifyResult['status'], { icon: 'check' | 'info' | 'close'; title: string; text: string }> = {
-  verified: { icon: 'check', title: 'Email verified', text: 'Your email address is verified. Continue to start with a short skill check.' },
-  already_verified: { icon: 'check', title: 'Already verified', text: 'This email address was already verified. Sign in to continue.' },
+type LinkState = Exclude<VerifyResult['status'], 'verified'>
+const LANDING: Record<LinkState, { icon: 'check' | 'info' | 'close'; title: string; text: string }> = {
+  already_verified: { icon: 'check', title: 'Already verified', text: 'This email address was already verified.' },
   expired: { icon: 'info', title: 'Link expired', text: 'This link is older than 24 hours. Ask for a new one.' },
   invalid: { icon: 'close', title: 'Link not valid', text: 'This link does not work. It may be incomplete, or a newer link replaced it.' },
 }
 
-/** #/verify-email?token=… */
+/** #/verify-email?token=… A valid link signs the student in and opens the Dashboard; the other states explain what to do. */
 export function VerifyLanding({ token }: { token: string }) {
   const phase = useApp((s) => s.phase)
-  const [result, setResult] = useState<VerifyResult['status'] | 'error' | null>(null)
+  const [result, setResult] = useState<LinkState | 'error' | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [resent, setResent] = useState('')
@@ -143,7 +128,10 @@ export function VerifyLanding({ token }: { token: string }) {
   useEffect(() => {
     if (asked.current) return
     asked.current = true
-    svc().auth.verifyEmail(token).then((r) => setResult(r.status), (e) => { setErr(message(e)); setResult('error') })
+    openVerifyLink(token).then((r) => {
+      if (r === 'signed_in') { navigate('/'); toast.success('Email verified') } else if (r === 'sign_in') navigate('/')
+      else setResult(r)
+    }, (e) => { setErr(message(e)); setResult('error') })
   }, [token])
   const go = async () => { if (busy) return; setBusy(true); navigate('/'); try { await continueAfterVerify() } finally { setBusy(false) } }
   const resend = async () => {
@@ -162,8 +150,7 @@ export function VerifyLanding({ token }: { token: string }) {
     <AuthFrame>
       <Card icon={v.icon} title={v.title}>
         <p className="text-[15px] text-ink-muted" role="status">{v.text}</p>
-        {result === 'verified' && <button className="btn btn-primary min-h-[44px] w-full" onClick={go} disabled={busy}>{busy ? 'Opening CForge…' : 'Continue'}</button>}
-        {result === 'already_verified' && <button className="btn btn-primary min-h-[44px] w-full" onClick={go} disabled={busy}>Sign in</button>}
+        {result === 'already_verified' && <button className="btn btn-primary min-h-[44px] w-full" onClick={go} disabled={busy}>{phase === 'signed_out' ? 'Sign in' : 'Go to the Dashboard'}</button>}
         {result === 'expired' && (
           <>
             <button className="btn btn-primary min-h-[44px] w-full" onClick={resend} disabled={busy || !!resent}>{busy ? 'Sending…' : 'Resend'}</button>

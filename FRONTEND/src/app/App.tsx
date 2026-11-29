@@ -55,17 +55,26 @@ const TOASTER_STYLE = {
 } as CSSProperties
 
 export default function App() {
-  const phase = useApp((s) => s.phase)
-  const error = useApp((s) => s.error)
   const theme = useApp((s) => s.settings.theme)
-  const route = useRoute()
   useEffect(() => { void boot() }, [])
   useEffect(() => { document.documentElement.classList.toggle('dark', theme === 'dark') }, [theme])
+  // one toaster for every screen, so a toast survives a change of screen (e.g. "Email verified" after the link)
+  return <><Screen /><Toaster position="top-right" offset={64} theme={theme} style={TOASTER_STYLE} /></>
+}
+
+function Screen() {
+  const phase = useApp((s) => s.phase)
+  const mode = useApp((s) => s.mode)
+  const error = useApp((s) => s.error)
+  const route = useRoute()
+  const loading = <div className="flex min-h-screen items-center justify-center text-sm text-ink-muted" role="status">Loading CForge…</div>
   if (TokenPreview && window.location.hash === '#/tokens') return <Suspense fallback={null}><TokenPreview /></Suspense>
-  if (phase === 'booting' || phase === 'loading') return <div className="flex min-h-screen items-center justify-center text-sm text-ink-muted" role="status">Loading CForge…</div>
+  if (phase === 'booting') return loading
   if (phase === 'error') return <div className="mx-auto mt-20 max-w-lg p-4"><Notice tone="rose" title="CForge could not start">{error} Reload the page; if it keeps happening, check your connection and try again.</Notice></div>
-  // the emailed link works signed in or not; while unverified, every other route shows the Verify page
-  if (route.startsWith('/verify-email')) return <VerifyLanding key={route} token={new URLSearchParams(route.split('?')[1] ?? '').get('token') ?? ''} />
+  // API mode only: the emailed link works signed in or not, and stays mounted while it loads the app (so it runs once)
+  if (mode === 'api' && route.startsWith('/verify-email')) return <VerifyLanding key={route} token={new URLSearchParams(route.split('?')[1] ?? '').get('token') ?? ''} />
+  if (phase === 'loading') return loading
+  // while unverified, every other route shows the Verify page
   if (phase === 'signed_out') return <AuthPage />
   if (phase === 'unverified') return <VerifyPage />
   return <Shell />
@@ -231,7 +240,6 @@ function Shell() {
           <Suspense fallback={<div className="space-y-3" role="status" aria-label="Loading page"><div className="h-10 w-1/3 animate-pulse rounded bg-sunken" /><div className="h-64 animate-pulse rounded-lg bg-sunken" /></div>}>{page}</Suspense>
         </main>
       </div>
-      <Toaster position="top-right" offset={64} theme={theme} style={TOASTER_STYLE} />
     </div>
   )
 }

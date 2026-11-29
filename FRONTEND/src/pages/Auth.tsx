@@ -24,8 +24,9 @@ type Field = 'name' | 'email' | 'password'
 
 export default function AuthPage() {
   const mode = useApp((s) => s.mode)
+  const note = useApp((s) => s.authNote)
   const desktop = useDesktop()
-  const [tab, setTab] = useState<'register' | 'login'>('register')
+  const [tab, setTab] = useState<'register' | 'login'>(note ? 'login' : 'register')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -78,6 +79,7 @@ export default function AuthPage() {
             </div>
             <h2 className="text-lg font-semibold">{reg ? 'Welcome to CForge' : 'Welcome back'}</h2>
             <p className="mb-4 text-[15px] text-ink-muted">{reg ? 'After you sign up, a short skill check shows where to start.' : 'Pick up where you left off.'}</p>
+            {note && !reg && <p className="mb-4 flex items-center gap-2 text-[15px] text-ok" role="status"><Icon name="check" size={16} />{note}</p>}
             <form onSubmit={submit} noValidate className="space-y-4">
               {reg && (
                 <label className="block"><span className="label">Full name</span>

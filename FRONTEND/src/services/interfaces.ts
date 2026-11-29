@@ -29,7 +29,7 @@ import type { LABS } from '../content/labs'
 export type Labs = typeof LABS
 
 export interface AuthService {
-  /** Signs the new student in. A new account starts unverified (demo scenarios start verified). */
+  /** Signs the new student in. In API mode a new account starts unverified; demo mode sends no email, so accounts start verified. */
   register(req: RegisterRequest): Promise<RegisterResult>
   login(req: LoginRequest): Promise<SessionDTO>
   logout(): Promise<void>

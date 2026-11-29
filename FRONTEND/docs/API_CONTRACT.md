@@ -92,8 +92,8 @@ cd FRONTEND && npm run export:content
 | A3 | `POST /auth/logout` | — | `204` | 401 | Settings → Sign out |
 | A4 | `GET /auth/me` | — | `200 StudentDTO` | 401 | App start (restore session) |
 | A5 | `POST /auth/verification/resend` | `{ "email": "…" }` | `204` (a new link is sent; older links stop working) | 401, 429 | Verify page → Resend email; link page → Resend |
-| A6 | `POST /auth/verify-email` | `{ "token": "…" }` (no auth needed) | `200 { "status": "verified" }` | 400 invalid, 409 already verified, 410 expired | `#/verify-email?token=…` |
-| A7 | `GET /auth/verification-status` | — | `200 { "verified": boolean }` | 401 | Verify page → I’ve verified my email |
+| A6 | `POST /auth/verify-email` | `{ "token": "…" }` (no auth needed) | `200 { "status": "verified", "session": SessionDTO }` (signs the student in; see “Signing in from the link”) | 400 invalid, 409 already verified, 410 expired | `#/verify-email?token=…` |
+| A7 | `GET /auth/verification-status` | — | `200 { "verified": boolean }` | 401, 429 (with `Retry-After`; the page waits that long) | Verify page: asked every 5 s while the tab is visible, and by “Already verified? Check now” |
 | A8 | `PUT /auth/pending-email` | `{ "email": "…" }` | `204` (email replaced, a new link is sent) | 401, 409 `EMAIL_IN_USE` / `ALREADY_VERIFIED`, 422, 429 (the email is **not** changed) | Verify page → Use a different email |
 
 ```jsonc
@@ -105,7 +105,7 @@ cd FRONTEND && npm run export:content
   "student": { "id": "uuid", "displayName": "Ana Cruz", "email": "ana@example.com", "createdAt": "…", "demo": null, "emailVerified": false } }
 // RegisterResult (A1). The new student is signed in but unverified; demo accounts may start verified.
 { "status": "pending_verification", "email": "ana@example.com", "session": { /* SessionDTO */ } }
-// A6 responses: 200 { "status": "verified" } · 409 already verified · 410 expired · 400 invalid or unknown token
+// A6 responses: 200 { "status": "verified", "session": { /* SessionDTO, student.emailVerified: true */ } } · 409 already verified · 410 expired · 400 invalid or unknown token
 // A5/A8 when rate limited: 429 with header Retry-After: <seconds> and code RATE_LIMITED
 ```
 
@@ -117,7 +117,17 @@ Validation: `displayName` is non-empty, `email` is valid and stored lower-case, 
 
 > Draft — to be agreed with the backend team, like the rest of this document.
 
-**Flow.** Register (A1) → the student is signed in but unverified and sees only the Verify page → the student opens the emailed link → the frontend route `/#/verify-email?token=…` calls A6 → “Email verified” → Continue → dashboard. Until then the frontend loads no progress, content or settings.
+**Flow.** Register (A1) → the student is signed in but unverified and sees only the Verify page → the student opens the emailed link → the frontend route `/#/verify-email?token=…` calls A6 → the student is signed in and lands on the Dashboard with a short “Email verified” message. Until then the frontend loads no progress, content or settings. Other tabs of the same browser still on the Verify page move on at once; a Verify page on another device notices through A7 within about 5 seconds.
+
+Demo mode (no backend) sends no email, so it skips verification: new accounts start verified and the Verify page and link route are not used.
+
+**Signing in from the link (A6 `session`).** On a valid token, A6 returns a `SessionDTO` for that student, so the link works on any device, including one that was never signed in. Backend requirements:
+
+- issue the session **only** for a valid token: unknown, replaced, expired (24 h) or already used tokens get 400 / 410 / 409 and **no** session;
+- the token is **single-use**: mark it used in the same transaction that sets the student verified and issues the session, so a second request answers 409;
+- the session is an ordinary session (same lifetime and revocation as A2).
+
+If A6 returns no `session`, the frontend still works: a browser that is already signed in continues with its own session, and any other browser shows the sign-in page with “Email verified. Please sign in.”
 
 **The frontend guard is UX only, not security.** The backend must refuse every protected request from an unverified account (content, progress, settings, evaluation, tutor: C*, P*, E*, T*) with `403` and code `EMAIL_NOT_VERIFIED`. Only A1–A8 work while unverified. When the client gets this 403 it shows the Verify page.
 
