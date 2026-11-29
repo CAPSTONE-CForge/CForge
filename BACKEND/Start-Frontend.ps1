@@ -18,8 +18,23 @@ if (Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyCont
     throw 'Port 5173 is already in use. Stop the existing frontend first.'
 }
 
-& git -C $root fetch origin CARCUEVA_BRANCH
-if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the teammate branch.' }
+# Reuse the reviewed revision if it is already present locally.
+& git -C $root rev-parse --verify --quiet "$pinned^{commit}" | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    $fetched = $false
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        Write-Host "Downloading reviewed frontend revision (attempt $attempt of 3)..."
+        & git -C $root -c http.version=HTTP/1.1 fetch --no-tags --depth=1 origin $pinned
+        if ($LASTEXITCODE -eq 0) {
+            $fetched = $true
+            break
+        }
+        if ($attempt -lt 3) { Start-Sleep -Seconds 3 }
+    }
+    if (-not $fetched) {
+        throw 'GitHub transfer failed after three attempts. Check your internet connection and rerun the launcher; no branch was changed.'
+    }
+}
 if (-not (Test-Path $WorktreePath)) {
     & git -C $root worktree add --detach $WorktreePath $pinned
     if ($LASTEXITCODE -ne 0) { throw 'Could not create a detached frontend worktree.' }
