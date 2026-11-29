@@ -31,8 +31,8 @@ function Card({ icon, title, children }: { icon: 'mail' | 'check' | 'info' | 'cl
 }
 
 /** Counts down to zero, one step a second. */
-function useCountdown() {
-  const [left, setLeft] = useState(0)
+function useCountdown(start = 0) {
+  const [left, setLeft] = useState(start)
   useEffect(() => {
     if (left <= 0) return
     const t = setTimeout(() => setLeft((n) => n - 1), 1000)
@@ -45,7 +45,8 @@ export function VerifyPage() {
   const student = useApp((s) => s.student)!
   const [busy, setBusy] = useState<'' | 'check' | 'resend' | 'change' | 'out'>('')
   const [note, setNote] = useState<{ tone: 'ok' | 'error' | 'plain'; text: string } | null>(null)
-  const [left, setLeft] = useCountdown()
+  const sentAt = useApp((s) => s.verifySentAt)
+  const [left, setLeft] = useCountdown(sentAt ? Math.max(0, 60 - Math.floor((Date.now() - sentAt) / 1000)) : 0)
   const [editing, setEditing] = useState(false)
   const [newEmail, setNewEmail] = useState('')
   const [emailErr, setEmailErr] = useState('')
@@ -77,6 +78,7 @@ export function VerifyPage() {
     setBusy('change'); setEmailErr(''); setNote(null)
     try {
       const r = await changePendingEmail(email)
+      if (r.status === 'rate_limited') { setEmailErr(`You have asked for several emails in the last hour. Your email was not changed. Try again in ${plural(Math.ceil(r.retryAfterSec / 60), 'minute')}.`); return }
       setEditing(false); setNewEmail('')
       sent(r, email.toLowerCase())
     } catch (e) { setEmailErr(message(e)) } finally { setBusy('') }
@@ -90,7 +92,7 @@ export function VerifyPage() {
         <div role="status" aria-live="polite">{note && <p className={`text-sm ${note.tone === 'error' ? 'text-error' : note.tone === 'ok' ? 'text-ok' : 'text-ink-muted'}`}>{note.text}</p>}</div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
           <button className="btn btn-outline btn-sm gap-1.5" onClick={resend} disabled={!!busy || left > 0} data-testid="resend">
-            <Icon name="refresh" size={14} />{busy === 'resend' ? 'Sending…' : left > 0 ? `Resend email in ${left} s` : 'Resend email'}
+            <Icon name="refresh" size={14} />{busy === 'resend' ? 'Sending…' : left > 0 ? `Resend email in ${left > 90 ? `${Math.ceil(left / 60)} min` : `${left} s`}` : 'Resend email'}
           </button>
           {!editing && <button className="text-sm font-medium text-accent hover:underline disabled:opacity-50" disabled={!!busy} onClick={() => { setEditing(true); setNewEmail(''); setEmailErr('') }}>Use a different email</button>}
         </div>

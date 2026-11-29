@@ -93,4 +93,23 @@ describe('email verification (demo mode)', () => {
     expect(await s.auth.verifyEmail(token())).toEqual({ status: 'verified' })
     await expect(s.auth.changePendingEmail('other@example.com')).rejects.toMatchObject({ code: 'ALREADY_VERIFIED', status: 409 })
   })
+
+  it('a typo fixed right after sign-up (inside the 60 s cooldown) still gets a working link', async () => {
+    const { s, token } = await signUp()
+    at(10)
+    expect(await s.auth.changePendingEmail('ana.fixed@example.com')).toEqual({ status: 'ok' })
+    expect(s.auth.mockInbox()?.email).toBe('ana.fixed@example.com')
+    expect(await s.auth.verifyEmail(token())).toEqual({ status: 'verified' })
+  })
+
+  it('when the hourly limit is reached, changing the email is refused and changes nothing', async () => {
+    const { s, token } = await signUp()
+    for (let i = 1; i <= 4; i++) { at(i * 61); await s.auth.resendVerification('ana@example.com') }
+    const before = token()
+    at(5 * 61)
+    expect((await s.auth.changePendingEmail('ana.new@example.com')).status).toBe('rate_limited')
+    expect((await s.auth.current())?.email).toBe('ana@example.com')
+    expect(token()).toBe(before)
+    expect(await s.auth.verifyEmail(before)).toEqual({ status: 'verified' })
+  })
 })

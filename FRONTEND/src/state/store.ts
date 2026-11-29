@@ -21,6 +21,8 @@ import { activityAccess, buildModel, indexContent, type Decision, type EngineCon
 export type AppState = {
   // unverified: signed in, but nothing else loads until the email is verified (the Verify page is all the app shows)
   phase: 'booting' | 'signed_out' | 'unverified' | 'loading' | 'ready' | 'error'
+  /** When the sign-up email was sent (this session), so the Verify page can show the resend countdown at once. */
+  verifySentAt?: number
   error?: string
   mode: 'mock' | 'api'
   student: StudentDTO | null
@@ -90,6 +92,7 @@ async function loadStudent(student: StudentDTO) {
 
 export async function register(req: RegisterRequest) {
   const r = await svc().auth.register(req)
+  if (r.status === 'pending_verification') set({ verifySentAt: Date.now() })
   await enter(r.session.student)
 }
 export async function login(req: LoginRequest) {

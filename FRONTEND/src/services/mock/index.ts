@@ -74,14 +74,22 @@ class MockAuth implements AuthService {
   async logout() { this.db.setSession(null) }
   async current() { return this.db.currentStudent() }
 
-  /** Issues a new link (older unused links stop working) unless the cooldown or the hourly limit applies. */
-  private send(studentId: string, email: string): ResendResult {
+  /** The cooldown or the hourly limit, if one applies now. A new address skips the cooldown but still counts toward the hour. */
+  private limited(studentId: string, newAddress = false): ResendResult | null {
+    const now = Date.now()
+    const sent = (this.db.sendLog()[studentId] ?? []).filter((t) => now - t < 3600_000)
+    const last = sent.at(-1)
+    if (!newAddress && last !== undefined && now - last < VERIFY.cooldownSec * 1000) return { status: 'rate_limited', retryAfterSec: Math.ceil((last + VERIFY.cooldownSec * 1000 - now) / 1000) }
+    if (sent.length >= VERIFY.perHour) return { status: 'rate_limited', retryAfterSec: Math.ceil((sent[0] + 3600_000 - now) / 1000) }
+    return null
+  }
+  /** Issues a new link (older unused links stop working) unless a limit applies. */
+  private send(studentId: string, email: string, newAddress = false): ResendResult {
+    const stop = this.limited(studentId, newAddress)
+    if (stop) return stop
     const now = Date.now()
     const log = this.db.sendLog()
     const sent = (log[studentId] ?? []).filter((t) => now - t < 3600_000)
-    const last = sent.at(-1)
-    if (last !== undefined && now - last < VERIFY.cooldownSec * 1000) return { status: 'rate_limited', retryAfterSec: Math.ceil((last + VERIFY.cooldownSec * 1000 - now) / 1000) }
-    if (sent.length >= VERIFY.perHour) return { status: 'rate_limited', retryAfterSec: Math.ceil((sent[0] + 3600_000 - now) / 1000) }
     const keep = this.db.verifications().filter((v) => v.studentId !== studentId || v.used)
     keep.push({ token: uuid().replace(/-/g, ''), studentId, email, expiresAt: now + VERIFY.tokenHours * 3600_000 })
     this.db.saveVerifications(keep)
@@ -116,8 +124,11 @@ class MockAuth implements AuthService {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) this.db.fail('VALIDATION', 'Enter a valid email address, for example name@example.com.', 422)
     if (email === s.email) return this.send(s.id, email)
     if (this.db.accounts().some((a) => a.email === email)) this.db.fail('EMAIL_IN_USE', 'This email already belongs to another account. Use a different one, or sign in to that account.', 409)
+    // refuse before changing anything, so the student never ends up with no working link
+    const stop = this.limited(s.id, true)
+    if (stop) return stop
     this.db.saveAccounts(this.db.accounts().map((a) => (a.id === s.id ? { ...a, email } : a)))
-    return this.send(s.id, email)
+    return this.send(s.id, email, true)
   }
   /** Demo mode only: the message that would have been emailed. The API service has no such method. */
   mockInbox(): { email: string; token: string } | null {

@@ -55,13 +55,13 @@ cd FRONTEND && npm run export:content
 
 | Topic | Rule |
 |---|---|
-| Auth | `Authorization: Bearer <JWT>` on every endpoint except register/login. The token comes from `SessionDTO.token`. |
+| Auth | `Authorization: Bearer <JWT>` on every endpoint except register, login and verify-email (A1, A2, A6). The token comes from `SessionDTO.token`. |
 | Content type | JSON in and out (`application/json`). Dates are ISO-8601 strings in UTC. |
 | IDs | Student, event and evaluation ids are UUID strings. Content ids are fixed strings (`2.2-E1`, `1.4.store-return`, `d3.1a`). |
 | Errors | Every non-2xx response has the body `ApiErrorBody`: `{ "error": { "code": "VALIDATION", "message": "Readable text shown to the student", "details": {} } }` |
 | On 401 | The client drops the token and shows the sign-in screen. |
 | On 403 `EMAIL_NOT_VERIFIED` | The client shows the Verify page and loads nothing else. |
-| CORS | Allow the frontend origin, the `Authorization` header and methods GET/POST/PUT/DELETE. |
+| CORS | Allow the frontend origin, the `Authorization` header and methods GET/POST/PUT/DELETE. Expose `Retry-After` (`Access-Control-Expose-Headers: Retry-After`) so the browser can read it on 429; the client falls back to `error.details.retryAfterSec`, then 60. |
 
 **Error codes** (`ApiErrorCode`):
 
@@ -94,7 +94,7 @@ cd FRONTEND && npm run export:content
 | A5 | `POST /auth/verification/resend` | `{ "email": "…" }` | `204` (a new link is sent; older links stop working) | 401, 429 | Verify page → Resend email; link page → Resend |
 | A6 | `POST /auth/verify-email` | `{ "token": "…" }` (no auth needed) | `200 { "status": "verified" }` | 400 invalid, 409 already verified, 410 expired | `#/verify-email?token=…` |
 | A7 | `GET /auth/verification-status` | — | `200 { "verified": boolean }` | 401 | Verify page → I’ve verified my email |
-| A8 | `PUT /auth/pending-email` | `{ "email": "…" }` | `204` (email replaced, a new link is sent) | 401, 409 `EMAIL_IN_USE` / `ALREADY_VERIFIED`, 422, 429 | Verify page → Use a different email |
+| A8 | `PUT /auth/pending-email` | `{ "email": "…" }` | `204` (email replaced, a new link is sent) | 401, 409 `EMAIL_IN_USE` / `ALREADY_VERIFIED`, 422, 429 (the email is **not** changed) | Verify page → Use a different email |
 
 ```jsonc
 // RegisterRequest
@@ -130,7 +130,7 @@ Validation: `displayName` is non-empty, `email` is valid and stored lower-case, 
 | Hourly limit | 5 emails per hour per account, the sign-up email included (`429`, `Retry-After`) |
 | New link | invalidates older unused links (A6 answers `400` for them) |
 | Used link | A6 answers `409` (already verified) |
-| Changing the email (A8) | only while unverified; `409 EMAIL_IN_USE` if another account has it; the old link stops working |
+| Changing the email (A8) | only while unverified; `409 EMAIL_IN_USE` if another account has it; a new address skips the 60 s cooldown but counts toward the hourly limit; on `429` nothing changes; on success the old link stops working |
 
 **How the email is sent: open decision** (the backend team chooses; listed in no order):
 
