@@ -134,7 +134,8 @@ export async function openVerifyLink(token: string): Promise<Exclude<VerifyResul
   const r = await svc().auth.verifyEmail(token)
   if (r.status !== 'verified') return r.status
   announceVerified()
-  const student = r.session?.student ?? (await svc().auth.current())
+  // the session A6 returns belongs to the student this link just verified, whatever flag it carries
+  const student = r.session ? { ...r.session.student, emailVerified: true } : await svc().auth.current()
   if (!student) { set({ phase: 'signed_out', student: null, authNote: 'Email verified. Please sign in.' }); return 'sign_in' }
   await enter(student)
   return 'signed_in'

@@ -118,7 +118,8 @@ describe('API mode: 403 EMAIL_NOT_VERIFIED sends the student to the Verify page'
   const auth = () => (vi.mocked(fetch).mock.calls as [string, RequestInit?][]).map(([u, i]) => `${u.replace(/^.*\/api\/v1/, '')} ${new Headers(i?.headers).get('Authorization') ?? '-'}`)
 
   it('a valid link with a session signs in and opens the app, on a browser that was not signed in', async () => {
-    server({ ...data(), 'POST /auth/verify-email': { status: 200, body: { status: 'verified', session: { ...session(true), token: 'from-link' } } } })
+    // the session's student still says unverified (read before the update): the link's answer wins
+    server({ ...data(), 'POST /auth/verify-email': { status: 200, body: { status: 'verified', session: { ...session(false), token: 'from-link' } } } })
     const s = await store()
     expect(s.getState().phase).toBe('signed_out')
     expect(await s.openVerifyLink('t0k3n')).toBe('signed_in')
