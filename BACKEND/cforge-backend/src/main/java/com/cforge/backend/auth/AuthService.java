@@ -26,19 +26,22 @@ public class AuthService {
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final TokenService tokens;
+    private final VerificationService verification;
     private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(12);
     private final String dummyHash = passwords.encode(UUID.randomUUID().toString());
 
-    public AuthService(JdbcTemplate db, ObjectMapper json, TokenService tokens) {
+    public AuthService(JdbcTemplate db, ObjectMapper json, TokenService tokens, VerificationService verification) {
         this.db = db;
         this.json = json;
         this.tokens = tokens;
+        this.verification = verification;
     }
 
     private ObjectNode student(ResultSet row) throws SQLException {
         ObjectNode student = json.createObjectNode()
                 .put("id", row.getString("id")).put("displayName", row.getString("display_name"))
-                .put("email", row.getString("email")).put("createdAt", row.getTimestamp("created_at").toInstant().toString());
+                .put("email", row.getString("email")).put("createdAt", row.getTimestamp("created_at").toInstant().toString())
+                .put("emailVerified", row.getBoolean("email_verified"));
         try {
             student.set("demo", row.getString("demo") == null ? json.nullNode() : json.readTree(row.getString("demo")));
         } catch (Exception e) {
@@ -48,7 +51,7 @@ public class AuthService {
     }
 
     private String email(JsonNode req) {
-        return RequestValues.text(req, "email", 254).trim().toLowerCase(Locale.ROOT);
+        return VerificationService.normalizeEmail(req);
     }
 
     @Transactional
@@ -73,7 +76,10 @@ public class AuthService {
         } catch (DuplicateKeyException e) {
             throw new ApiFailure(409, "CONFLICT", "An account with this email already exists.");
         }
-        return start(loadStudent(id));
+        verification.issueInitial(id, email);
+        ObjectNode result = json.createObjectNode().put("status", "pending_verification").put("email", email);
+        result.set("session", start(loadStudent(id)));
+        return result;
     }
 
     @Transactional
@@ -113,8 +119,16 @@ public class AuthService {
         return claims;
     }
 
+    public TokenService.Claims requireVerified(String authorization) {
+        var claims = require(authorization);
+        if (!loadStudent(claims.studentId()).path("emailVerified").asBoolean()) {
+            throw new ApiFailure(403, "EMAIL_NOT_VERIFIED", "Verify your email address before continuing.");
+        }
+        return claims;
+    }
+
     public ObjectNode loadStudent(UUID id) {
-        var students = db.query("select id, display_name, email, created_at, demo from app.students where id=?",
+        var students = db.query("select id, display_name, email, created_at, demo, email_verified from app.students where id=?",
                 (row, n) -> student(row), id);
         if (students.isEmpty()) {
             throw ApiFailure.unauthorized();

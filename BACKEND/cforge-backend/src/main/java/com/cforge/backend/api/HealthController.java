@@ -29,9 +29,9 @@ public class HealthController {
                     select count(*) from information_schema.tables
                     where table_schema = 'app'
                       and table_name in ('students','sessions','student_settings',
-                                         'progress_events','drafts','evaluations')
+                                         'progress_events','drafts','evaluations','email_verifications')
                     """, Integer.class);
-            databaseReady = tables != null && tables == 6;
+            databaseReady = tables != null && tables == 7;
         } catch (RuntimeException ignored) {
             // Do not return credentials or database error details.
         }

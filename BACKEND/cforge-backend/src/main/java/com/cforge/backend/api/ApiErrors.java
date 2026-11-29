@@ -27,7 +27,11 @@ public class ApiErrors {
         if (failure.details() != null && !failure.details().isMissingNode()) {
             error.set("details", failure.details());
         }
-        return ResponseEntity.status(failure.status()).body(body);
+        var response = ResponseEntity.status(failure.status());
+        if (failure.status() == 429 && failure.details() != null) {
+            response.header("Retry-After", failure.details().path("retryAfterSec").asText("60"));
+        }
+        return response.body(body);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

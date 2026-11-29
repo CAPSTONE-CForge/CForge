@@ -1,6 +1,7 @@
 package com.cforge.backend.api;
 
 import com.cforge.backend.auth.AuthService;
+import com.cforge.backend.auth.VerificationService;
 import com.cforge.backend.progress.LearningService;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,14 +15,16 @@ import java.util.UUID;
 public class CForgeController {
     private final AuthService auth;
     private final LearningService learning;
+    private final VerificationService verification;
 
-    public CForgeController(AuthService auth, LearningService learning) {
+    public CForgeController(AuthService auth, LearningService learning, VerificationService verification) {
         this.auth = auth;
         this.learning = learning;
+        this.verification = verification;
     }
 
     private UUID student(HttpServletRequest request) {
-        return auth.require(request.getHeader("Authorization")).studentId();
+        return auth.requireVerified(request.getHeader("Authorization")).studentId();
     }
 
     @PostMapping("/auth/register")
@@ -43,7 +46,33 @@ public class CForgeController {
 
     @GetMapping("/auth/me")
     public JsonNode me(HttpServletRequest request) {
-        return auth.loadStudent(student(request));
+        return auth.loadStudent(auth.require(request.getHeader("Authorization")).studentId());
+    }
+
+    private UUID pendingStudent(HttpServletRequest request) {
+        return auth.require(request.getHeader("Authorization")).studentId();
+    }
+
+    @PostMapping("/auth/verification/resend")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resend(HttpServletRequest request, @RequestBody JsonNode input) {
+        verification.resend(pendingStudent(request), input);
+    }
+
+    @PostMapping("/auth/verify-email")
+    public JsonNode verifyEmail(@RequestBody JsonNode input) {
+        return verification.verify(input);
+    }
+
+    @GetMapping("/auth/verification-status")
+    public JsonNode verificationStatus(HttpServletRequest request) {
+        return verification.status(pendingStudent(request));
+    }
+
+    @PutMapping("/auth/pending-email")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeEmail(HttpServletRequest request, @RequestBody JsonNode input) {
+        verification.changeEmail(pendingStudent(request), input);
     }
 
     @GetMapping("/content/catalog")

@@ -21,13 +21,26 @@ function Assert-CForge {
 }
 
 # Explicitly use a synthetic test account. The account itself remains in Supabase.
-$email = "smoke-$([Guid]::NewGuid().ToString('N'))@example.invalid"
+$email = (Read-Host "Enter a NEW test email address you control (test account will be reset)").Trim().ToLowerInvariant()
 $password = "Test-$([Guid]::NewGuid().ToString('N'))"
-$session = Invoke-CForge 'POST' '/auth/register' @{ displayName = 'CForge smoke test'; email = $email; password = $password; demo = @{ scenario = 'A'; title = 'Backend smoke test' } }
-Assert-CForge ($session.token -and $session.student.email -eq $email) 'Registration'
+$registration = Invoke-CForge 'POST' '/auth/register' @{ displayName = 'CForge smoke test'; email = $email; password = $password; demo = @{ scenario = 'A'; title = 'Backend smoke test' } }
+$session = $registration.session
+Assert-CForge ($registration.status -eq 'pending_verification' -and $session.token -and $session.student.email -eq $email) 'Pending registration'
 $headers = @{ Authorization = "Bearer $($session.token)" }
 
 try {
+    $status = Invoke-CForge 'GET' '/auth/verification-status' -Headers $headers
+    Assert-CForge ($status.verified -eq $false) 'Account initially unverified'
+    try {
+        Invoke-CForge 'GET' '/content/catalog' -Headers $headers | Out-Null
+        throw 'Unverified account accessed content.'
+    } catch {
+        if ($null -eq $_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 403) { throw }
+    }
+    Write-Host 'PASS: unverified account blocked'
+    Read-Host 'Open the email verification link in your browser, then press Enter' | Out-Null
+    $status = Invoke-CForge 'GET' '/auth/verification-status' -Headers $headers
+    Assert-CForge ($status.verified -eq $true) 'Email verified'
     $student = Invoke-CForge 'GET' '/auth/me' -Headers $headers
     Assert-CForge ($student.id -eq $session.student.id) 'Authenticated student profile'
     $catalog = Invoke-CForge 'GET' '/content/catalog' -Headers $headers

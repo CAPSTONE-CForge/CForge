@@ -1,0 +1,199 @@
+package com.cforge.backend.auth;
+
+import com.cforge.backend.api.ApiFailure;
+import com.cforge.backend.api.RequestValues;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.MailException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.UUID;
+
+@Service
+public class VerificationService {
+    private final JdbcTemplate db;
+    private final ObjectMapper json;
+    private final JavaMailSender mail;
+    private final String from;
+    private final String frontend;
+    private final SecureRandom random = new SecureRandom();
+
+    public VerificationService(JdbcTemplate db, ObjectMapper json, JavaMailSender mail,
+                               @Value("${cforge.verification.from}") String from,
+                               @Value("${cforge.verification.frontend-url}") String frontend) {
+        this.db = db;
+        this.json = json;
+        this.mail = mail;
+        this.from = from;
+        URI uri = URI.create(frontend);
+        if (!("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
+                || uri.getHost() == null || uri.getFragment() != null || uri.getQuery() != null
+                || uri.getUserInfo() != null) {
+            throw new IllegalArgumentException("Configure a valid CFORGE_FRONTEND_URL without query or fragment.");
+        }
+        if ("http".equals(uri.getScheme()) && !java.util.Set.of("localhost", "127.0.0.1", "[::1]").contains(uri.getHost())) {
+            throw new IllegalArgumentException("Use HTTPS for non-local verification URLs.");
+        }
+        this.frontend = frontend.replaceAll("/+$", "");
+    }
+
+    static String normalizeEmail(JsonNode input) {
+        String email = RequestValues.text(input, "email", 254).trim().toLowerCase(Locale.ROOT);
+        if (!email.matches("^[a-z0-9.!#$%&'*+/=?^_\u0060{|}~-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)+$")) {
+            throw ApiFailure.validation("Enter a valid email address.");
+        }
+        return email;
+    }
+
+    static String digest(String token) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.US_ASCII)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private record Account(String email, boolean verified) {}
+    private record Link(String email, Timestamp expires, Timestamp used, Timestamp invalidated) {}
+
+    private Account lockedAccount(UUID student) {
+        var rows = db.query("select email,email_verified from app.students where id=? for update",
+                (r,n) -> new Account(r.getString("email"), r.getBoolean("email_verified")), student);
+        if (rows.isEmpty()) throw ApiFailure.unauthorized();
+        return rows.get(0);
+    }
+
+    private void rateLimit(UUID student, boolean cooldown) {
+        var result = db.queryForMap("""
+                select count(*) as total, min(sent_at) as oldest, max(sent_at) as newest
+                from app.email_verifications
+                where student_id=? and sent_at > now() - interval '1 hour'
+                """, student);
+        long wait = 0;
+        Instant now = Instant.now();
+        // Read timestamps using typed JDBC queries to avoid driver-dependent temporal types.
+        if (((Number) result.get("total")).longValue() >= 5) {
+            Timestamp oldest = db.queryForObject("""
+                    select min(sent_at) from app.email_verifications
+                    where student_id=? and sent_at > now() - interval '1 hour'
+                    """, Timestamp.class, student);
+            if (oldest != null) wait = Math.max(wait, oldest.toInstant().plusSeconds(3600).getEpochSecond() - now.getEpochSecond() + 1);
+        }
+        if (cooldown) {
+            Timestamp newest = db.queryForObject("select max(sent_at) from app.email_verifications where student_id=?", Timestamp.class, student);
+            if (newest != null) wait = Math.max(wait, newest.toInstant().plusSeconds(60).getEpochSecond() - now.getEpochSecond() + 1);
+        }
+        if (wait > 0) throw new ApiFailure(429, "RATE_LIMITED", "Please wait before requesting another verification email.",
+                json.createObjectNode().put("retryAfterSec", wait));
+    }
+
+    // Called within the registration transaction.
+    public void issueInitial(UUID student, String email) {
+        send(student, email);
+    }
+
+    private void send(UUID student, String email) {
+        if (from.isBlank()) throw new ApiFailure(500, "INTERNAL", "Email delivery is not configured. Contact the administrator.");
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        db.update("""
+                update app.email_verifications set invalidated_at=now()
+                where student_id=? and used_at is null and invalidated_at is null
+                """, student);
+        db.update("""
+                insert into app.email_verifications(token_hash,student_id,email,expires_at)
+                values (?,?,?,now() + interval '24 hours')
+                """, digest(token), student, email);
+
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(from);
+        message.setTo(email);
+        message.setSubject("Verify your CForge email");
+        message.setText("Welcome to CForge!\n\nVerify your email address using this link within 24 hours:\n"
+                + frontend + "/#/verify-email?token=" + token
+                + "\n\nIf you did not create a CForge account, you can ignore this email.");
+        try {
+            mail.send(message);
+        } catch (MailException e) {
+            // Roll back the pending change if the provider rejects the send. Never log the token.
+            throw new ApiFailure(500, "INTERNAL", "Could not send the verification email. Please try again later.");
+        }
+    }
+
+    @Transactional
+    public void resend(UUID student, JsonNode input) {
+        Account account = lockedAccount(student);
+        String requested = normalizeEmail(input);
+        if (!account.email().equals(requested)) throw new ApiFailure(403, "FORBIDDEN", "Use your current account email.");
+        if (account.verified()) return;
+        rateLimit(student, true);
+        send(student, account.email());
+    }
+
+    @Transactional
+    public void changeEmail(UUID student, JsonNode input) {
+        Account account = lockedAccount(student);
+        if (account.verified()) throw new ApiFailure(409, "ALREADY_VERIFIED", "Your email is already verified.");
+        String email = normalizeEmail(input);
+        rateLimit(student, account.email().equals(email));
+        try {
+            db.update("update app.students set email=? where id=?", email, student);
+        } catch (DuplicateKeyException e) {
+            throw new ApiFailure(409, "EMAIL_IN_USE", "That email address is already in use.");
+        }
+        send(student, email);
+    }
+
+    public ObjectNode status(UUID student) {
+        Boolean verified = db.queryForObject("select email_verified from app.students where id=?", Boolean.class, student);
+        return json.createObjectNode().put("verified", Boolean.TRUE.equals(verified));
+    }
+
+    private ApiFailure invalid() {
+        return new ApiFailure(400, "BAD_REQUEST", "This verification link is invalid.");
+    }
+
+    @Transactional
+    public ObjectNode verify(JsonNode input) {
+        JsonNode value = input.path("token");
+        if (!value.isTextual() || !value.asText().matches("^[A-Za-z0-9_-]{43}$")) throw invalid();
+        String hash = digest(value.asText());
+        var ids = db.query("select student_id from app.email_verifications where token_hash=?",
+                (r,n) -> r.getObject("student_id", UUID.class), hash);
+        if (ids.isEmpty()) throw invalid();
+        UUID student = ids.get(0);
+        Account account = lockedAccount(student);
+        var links = db.query("""
+                select email,expires_at,used_at,invalidated_at from app.email_verifications where token_hash=?
+                """, (r,n) -> new Link(r.getString("email"), r.getTimestamp("expires_at"),
+                r.getTimestamp("used_at"), r.getTimestamp("invalidated_at")), hash);
+        if (links.isEmpty()) throw invalid();
+        Link link = links.get(0);
+        if (link.used() != null) throw new ApiFailure(409, "ALREADY_VERIFIED", "Your email is already verified.");
+        if (link.invalidated() != null || !link.email().equals(account.email())) throw invalid();
+        if (account.verified()) throw new ApiFailure(409, "ALREADY_VERIFIED", "Your email is already verified.");
+        if (!link.expires().toInstant().isAfter(Instant.now())) throw new ApiFailure(410, "BAD_REQUEST", "This verification link has expired.");
+        db.update("update app.students set email_verified=true where id=?", student);
+        db.update("update app.email_verifications set used_at=now() where token_hash=?", hash);
+        return json.createObjectNode().put("status", "verified");
+    }
+}

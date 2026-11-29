@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { createInterface } from 'node:readline/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { activityAccess, buildModel, indexContent } from './adaptive'
@@ -25,14 +26,24 @@ console.log('PASS: browser CORS preflight')
 const { createApiServices } = await import(pathToFileURL(resolve(frontend, 'src/services/api/index.ts')).href)
 let token: string | null = null
 const api = createApiServices(base, { get: () => token, set: (value: string | null) => { token = value } })
-const email = 'integration-' + randomUUID() + '@example.invalid'
+const prompt = createInterface({ input: process.stdin, output: process.stdout })
+const email = (await prompt.question('Enter a NEW test email address you control (test account will be reset): ')).trim().toLowerCase()
 const password = 'Test-' + randomUUID()
-const session = await api.auth.register({ email, password, displayName: 'API integration test', demo: { scenario: 'A', title: 'API integration test' } })
+const registration = await api.auth.register({ email, password, displayName: 'API integration test', demo: { scenario: 'A', title: 'API integration test' } })
+const session = registration.session
+assert.equal(registration.status, 'pending_verification')
 assert.equal(session.student.email, email)
+assert.equal(session.student.emailVerified, false)
 assert.equal((await api.auth.current())?.id, session.student.id)
 console.log('PASS: registration and session restoration')
 
 try {
+  assert.equal((await api.auth.getVerificationStatus()).verified, false)
+  await assert.rejects(api.progress.events(), (error: any) => error.code === 'EMAIL_NOT_VERIFIED')
+  await prompt.question('Open the verification link from your email in the browser, then press Enter: ')
+  prompt.close()
+  assert.equal((await api.auth.getVerificationStatus()).verified, true)
+  assert.equal((await api.auth.current())?.emailVerified, true)
   // Match the real React store's startup calls.
   const [catalog, events, drafts, settings, labs] = await Promise.all([
     api.content.catalog(), api.progress.events(), api.progress.drafts(), api.progress.settings(), api.content.labs(),
@@ -110,6 +121,7 @@ try {
   assert.equal((await api.progress.settings()).theme, changed.theme)
   console.log('PASS: reset preserves settings')
 } finally {
+  prompt.close()
   await api.auth.logout()
 }
 
