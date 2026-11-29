@@ -1,9 +1,13 @@
 [CmdletBinding()]
 param(
-    [string]$WorktreePath = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'CForge-frontend')
+    [string]$WorktreePath
 )
 
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($WorktreePath)) {
+    $repoRoot = Split-Path -Path $PSScriptRoot -Parent
+    $WorktreePath = Join-Path (Split-Path -Path $repoRoot -Parent) 'CForge-frontend'
+}
 $root = Split-Path $PSScriptRoot -Parent
 $WorktreePath = [IO.Path]::GetFullPath($WorktreePath)
 $pinned = 'd70acfa9eb7e17a29b992380a44c50ab9eb30d64'

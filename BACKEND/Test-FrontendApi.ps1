@@ -1,9 +1,13 @@
 [CmdletBinding()]
 param(
-    [string]$WorktreePath = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'CForge-frontend')
+    [string]$WorktreePath
 )
 
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($WorktreePath)) {
+    $repoRoot = Split-Path -Path $PSScriptRoot -Parent
+    $WorktreePath = Join-Path (Split-Path -Path $repoRoot -Parent) 'CForge-frontend'
+}
 $frontend = Join-Path ([IO.Path]::GetFullPath($WorktreePath)) 'FRONTEND'
 if (-not (Test-Path (Join-Path $frontend 'src/services/api/index.ts'))) {
     throw 'Run Start-Frontend.ps1 first to create the unchanged frontend worktree.'
