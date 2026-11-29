@@ -23,3 +23,7 @@ Endpoints:
 5. Test login, resend, change email and protected access. Test-CForge.ps1 and Test-FrontendApi.ps1 now prompt for a NEW address you control and ask you to open the real email before continuing; they reset only the newly created test account's progress.
 
 The live Supabase migration is already applied to CForge. For new databases apply student_learning_state.sql then email_verification.sql. SMTP send failures roll back registration or email change so no success response is returned on failure. SMTP credentials and delivery are not verified by /health; test real mail. Production needs global/IP-based abuse controls, reliable queued delivery, and HTTPS. Per-account rate limits alone do not stop account-creation spam. No runtime test was executed remotely.
+
+## SMTP troubleshooting
+
+If registration reports "Could not send the verification email", check the Spring Boot terminal for "Verification email delivery failed". The server logs only exception types and possible SMTP status codes, not raw exception messages, email addresses, passwords or tokens. From PowerShell, run `Test-NetConnection smtp.gmail.com -Port 587` for Gmail. If TCP fails, check the network/firewall; if authentication fails (e.g. 535 or 534), confirm the sender and its Google app password. TLS errors require checking Java trust configuration and the system clock. Do not disable TLS or share passwords. The health endpoint does not verify SMTP. The registration rolls back on a mail exception; retry after fixing the provider configuration.

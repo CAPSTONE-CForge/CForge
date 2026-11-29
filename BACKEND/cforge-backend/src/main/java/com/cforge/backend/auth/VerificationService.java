@@ -9,6 +9,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailException;
+import org.springframework.mail.MailSendException;
+import jakarta.mail.MessagingException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
@@ -28,6 +32,7 @@ import java.util.UUID;
 
 @Service
 public class VerificationService {
+    private static final Logger log = LoggerFactory.getLogger(VerificationService.class);
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final JavaMailSender mail;
@@ -134,9 +139,39 @@ public class VerificationService {
         try {
             mail.send(message);
         } catch (MailException e) {
+            // Log only exception classes and SMTP status codes; never log addresses, credentials, or links.
+            log.warn("Verification email delivery failed: {}", mailFailureSummary(e));
             // Roll back the pending change if the provider rejects the send. Never log the token.
             throw new ApiFailure(500, "INTERNAL", "Could not send the verification email. Please try again later.");
         }
+    }
+
+    static String mailFailureSummary(Throwable error) {
+        var pending = new java.util.ArrayDeque<Throwable>();
+        var visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Throwable, Boolean>());
+        var classes = new java.util.LinkedHashSet<String>();
+        var codes = new java.util.LinkedHashSet<String>();
+        var smtpCode = java.util.regex.Pattern.compile("(?m)(?:^|\\s)([45]\\d{2})(?=[ -]|$)");
+        pending.add(error);
+        while (!pending.isEmpty() && visited.size() < 40) {
+            Throwable current = pending.removeFirst();
+            if (!visited.add(current)) continue;
+            classes.add(current.getClass().getSimpleName());
+            if (current.getMessage() != null) {
+                var matcher = smtpCode.matcher(current.getMessage());
+                while (matcher.find()) codes.add(matcher.group(1));
+            }
+            if (current.getCause() != null) pending.add(current.getCause());
+            if (current instanceof MessagingException messaging && messaging.getNextException() != null) {
+                pending.add(messaging.getNextException());
+            }
+            if (current instanceof MailSendException send) {
+                for (Exception nested : send.getMessageExceptions()) {
+                    if (nested != null) pending.add(nested);
+                }
+            }
+        }
+        return "types=" + classes + ", smtpCodes=" + codes;
     }
 
     @Transactional
