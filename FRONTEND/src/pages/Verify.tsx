@@ -112,7 +112,7 @@ export function VerifyPage() {
 
 type LinkState = Exclude<VerifyResult['status'], 'verified'>
 const LANDING: Record<LinkState, { icon: 'check' | 'info' | 'close'; title: string; text: string }> = {
-  already_verified: { icon: 'check', title: 'Already verified', text: 'This email address was already verified.' },
+  already_verified: { icon: 'check', title: 'Already verified', text: 'This email address was already verified. Sign in to continue.' },
   expired: { icon: 'info', title: 'Link expired', text: 'This link is older than 24 hours. Ask for a new one.' },
   invalid: { icon: 'close', title: 'Link not valid', text: 'This link does not work. It may be incomplete, or a newer link replaced it.' },
 }
@@ -128,10 +128,15 @@ export function VerifyLanding({ token }: { token: string }) {
   useEffect(() => {
     if (asked.current) return
     asked.current = true
-    openVerifyLink(token).then((r) => {
+    openVerifyLink(token).then(async (r) => {
       if (r === 'signed_in') { navigate('/'); toast.success('Email verified') } else if (r === 'sign_in') navigate('/')
-      else setResult(r)
-    }, (e) => { setErr(message(e)); setResult('error') })
+      else if (r === 'already_verified' && getState().phase !== 'signed_out') {
+        // signed in already: open the app instead of a page with one button
+        await continueAfterVerify()
+        navigate('/')
+        if (getState().phase === 'ready') toast.success('Your email is already verified')
+      } else setResult(r)
+    }).catch((e) => { setErr(message(e)); setResult('error') })
   }, [token])
   const go = async () => { if (busy) return; setBusy(true); navigate('/'); try { await continueAfterVerify() } finally { setBusy(false) } }
   const resend = async () => {
@@ -150,7 +155,7 @@ export function VerifyLanding({ token }: { token: string }) {
     <AuthFrame>
       <Card icon={v.icon} title={v.title}>
         <p className="text-[15px] text-ink-muted" role="status">{v.text}</p>
-        {result === 'already_verified' && <button className="btn btn-primary min-h-[44px] w-full" onClick={go} disabled={busy}>{phase === 'signed_out' ? 'Sign in' : 'Go to the Dashboard'}</button>}
+        {result === 'already_verified' && <button className="btn btn-primary min-h-[44px] w-full" onClick={go} disabled={busy}>Sign in</button>}
         {result === 'expired' && (
           <>
             <button className="btn btn-primary min-h-[44px] w-full" onClick={resend} disabled={busy || !!resent}>{busy ? 'Sending…' : 'Resend'}</button>

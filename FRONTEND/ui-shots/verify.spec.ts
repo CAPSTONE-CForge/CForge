@@ -59,9 +59,6 @@ test('verify states', async ({ browser }) => {
     await expect(page.getByRole('heading', { name: /Welcome, Vera Student/ })).toBeVisible()
     await expect(page.getByText('Email verified', { exact: true })).toBeVisible()
     await shot('8-dashboard-after-link')
-    await page.goto(fresh)
-    await expect(page.getByRole('heading', { name: 'Already verified' })).toBeVisible()
-    await shot('10-already-verified')
     await context.close()
 
     // a server that returns no session, on a device that is not signed in: the sign-in page says so
@@ -69,10 +66,16 @@ test('verify states', async ({ browser }) => {
     const api2 = await fakeApi(other, API, { sessionOnVerify: false })
     api2.add('ben@example.com', 'Ben Student')
     const p2 = await other.newPage()
-    await p2.goto(api2.issueLink('ben@example.com'))
+    const benLink = api2.issueLink('ben@example.com')
+    await p2.goto(benLink)
     await expect(p2.getByText('Email verified. Please sign in.')).toBeVisible()
     await p2.waitForTimeout(350)
     await p2.screenshot({ path: `docs/ui/v2-verify/9-sign-in-after-link-${s.w}.png`, fullPage: true })
+    // the same link again while signed out: the page explains and offers Sign in (signed in, it opens the Dashboard)
+    await p2.goto(benLink)
+    await expect(p2.getByRole('heading', { name: 'Already verified' })).toBeVisible()
+    await p2.waitForTimeout(350)
+    await p2.screenshot({ path: `docs/ui/v2-verify/10-already-verified-${s.w}.png`, fullPage: true })
     await other.close()
   }
 })

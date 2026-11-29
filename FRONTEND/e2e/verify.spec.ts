@@ -103,15 +103,16 @@ test.describe('API mode', () => {
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
   })
 
-  test('already verified with a session: the button goes to the Dashboard', async ({ page, context }) => {
+  test('already verified with a session: straight to the Dashboard with a short message', async ({ page, context }) => {
     const api = await fakeApi(context, API, { sessionOnVerify: true })
     await signUp(page, 'Gia Student', 'gia@example.com')
     const link = api.linkFor('gia@example.com')
     await page.goto(link)
     await dashboard(page, 'Gia Student')
     await page.goto(link)
-    await expect(page.getByRole('heading', { name: 'Already verified' })).toBeVisible()
-    await page.getByRole('button', { name: 'Go to the Dashboard' }).click()
     await dashboard(page, 'Gia Student')
+    await expect(page).toHaveURL(/#\/$/)
+    await expect(page.getByText('Your email is already verified')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Already verified' })).toHaveCount(0)
   })
 })
