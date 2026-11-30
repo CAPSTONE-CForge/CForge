@@ -350,3 +350,16 @@ All pages are on the tokens: Workspace and Visualizer, Dashboard, Learning Path,
 - **Hard-rule fail found and fixed:** page-level horizontal overflow at 375px on the Dashboard (252px), the Pointer lab (80px) and Analytics (77px). Cause: grid children that could not shrink (a card header that did not wrap, a tile row of eight fixed tiles). Fixed in the shared `Card` and the Dashboard tile row. Re-measured: 0px overflow on every page.
 - **Pass:** every input has a label; no text under 12px; the page never relies on colour alone (status pills have dots or ↻ plus the word); dialogs, drawers and menus come from Radix (focus trap and restore, Esc); reduced motion removes transitions and the changed-value animation (the left marker stays).
 - **Notes, not fixed:** inline text links in lists measure under 32px tall on a mouse pointer. On touch screens the existing `pointer: coarse` rule raises them to 44px, which the desktop-emulated audit cannot see. The audit's glyph check (✓ ✗ ✅ ❌ in feedback text) was done by eye, not by script. No `.ux-profile.md` exists, so the audit used catalog defaults.
+
+---
+
+## Team-leader items (2026-11-30)
+
+### Item 2 — answers kept out of the API-mode bundle
+- **Problem:** the API-mode build still produced the lazily loaded `server-*.js` chunk (about 225 kB: every reference solution, hidden test, check pattern and item answer). Settings imports the demo launcher, and the launcher imported `content/server`. Anyone could download the chunk from `/assets/`.
+- **Fix:** the launcher's import sits behind a build-time `VITE_API_MODE` check, so the API build leaves it out. Demo scenarios were already unavailable in API mode.
+- **Guard:** `npm run check:bundle` (now part of `npm run check`) builds in API mode and fails if any of 392 answer lines (reference-solution and hidden-test lines that appear nowhere in the public content) is in the JavaScript. Without the fix it reports all 392.
+- `tests/demo.test.ts` now forces demo mode, so a local `.env` in API mode no longer breaks it.
+- Unchanged and intentional: lab "predict" answers are in the main bundle (formative, not graded); demo mode still ships the answers in a lazy chunk (disclosed in `SIMULATED_FEATURES.md`).
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 110/110 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 21/21 ✔

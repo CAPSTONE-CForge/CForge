@@ -20,7 +20,8 @@
     "validate:content": "tsx scripts/validate.ts",
     "validate:bank": "tsx scripts/validate.ts",
     "export:content": "tsx scripts/export-content.ts",
-    "check": "npm run typecheck && npm run lint && npm test && npm run validate:content"
+    "check:bundle": "tsx scripts/check-api-bundle.ts",
+    "check": "npm run typecheck && npm run lint && npm test && npm run validate:content && npm run check:bundle"
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",

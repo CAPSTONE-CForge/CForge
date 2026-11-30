@@ -115,6 +115,8 @@ export const DEMOS: Demo[] = [
 /** Create the demo account (signing in to it) and replay its history. Returns the route to open. */
 export async function launchDemo(id: Demo['id'], progress: (n: number, of: number) => void = () => {}): Promise<string> {
   const demo = DEMOS.find((d) => d.id === id)!
+  // a build-time constant: in API mode the bundler drops the import, so the answers never ship to the browser
+  if (import.meta.env.VITE_API_MODE === 'api') throw new Error('Demo scenarios are not available when CForge is connected to the server.')
   const s = await import('../content/server')
   await register({
     displayName: `Demo student ${id}`,

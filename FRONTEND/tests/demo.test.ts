@@ -1,8 +1,11 @@
 // Demo scenarios are built by replaying real submissions through the store, grader and engine.
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { boot, getState, submit } from '../src/state/store'
 import { E_MISTAKE, launchDemo } from '../src/demo/scenarios'
 import { recommend } from '../src/adaptive'
+
+// demos replay the reference solutions, which only demo mode has; a local .env in API mode must not change that
+beforeAll(() => { vi.stubEnv('VITE_API_MODE', 'mock') })
 
 describe('demo scenarios A, B and E', () => {
   it('A: strong 1.1/1.2 are verified with one Hard each, and weak 1.4 is prioritized before 1.3', async () => {
