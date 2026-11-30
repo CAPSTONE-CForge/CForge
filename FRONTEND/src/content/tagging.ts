@@ -111,8 +111,17 @@ function testTags(a: Activity, t: Test, base: SubSkillId[], allowed: Set<SubSkil
   return pick.length ? pick : base
 }
 
+/** The sub-skills an activity may be tagged with. A challenge may use every objective it combines, with their prerequisites. */
+export function allowedFor(a: Pick<Activity, 'so' | 'challenge'>): Set<SubSkillId> {
+  if (!a.challenge) return allowedSkills(a.so)
+  const objs = new Set<ObjectiveId>()
+  const walk = (x: ObjectiveId) => { if (objs.has(x)) return; objs.add(x); for (const p of OBJ[x].prereqs) walk(p) }
+  for (const o of [...a.challenge.requires, ...a.challenge.recommended]) walk(o)
+  return new Set(Object.values(SUBSKILL).filter((s) => objs.has(s.objective)).map((s) => s.id))
+}
+
 export function tagActivity(a: Activity, explicit: { skills?: SubSkillId[]; testSkills?: SubSkillId[][] }): void {
-  const allowed = allowedSkills(a.so)
+  const allowed = allowedFor(a)
   const code = studentCode(a)
   const ctx: Ctx = { code, all: a.ref + '\n' + a.tests.map((t) => t.main ?? '').join('\n'), a }
   let skills = explicit.skills ?? RULES.filter((r) => allowed.has(r.id) && r.when(ctx)).map((r) => r.id)

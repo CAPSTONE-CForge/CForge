@@ -4,7 +4,10 @@
 import type {
   ActivityKind,
   AttemptContext,
+  AssistHelp,
   AttemptPayload,
+  ChallengeCategoryDTO,
+  ChallengeMeta,
   CompetencyStatus,
   Difficulty,
   ItemPurpose,
@@ -16,7 +19,9 @@ import type {
 
 export type EngineObjective = { id: ObjectiveId; module: ModuleId; kind: 'technical' | 'integrated'; title: string; prereqs: ObjectiveId[] }
 export type EngineSubSkill = { id: SubSkillId; objective: ObjectiveId; label: string; foundation?: SubSkillId; demo?: string }
-export type EngineActivity = { id: string; objective: ObjectiveId; difficulty: Difficulty; kind: ActivityKind; title: string; skillsUsed: SubSkillId[]; testSkills: SubSkillId[][]; checkSkills: SubSkillId[][] }
+/** `challenge`: a cross-module integrated challenge (Table 18). It is in `activities` but not in `byObjective`, the totals or
+ *  any reinforcement pool, and it never changes an objective's status. */
+export type EngineActivity = { id: string; objective: ObjectiveId; difficulty: Difficulty; kind: ActivityKind; title: string; skillsUsed: SubSkillId[]; testSkills: SubSkillId[][]; checkSkills: SubSkillId[][]; challenge?: ChallengeMeta }
 export type EngineItem = { id: string; purpose: ItemPurpose; objective: ObjectiveId; subSkills: SubSkillId[] }
 
 /** Content as the engine sees it, with precomputed indices. Build it with `indexContent`. */
@@ -32,6 +37,9 @@ export type EngineContent = {
   /** Every sub-skill an activity exercises (skillsUsed ∪ test tags ∪ check tags). */
   activitySkills: Record<string, Set<SubSkillId>>
   totalActivities: number
+  /** Integrated challenges IC-1 to IC-5 (Table 18), in catalogue order, and their categories. */
+  challenges: EngineActivity[]
+  challengeCategories: ChallengeCategoryDTO[]
 }
 
 export type AttemptView = AttemptPayload & {
@@ -40,6 +48,33 @@ export type AttemptView = AttemptPayload & {
   /** Passed without hints, without the visualizer before passing, and without a revealed answer. */
   independent: boolean
   guided: boolean
+  /** Identical to an earlier submission on the same activity: listed, but counted once (the engine ignores it). */
+  duplicate: boolean
+}
+
+export type MisconceptionState = 'suspected' | 'probable' | 'supported' | 'resolved'
+export type MisconceptionEvidence = { ts: string; kind: 'attempt' | 'diagnostic' | 'probe_failed' | 'reinforced' | 'unseen_success'; ref: string }
+/** One misconception signature (an error pattern, or a sub-skill when no pattern applies) of one student in one objective.
+ *  Records are evidence only: they never change a competency status. */
+export type MisconceptionRecord = {
+  objective: ObjectiveId
+  signature: string
+  subSkill: SubSkillId | null
+  state: MisconceptionState
+  /** Failed submissions that showed the signature (identical resubmissions counted once). */
+  occurrences: number
+  firstAt: string
+  lastAt: string
+  reinforcedAt?: string
+  resolvedAt?: string
+  evidence: MisconceptionEvidence[]
+}
+/** The transitions are NOT in the proposal: these are the team's proposed rules, pending team confirmation (PROPOSAL_EXCERPTS.md). */
+export type MisconceptionRules = {
+  /** Occurrences of the same signature within the objective that make it probable (R6 uses 2). */
+  occurrencesForProbable: number
+  /** Resolved only after reinforcement of that signature; false would let an unseen independent success alone resolve it. */
+  resolveNeedsReinforcement: boolean
 }
 
 export type DiagnosticObjective = { total: number; answered: number; correct: number; skipped: number; strong: boolean }
@@ -72,7 +107,14 @@ export type CompetencyRecord = {
   prerequisites: ObjectiveId[]
   integrated: { resumed: number; resumedPassed: number }
   reachedApplying: boolean
-  verifiedByHard: boolean
+  /** Independent Competency Verification (R8, Table 17). `offeredAt`: reached Applying Independently, or a strong skill
+   *  check set the fast-track flag. `passedAt`: verification passed, so the status is Demonstrated Competency. */
+  verification: { offeredAt?: string; fastTrack: boolean; passedAt?: string; activities: string[] }
+  /** R4 / R14: guidance limited until the next activity of this objective is completed. `lower`: one level below the
+   *  activity's usual maximum (R4); `levelOne`: at most Level 1 (R14). */
+  assistanceLimit?: { lower: boolean; levelOne: boolean; fromActivity: string; since: string; reason: string }
+  /** R14: the Concept Playground experiment recommended for this objective, until it is run or the next submission. */
+  playground?: { module: string; experiment: string; since: string }
   diagnostic?: DiagnosticObjective
   /** Set while the objective needs reinforcement, with the reason shown to the student. */
   reinforcement: { active: boolean; reason?: string; since?: string; source?: 'remediation' | 'regression'; needed: number; achieved: number }
@@ -88,7 +130,7 @@ export type SubSkillRecord = {
   status: 'not_seen' | 'shown' | 'weak' | 'reinforcing' | 'developed'
 }
 
-export type RemediationStage = 'confirm' | 'reinforce' | 'integration' | 'resume' | 'done' | 'slip' | 'superseded'
+export type RemediationStage = 'confirm' | 'reinforce' | 'integration' | 'resume' | 'done' | 'slip' | 'superseded' | 'released'
 
 export type Remediation = {
   id: string
@@ -110,6 +152,13 @@ export type Remediation = {
   integrationNeeded: number
   integrationAchieved: number
   resumeAttempts: number
+  /** Reinforcement cycle (Part E, steps 7–8): a practice round, then one unseen, unassisted check (`checkSince` = when the
+   *  check became due). `failedCycles`: checks not passed; R12 at `remediationCycles` sets `cycleLimit`. */
+  phase: 'practice' | 'check'
+  round: { attempted: string[]; passed: string[] }
+  checkSince?: string
+  failedCycles: number
+  cycleLimit?: boolean
   startedAt: string
   endedAt?: string
   outcome?: string
@@ -132,6 +181,7 @@ export type DecisionKind =
   | 'guided_success'
   | 'verification'
   | 'integration_confirmed'
+  | 'instructor_consultation'
 
 export type Decision = { ts: string; kind: DecisionKind; reason: string; objective?: ObjectiveId; subSkill?: SubSkillId; activityId?: string; remediationId?: string }
 
@@ -149,13 +199,22 @@ export type LearnerModel = {
   /** Trace activities whose answer has been revealed (visualizer unlocked after repeated wrong tries). */
   revealed: Set<string>
   /** Assistance opened since the last attempt, per activity. */
-  pendingAssist: Record<string, { hintMax: 0 | 1 | 2 | 3; visualizer: boolean }>
+  pendingAssist: Record<string, { hintMax: 0 | 1 | 2 | 3; visualizer: boolean; help: AssistHelp[] }>
   quickCheckAnswers: { correct: number; total: number }
   labRuns: number
+  misconceptions: MisconceptionRecord[]
+  /** When each activity was first opened or attempted (an activity not in here is unseen). */
+  firstSeen: Map<string, string>
+  /** Attempted, not completed, and left (another page, closed tab, ended session) after its last submission. */
+  abandoned: Set<string>
+  /** Visible time per activity, summed over visits that were closed (ms). */
+  activeMs: Record<string, number>
+  /** Times Reset progress was used; only events after the last one are folded. */
+  resets: string[]
 }
 
 export type Recommendation = {
-  kind: 'diagnostic' | 'quick_check' | 'reinforce' | 'integration' | 'resume' | 'practice' | 'verification' | 'integrated' | 'done'
+  kind: 'diagnostic' | 'quick_check' | 'reinforce' | 'integration' | 'resume' | 'playground' | 'practice' | 'verification' | 'integrated' | 'done'
   decision: DecisionKind
   title: string
   reason: string

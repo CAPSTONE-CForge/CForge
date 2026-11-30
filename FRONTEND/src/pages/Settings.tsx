@@ -1,26 +1,15 @@
 import { useState } from 'react'
-import { DEFAULT_THRESHOLDS, type Thresholds } from '../services/api/types'
 import { getState, logout, resetProgress, saveSettings, useApp } from '../state/store'
 import { askConfirm } from '../components/confirm'
 import { navigate } from '../components/primitives'
 import { Callout, PageHeader } from '../components/ui'
 import { SimulatedDisclosure } from './Simulated'
+import { ChangePassword, NameEditor } from './Account'
 import { DEMOS, launchDemo } from '../demo/scenarios'
-
-const THRESHOLD_FIELDS: { key: keyof Thresholds; label: string; min: number; max: number }[] = [
-  { key: 'indepForApplying', label: 'Independent passes on different Medium/Hard activities for “Applying Independently”', min: 1, max: 6 },
-  { key: 'hardForDemonstrated', label: 'Different independent Hard passes for “Demonstrated Competency”', min: 1, max: 6 },
-  { key: 'failsToStepDown', label: 'Consecutive failures before lowering difficulty', min: 1, max: 6 },
-  { key: 'successesToStepUp', label: 'Consecutive independent successes before raising difficulty', min: 1, max: 6 },
-  { key: 'reinforceSuccesses', label: 'Independent successes on the affected sub-skill to finish reinforcement', min: 1, max: 6 },
-  { key: 'integrationSuccesses', label: 'Independent successes in integration practice before the challenge reopens', min: 1, max: 4 },
-  { key: 'quickCheckItems', label: 'Items in a remediation quick check', min: 1, max: 2 },
-]
 
 const SECTIONS = [
   { id: 'profile', label: 'Profile' },
   { id: 'appearance', label: 'Appearance and voice' },
-  { id: 'thresholds', label: 'Adaptive thresholds' },
   { id: 'demos', label: 'Demonstration scenarios' },
   { id: 'data', label: 'Your data' },
   { id: 'danger', label: 'Danger zone' },
@@ -34,8 +23,6 @@ export default function Settings() {
   const mode = useApp((s) => s.mode)
   const [copied, setCopied] = useState('')
   const [demoBusy, setDemoBusy] = useState('')
-  const T = settings.thresholds
-  const setT = (k: keyof Thresholds, v: number) => void saveSettings({ thresholds: { ...T, [k]: v } })
   const exportData = async () => {
     const s = getState()
     try {
@@ -68,10 +55,11 @@ export default function Settings() {
             <h2 id="h-profile" tabIndex={-1} className="mb-2.5 px-1 text-lg font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent">Profile</h2>
             <div className="cf-panel space-y-4 p-5">
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[15px]">
-                <dt className="text-ink-muted">Name</dt><dd>{student.displayName}</dd>
+                <dt className="text-ink-muted">Name</dt><dd><NameEditor name={student.displayName} /></dd>
                 <dt className="text-ink-muted">Email</dt><dd>{student.email}</dd>
               </dl>
-              <button className="btn btn-outline btn-sm" onClick={() => void logout()}>Sign out</button>
+              <ChangePassword />
+              <div><button className="btn btn-outline btn-sm" onClick={() => void logout()}>Sign out</button></div>
             </div>
           </section>
 
@@ -97,23 +85,6 @@ export default function Settings() {
                   </div>
                 </div>
                 <p className="text-sm text-ink-muted">Voiceover uses your browser’s text-to-speech and is off for Hard activities.</p>
-              </div>
-            </div>
-          </section>
-
-          <section id="thresholds" aria-labelledby="h-thresholds">
-            <h2 id="h-thresholds" tabIndex={-1} className="mb-2.5 px-1 text-lg font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent">Adaptive thresholds</h2>
-            <div className="cf-panel">
-              <div className="grid gap-5 p-5 sm:grid-cols-2">
-                {THRESHOLD_FIELDS.map((f) => (
-                  <label key={f.key} className="text-sm"><span className="label">{f.label}</span>
-                    <input type="number" min={f.min} max={f.max} className="input mt-1" value={T[f.key]} onChange={(e) => setT(f.key, Math.max(f.min, Math.min(f.max, +e.target.value || f.min)))} />
-                  </label>
-                ))}
-              </div>
-              <div className="flex flex-wrap items-start justify-between gap-3 border-t border-line p-5">
-                <p className="max-w-2xl text-sm text-ink-muted">Provisional, subject to research and instructor validation. Fixed rules: passing with hints counts as guided, never independent; unlocking needs prerequisites at Applying Independently; no single response changes a status by itself (except the verification rule). Changing a threshold recomputes your whole history with the new rule.</p>
-                <button className="btn btn-outline btn-sm" onClick={() => void saveSettings({ thresholds: { ...DEFAULT_THRESHOLDS } })}>Restore defaults</button>
               </div>
             </div>
           </section>

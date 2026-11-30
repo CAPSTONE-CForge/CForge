@@ -6,7 +6,7 @@ import { DiffBadge, Link, fmtTime } from '../components/primitives'
 import { Icon } from '../components/icons'
 import { PageHeader, Panel, STATUS_VAR, StatusPill } from '../components/ui'
 
-const PATH_KINDS = new Set(['continue_practice', 'explain_concept', 'interactive_demo', 'easier_activities', 'increase_difficulty', 'reduce_assistance', 'revisit_prerequisite', 'integrated_challenge', 'resume_challenge', 'quick_check', 'verification', 'integration_confirmed', 'diagnostic'])
+const PATH_KINDS = new Set(['continue_practice', 'explain_concept', 'interactive_demo', 'easier_activities', 'increase_difficulty', 'reduce_assistance', 'revisit_prerequisite', 'integrated_challenge', 'resume_challenge', 'quick_check', 'verification', 'instructor_consultation', 'integration_confirmed', 'diagnostic'])
 
 type Line = { d: string; related: 'needs' | 'opens' }
 

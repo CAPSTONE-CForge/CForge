@@ -1,16 +1,18 @@
 // Demo scenarios are built by replaying real submissions through the store, grader and engine.
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { boot, getState, submit } from '../src/state/store'
-import { E_MISTAKE, launchDemo } from '../src/demo/scenarios'
+import { E_SECOND_TRY, launchDemo } from '../src/demo/scenarios'
 import { recommend } from '../src/adaptive'
 
+// demos replay the reference solutions, which only demo mode has; a local .env in API mode must not change that
+beforeAll(() => { vi.stubEnv('VITE_API_MODE', 'mock') })
+
 describe('demo scenarios A, B and E', () => {
-  it('A: strong 1.1/1.2 are verified with one Hard each, and weak 1.4 is prioritized before 1.3', async () => {
+  it('A: strong 1.1/1.2 are fast-tracked to Demonstrated by verification, and weak 1.4 is prioritized before 1.3', async () => {
     await boot()
     expect(await launchDemo('A')).toBe('/')
     const m = getState().model!
-    expect(m.objectives['1.1'].verifiedByHard).toBe(true)
-    expect(m.objectives['1.2'].verifiedByHard).toBe(true)
+    for (const o of ['1.1', '1.2'] as const) expect(m.objectives[o]).toMatchObject({ status: 'demonstrated', verification: { fastTrack: true } })
     expect(m.objectives['1.4'].status).toBe('needs_development')
     expect(recommend(m, getState().content!).objective).toBe('1.4')
   })
@@ -30,7 +32,8 @@ describe('demo scenarios A, B and E', () => {
     for (const o of ['1.1', '1.6', '3.5', '2.2', '2.6']) expect(s.model!.objectives[o as '1.1'].status).toBe('demonstrated')
     expect(s.evaluations['2.7-M1'].diagnosis).toMatchObject({ status: 'identified', subSkill: '2.2.write-through-param', signal: 'test' })
     expect(s.model!.remediation).toBeNull() // first occurrence: a 2.7 mistake for now
-    await submit('2.7-M1', { kind: 'code', code: E_MISTAKE })
+    expect(s.drafts['2.7-M1']).toBe(E_SECOND_TRY) // the editor holds a second try with the same mistake
+    await submit('2.7-M1', { kind: 'code', code: E_SECOND_TRY })
     s = getState()
     expect(s.model!.remediation).toMatchObject({ stage: 'confirm', subSkill: '2.2.write-through-param', originActivityId: '2.7-M1' })
   })

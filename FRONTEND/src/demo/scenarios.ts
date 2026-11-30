@@ -25,10 +25,10 @@ async function crossModule(s: Server, progress: (n: number, of: number) => void,
     progress(++n, ids.length + 1)
   }
   // the first real mistake: prerequisites are already applied, so it is treated as a 2.2 mistake for now
-  const mistake = with22Call(s, line)
-  await submit('2.2-E1', { kind: 'code', code: mistake })
+  await submit('2.2-E1', { kind: 'code', code: with22Call(s, line) })
   progress(ids.length + 1, ids.length + 1)
-  saveDraft('2.2-E1', mistake)
+  // the editor holds a second try with the same mistake (an identical resubmission would be counted once)
+  saveDraft('2.2-E1', with22Call(s, `${line} // second try`))
   return '/activity/2.2-E1'
 }
 
@@ -43,6 +43,9 @@ const recommended = () => { const st = getState(); return recommend(st.model!, s
 async function pass(s: Server, ids: string[], progress: (n: number, of: number) => void, offset = 0, of = ids.length) {
   for (const [i, id] of ids.entries()) { await submit(id, correctSubmission(s.ACT[id])); progress(offset + i + 1, of) }
 }
+
+/** Scenario E's second try: the same mistake, with a comment, so it is a new submission rather than an identical one. */
+export const E_SECOND_TRY_NOTE = '// second try: min and max still aimed at the local copies'
 
 /** Scenario E's mixed problem, answered with the pointers aimed at local copies (return value is right). */
 export const E_MISTAKE = `#include <stdio.h>
@@ -62,16 +65,19 @@ double stats(const int *a, int n, int *mn, int *mx) {
     return (double)s / n;
 }
 `
+export const E_SECOND_TRY = `${E_MISTAKE}
+${E_SECOND_TRY_NOTE}
+`
 const TECHNICAL = ['1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '3.1', '3.2', '3.3', '3.4', '3.5', '2.1', '2.2', '2.3', '2.4', '2.5', '2.6']
 
 export const DEMOS: Demo[] = [
   {
     id: 'A',
     title: 'Personalized skill development',
-    summary: 'The skill check shows strong 1.1 and 1.2 but a weak 1.4. One independent Hard activity verifies each strong skill (no repeating easy work), and 1.4 is then prioritized before 1.3.',
+    summary: 'The skill check shows strong 1.1 and 1.2 but a weak 1.4. Verification is offered at once (fast track): two activities the student had not seen, one Hard at least, completed without help, take each strong skill straight to Demonstrated Competency (no repeating easy work). 1.4 is then prioritized before 1.3.',
     build: async (s, p) => {
       await diagnostic(s, { '1.1': 'right', '1.2': 'right', '1.4': 'wrong' })
-      for (let i = 0; i < 2; i++) { const r = recommended(); await submit(r.activityId!, correctSubmission(s.ACT[r.activityId!])); p(i + 1, 2) }
+      for (let i = 0; i < 4; i++) { const r = recommended(); await submit(r.activityId!, correctSubmission(s.ACT[r.activityId!])); p(i + 1, 4) }
       return '/'
     },
   },
@@ -88,25 +94,25 @@ export const DEMOS: Demo[] = [
   {
     id: 'C',
     title: 'Cross-module pointer reinforcement',
-    summary: 'Prerequisites are applied; the student has already answered 2.2-E1 once with int old = update(score);. Press Check My Skill again: the repeated mistake is traced to 3.1 “gets an address with &”, confirmed by a quick check, reinforced while progress is locked, then you resume the saved challenge.',
+    summary: 'Prerequisites are applied; the student has already answered 2.2-E1 once with int old = update(score);. The editor holds a second try with the same mistake. Press Check My Skill: the repeated mistake is traced to 3.1 “gets an address with &”, confirmed by a quick check, reinforced while progress is locked, then you resume the saved challenge.',
     build: (s, p) => crossModule(s, p, 'int old = update(score);'),
   },
   {
     id: 'D',
     title: 'Cross-module return-value reinforcement',
-    summary: 'The address is passed correctly — update(&score); — but the returned value is never stored. Press Check My Skill again: CForge traces it to 1.4 “stores or uses a returned value”, confirms, reinforces, resumes and reassesses integration.',
+    summary: 'The address is passed correctly — update(&score); — but the returned value is never stored. The editor holds a second try with the same mistake. Press Check My Skill: CForge traces it to 1.4 “stores or uses a returned value”, confirms, reinforces, resumes and reassesses integration.',
     build: (s, p) => crossModule(s, p, 'update(&score);'),
   },
   {
     id: 'E',
     title: 'Independent skill integration',
-    summary: 'Every technical objective is demonstrated, so the integrated challenges unlock. The mixed problem 2.7-M1 was already answered once with min and max aimed at local copies. Check it again: only “writes *param, not param” is revisited, then you return to the mixed problem.',
+    summary: 'Every technical objective is demonstrated, so the integrated challenges unlock. The mixed problem 2.7-M1 was already answered once with min and max aimed at local copies; the editor holds a second try with the same mistake. Check it: only “writes *param, not param” is revisited, then you return to the mixed problem.',
     build: async (s, p) => {
       const ids = TECHNICAL.flatMap((o) => [`${o}-M1`, `${o}-M2`, `${o}-H1`, `${o}-H2`])
       await pass(s, ids, p, 0, ids.length + 1)
       await submit('2.7-M1', { kind: 'code', code: E_MISTAKE })
       p(ids.length + 1, ids.length + 1)
-      saveDraft('2.7-M1', E_MISTAKE)
+      saveDraft('2.7-M1', E_SECOND_TRY)
       return '/activity/2.7-M1'
     },
   },
@@ -115,6 +121,8 @@ export const DEMOS: Demo[] = [
 /** Create the demo account (signing in to it) and replay its history. Returns the route to open. */
 export async function launchDemo(id: Demo['id'], progress: (n: number, of: number) => void = () => {}): Promise<string> {
   const demo = DEMOS.find((d) => d.id === id)!
+  // a build-time constant: in API mode the bundler drops the import, so the answers never ship to the browser
+  if (import.meta.env.VITE_API_MODE === 'api') throw new Error('Demo scenarios are not available when CForge is connected to the server.')
   const s = await import('../content/server')
   await register({
     displayName: `Demo student ${id}`,

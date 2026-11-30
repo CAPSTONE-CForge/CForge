@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { buildModel, indexContent } from '../src/adaptive'
 import { buildCatalog } from '../src/content/catalog'
 import { ACT } from '../src/content/bank'
-import { DEFAULT_THRESHOLDS, type AttemptPayload, type DiagnosisDTO, type ProgressEventDTO } from '../src/services/api/types'
+import { THRESHOLDS, type AttemptPayload, type DiagnosisDTO, type ProgressEventDTO } from '../src/services/api/types'
 
 const content = indexContent(buildCatalog())
 let t = 0
@@ -18,7 +18,7 @@ function attempt(activityId: string, passed: boolean, subSkill?: string): Progre
   }
   return { id: `ev${t}`, studentId: 's', ts: new Date(Date.UTC(2026, 0, 1, 0, 0, t++)).toISOString(), schemaVersion: 1, type: 'attempt', payload }
 }
-const model = (events: ProgressEventDTO[]) => buildModel(events, content, DEFAULT_THRESHOLDS)
+const model = (events: ProgressEventDTO[]) => buildModel(events, content, THRESHOLDS)
 const applied31 = () => [attempt('3.1-M1', true), attempt('3.1-M2', true)]
 
 describe('prerequisite not yet at Applying Independently', () => {

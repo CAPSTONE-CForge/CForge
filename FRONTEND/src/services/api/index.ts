@@ -15,6 +15,7 @@ import type {
   RegisterRequest,
   RegisterResult,
   ResendResult,
+  ResetResult,
   VerifyResult,
   SessionDTO,
   SettingsDTO,
@@ -22,6 +23,7 @@ import type {
   TutorAnswerDTO,
   TutorAskRequest,
 } from './types'
+import { THRESHOLDS } from './types'
 import type { AuthService, ContentService, EvaluationService, ProgressService, Services, TutorService } from '../interfaces'
 import { ApiClient, type TokenStore } from './client'
 import { isServiceError } from '../errors'
@@ -56,6 +58,21 @@ class ApiAuth implements AuthService {
   }
   getVerificationStatus() { return this.c.request<{ verified: boolean }>('GET', '/auth/verification-status') }
   changePendingEmail(newEmail: string) { return this.sent(this.c.request<void>('PUT', '/auth/pending-email', { email: newEmail })) }
+  requestPasswordReset(email: string) { return this.sent(this.c.request<void>('POST', '/auth/password/forgot', { email })) }
+  async resetPassword(token: string, newPassword: string): Promise<ResetResult> {
+    try {
+      await this.c.request<void>('POST', '/auth/password/reset', { token, newPassword })
+      // the server ends every session of this student, this browser's included
+      this.c.tokens.set(null)
+      return { status: 'ok' }
+    } catch (e) {
+      if (isServiceError(e) && e.status === 410) return { status: 'expired' }
+      if (isServiceError(e) && (e.status === 400 || e.status === 404)) return { status: 'invalid' }
+      throw e
+    }
+  }
+  updateName(displayName: string) { return this.c.request<StudentDTO>('PATCH', '/me', { displayName }) }
+  changePassword(currentPassword: string, newPassword: string) { return this.c.request<void>('PUT', '/auth/password', { currentPassword, newPassword }) }
 }
 
 class ApiContent implements ContentService {
@@ -71,11 +88,13 @@ class ApiProgress implements ProgressService {
   c: ApiClient
   constructor(c: ApiClient) { this.c = c }
   events() { return this.c.request<ProgressEventDTO[]>('GET', '/progress/events') }
-  append(events: ClientEventInput[]) { return this.c.request<ProgressEventDTO[]>('POST', '/progress/events', { events }) }
+  // keepalive: "activity left" is sent while the page closes
+  append(events: ClientEventInput[]) { return this.c.request<ProgressEventDTO[]>('POST', '/progress/events', { events }, { keepalive: true }) }
   drafts() { return this.c.request<DraftDTO[]>('GET', '/progress/drafts') }
-  saveDraft(activityId: string, code: string) { return this.c.request<DraftDTO>('PUT', `/progress/drafts/${encodeURIComponent(activityId)}`, { code }) }
+  saveDraft(activityId: string, code: string, updatedAt?: string) { return this.c.request<DraftDTO>('PUT', `/progress/drafts/${encodeURIComponent(activityId)}`, { code, updatedAt }) }
   settings() { return this.c.request<SettingsDTO>('GET', '/me/settings') }
-  saveSettings(s: SettingsDTO) { return this.c.request<SettingsDTO>('PUT', '/me/settings', s) }
+  // servers built before thresholds were fixed still require the field: send the fixed values, which the server ignores (contract P7)
+  saveSettings(s: SettingsDTO) { return this.c.request<SettingsDTO>('PUT', '/me/settings', { ...s, thresholds: THRESHOLDS }) }
   reset() { return this.c.request<void>('DELETE', '/progress') }
 }
 
@@ -86,11 +105,14 @@ class ApiEvaluation implements EvaluationService {
   evaluateItem(req: ItemEvaluationRequest) { return this.c.request<ItemEvaluationResponse>('POST', '/evaluations/items', req) }
 }
 
+export const TUTOR_TIMEOUT_MS = 20_000
+
 class ApiTutor implements TutorService {
   c: ApiClient
   constructor(c: ApiClient) { this.c = c }
-  hint(req: HintRequest) { return this.c.request<HintResponse>('POST', '/tutor/hints', req) }
-  ask(req: TutorAskRequest) { return this.c.request<TutorAnswerDTO>('POST', '/tutor/ask', req) }
+  // the server may ask a language model, which can be slow: give up after 20 s (contract, Tutor)
+  hint(req: HintRequest) { return this.c.request<HintResponse>('POST', '/tutor/hints', req, { timeoutMs: TUTOR_TIMEOUT_MS }) }
+  ask(req: TutorAskRequest) { return this.c.request<TutorAnswerDTO>('POST', '/tutor/ask', req, { timeoutMs: TUTOR_TIMEOUT_MS }) }
 }
 
 export function createApiServices(baseUrl: string, tokens: TokenStore): Services & { client: ApiClient } {

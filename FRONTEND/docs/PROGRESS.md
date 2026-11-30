@@ -350,3 +350,190 @@ All pages are on the tokens: Workspace and Visualizer, Dashboard, Learning Path,
 - **Hard-rule fail found and fixed:** page-level horizontal overflow at 375px on the Dashboard (252px), the Pointer lab (80px) and Analytics (77px). Cause: grid children that could not shrink (a card header that did not wrap, a tile row of eight fixed tiles). Fixed in the shared `Card` and the Dashboard tile row. Re-measured: 0px overflow on every page.
 - **Pass:** every input has a label; no text under 12px; the page never relies on colour alone (status pills have dots or ↻ plus the word); dialogs, drawers and menus come from Radix (focus trap and restore, Esc); reduced motion removes transitions and the changed-value animation (the left marker stays).
 - **Notes, not fixed:** inline text links in lists measure under 32px tall on a mouse pointer. On touch screens the existing `pointer: coarse` rule raises them to 44px, which the desktop-emulated audit cannot see. The audit's glyph check (✓ ✗ ✅ ❌ in feedback text) was done by eye, not by script. No `.ux-profile.md` exists, so the audit used catalog defaults.
+
+---
+
+## Team-leader items (2026-11-30)
+
+### Item 2 — answers kept out of the API-mode bundle
+- **Problem:** the API-mode build still produced the lazily loaded `server-*.js` chunk (about 225 kB: every reference solution, hidden test, check pattern and item answer). Settings imports the demo launcher, and the launcher imported `content/server`. Anyone could download the chunk from `/assets/`.
+- **Fix:** the launcher's import sits behind a build-time `VITE_API_MODE` check, so the API build leaves it out. Demo scenarios were already unavailable in API mode.
+- **Guard:** `npm run check:bundle` (now part of `npm run check`) builds in API mode and fails if any of 392 answer lines (reference-solution and hidden-test lines that appear nowhere in the public content) is in the JavaScript. Without the fix it reports all 392.
+- `tests/demo.test.ts` now forces demo mode, so a local `.env` in API mode no longer breaks it.
+- Unchanged and intentional: lab "predict" answers are in the main bundle (formative, not graded); demo mode still ships the answers in a lazy chunk (disclosed in `SIMULATED_FEATURES.md`).
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 110/110 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 21/21 ✔
+
+### Item 4a — thresholds fixed, no longer editable by students
+- **Why:** thresholds were saved per student (P7), and the backend's grading service runs its lock check with the student's saved settings, so a student could loosen their own server-side locks from Settings.
+- **Frontend:** the Settings section is gone; the engine always uses `THRESHOLDS` (`src/services/api/types.ts`, same values as the old defaults); `SettingsDTO` has no `thresholds`, and a value stored earlier is ignored and never sent back. The mock grading's lock check uses the fixed values too.
+- **Contract:** P7 carries no thresholds; §6 lists the fixed values the server must use.
+- **Test:** `tests/thresholds.test.ts` stores "1 pass is enough" and checks that the lock still holds (it fails with the old lock code).
+- No demo changes: the fixed values equal the old defaults.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 111/111 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 21/21 ✔
+
+### Item 3 — password reset, confirm password, edit name, change password
+- **Create account** asks for the password twice ("Confirm password"); a mismatch is caught in the browser.
+- **Forgot password** (API mode only; demo mode sends no email): "Forgot password?" on the Sign in tab opens `#/forgot-password`, which always answers the same way whether or not the account exists. The emailed link opens `#/reset-password?token=…`: new password twice, then the sign-in page says "Password changed. Sign in with your new password." Used, replaced, garbled and expired links explain themselves and offer a new link.
+- **Settings → Profile:** edit the name in place (Esc cancels) and change the password (current password needed; a wrong one shows under its field and does not sign the student out). Both work in demo mode too.
+- **Services:** `requestPasswordReset`, `resetPassword`, `updateName`, `changePassword` in both modes; the API client gains `PATCH`. Contract A9–A12 and `WRONG_PASSWORD` (422, never 401) were drafted first.
+- **Tests:** `tests/account.test.ts` (demo services; API answer mapping), `e2e/account.spec.ts` (5 flows, both modes; the stand-in backend in `e2e/fakeApi.ts` now answers A9–A12). Sign-up helpers fill the confirm field.
+- **Screenshots:** `docs/ui/v2-account/` (`ui-shots/account.spec.ts`); `docs/ui/v2-verify/` regenerated (the Sign in tab now shows "Forgot password?").
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 117/117 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 26/26 ✔
+
+### Item 9 — the two missing laboratory experiments
+- Every one of the 17 technical subtopics now has an experiment of its own (17 in total).
+- **SO 1.1, “Declare before you call”** (`functions/proto`): main calls area(); the student chooses how area() is announced (a prototype above main, the whole definition above main, or nothing) and whether the call passes two arguments or one. “Nothing” stops at `E_NO_PROTOTYPE`; one argument stops at `E_ARG_COUNT` (learn by breaking).
+- **SO 2.1, “Copies stay in the function”** (`params/value`): pass by value only, no pointers. doubleIt() either changes its copy or returns the new value, and its parameter can share main’s variable name. main prints 7 after the copy is doubled; with “returns the new value” it stores 14.
+- “Copy or address?” now belongs to SO 2.2 only. The sub-skills 1.1.prototype, 1.1.signature-match, 2.1.copy-semantics and 2.1.return-new-value open the new experiments as their interactive demonstration; 2.1.value-or-address keeps “Copy or address?”, which is that choice.
+- Not supported by the interpreter, so not offered: a prototype whose parameters differ from the definition (not detected).
+- **Tests:** `tests/labs.test.ts` checks both predict-first answers against real runs, both compile errors, and that the 2.1 programs use no pointers. **Screenshots:** `docs/ui/v2-labs-new/`.
+- **Backend:** recopy `content/labs.ts` and `content/subskills.ts` into the grading service; until then its catalog links those sub-skills to the older experiments, which still exist.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 117/117 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 26/26 ✔
+
+### Item 13 — AI tutor, frontend side
+- Hints and tutor answers carry `source: "ai" | "rules"` (missing means rules). AI-written text is labelled “AI-generated. It can be wrong: check it against your code and the memory visualizer.” The demo tutor answers `rules`.
+- In API mode the tutor requests give up after 20 seconds and cancel the request (`TUTOR_TIMEOUT_MS`); other requests have no timeout. A busy server (429) disables the tutor buttons with a countdown taken from `Retry-After`. While a request runs the panel says “The tutor is thinking…” and further clicks are ignored.
+- The Workspace tab reads “AI tutor” in API mode and “AI tutor (simulated)” in demo mode; the disclosure says AI text is labelled. Hard activities still have no hints or questions. The Gemini key and the no-reveal check stay on the server (contract, Tutor).
+- **Tests:** `tests/tutor-api.test.ts` (source, 429, the 20 s timeout with fake timers, no timeout elsewhere, demo source); `e2e/tutor.spec.ts` (labels and the busy countdown against the stand-in backend, which now serves activities and the tutor).
+- Known: one new React lint *warning* in `Tutor.tsx` (the auto-opened slip hint sets state inside an effect, as before; now flagged because it also sets the busy flag).
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 122/122 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 27/27 ✔
+
+### Item 12 — connectivity
+- **Problem:** a failed draft save was ignored, so code typed while offline was lost, and "Check My Skill" without a connection only showed an error.
+- **Drafts (API mode):** every edit is also kept on this device (`src/services/outbox.ts`, per student) until the server confirms it. Drafts are sent with the time they were typed; the server keeps the newer one (contract P4). After a reload, a kept draft newer than the server's is shown.
+- **Submissions (API mode):** every evaluation carries `clientRequestId` and `clientSubmittedAt`. If the server cannot be reached (no answer at all; an HTTP error is shown as before), the press is queued on the device and the student sees "Saved on this device". When the browser is back online, or the app opens, the queue is sent oldest first; a repeat with the same id is recorded once (contract E1). A queued submission the server refuses by then (for example, now locked) is dropped and its reason shown.
+- **Status bar** under the header (API mode): "You are offline. Your code is saved on this device." plus how many submissions are waiting; while online with work still waiting, a "Send now" link.
+- The demo-mode services follow the same contract (idempotent E1, newest-wins drafts); demo mode itself never needs the queue.
+- **Known limit:** a queued submission keeps the context the engine gave it when the button was pressed.
+- **Tests:** `tests/connectivity.test.ts` (offline draft, queue and resend with the same id, refusal, server error not queued, demo idempotency and newest-wins); `e2e/connectivity.spec.ts` (browser offline → queued → back online → checked once). The stand-in backend now grades with the real grader and answers drafts.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 128/128 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 28/28 ✔
+
+### Compatibility fixes after item 12
+- **P7 against today's backend:** the teammate's `PUT /me/settings` still requires a `thresholds` object (422 without it), so after item 4a every theme or voice change would have failed there. The API client now always sends the fixed `THRESHOLDS`; the contract says the server must ignore the field. This cannot loosen a lock, because the values are fixed. Test in `tests/thresholds.test.ts`.
+- **CORS:** A11 is `PATCH /me`, so the contract's CORS rule now includes PATCH (the teammate's config allows GET, POST, PUT, DELETE and OPTIONS today).
+- Checked read-only: the teammate's E1 and P4 handlers ignore the new extra fields (`clientRequestId`, `clientSubmittedAt`, `updatedAt`), so nothing breaks before the backend adopts them.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 129/129 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 28/28 ✔
+
+### Item 11 — evidence records
+Source: `docs/PROPOSAL_EXCERPTS.md` (Evaluation B terms; misconception states). All are computed by the engine from the event log and never change a competency status.
+- **Identical resubmissions are counted once.** The server fingerprints each submission (`src/services/submissions.ts`: line endings and trailing spaces do not count) and marks a repeat with `duplicateOf`. The engine lists it but takes no new evidence from it: no counters, difficulty runs, remediation triggers or regression. The Workspace says “Same as an earlier submission”; Analytics marks it “counted once”.
+- **Response time:** the Workspace measures the time the activity is visible (paused while the tab is hidden) and sends it as `activeMs`; the attempt stores `responseMs`. Analytics shows the median.
+- **Abandonment:** the Workspace records `activity_opened` and `activity_left` (also on a closed tab, with keepalive in API mode). Attempted, not completed, and left after its last submission = abandoned; coming back or completing it clears it. Analytics shows the rate. The same events give each activity's first-seen time, for “unseen” activities (items 4b and 11).
+- **Reset record:** Reset progress archives the history and writes a `progress_reset` record; earlier records stay. The engine folds only what came after the last reset. Analytics shows how many resets and the last date.
+- **Misconception records** (student × objective × signature): suspected → probable → supported → resolved, by the team’s **proposed** transitions (`MISCONCEPTION_RULES`, configurable, pending team confirmation). Analytics lists them with a note that the rules are still to be confirmed. AI-suggested labels are not recorded yet (there are none).
+- **Demos re-replayed through the real engine.** A and B: unchanged. **C, D and E changed:** each still replays the first mistake, but the editor now holds a *second try* with the same mistake plus a short comment, because pressing Check on the identical code would now be counted once and would no longer escalate. Their descriptions say so. The escalation, quick check, reinforcement and resume work as before (unit and browser tests).
+- **Tests:** `tests/evidence.test.ts` (9: fingerprints, duplicate handling, response time, abandonment, reset record, misconception transitions and configuration); `e2e/evidence.spec.ts`; `helpers.submitTwice` now sends a second try. One existing assertion changed on purpose: an identical second pass of 1.1-M1 no longer moves 1.1 to Developing. Screenshots: `docs/ui/v2-evidence/`.
+- **Backend:** recopy `src/adaptive` and `src/services/submissions.ts`; the grading service's `/evaluate` payload needs `responseMs`, `submissionHash` and `duplicateOf`; P2 accepts the two new event types; P5 archives and writes the reset record (contract).
+- **Known limits:** opening and leaving events made while offline are not queued (drafts and submissions are); time is measured by the browser, so it is evidence, not proof.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 138/138 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 29/29 ✔
+
+### Item 7 — primary indicators as Table 22 defines them
+Source: `docs/PROPOSAL_EXCERPTS.md` (Evaluation B, Tables 22–23). `primaryIndicators()` in `src/adaptive/queries.ts`; Analytics → “Primary indicators” (screenshots `docs/ui/v2-indicators/`).
+
+| Indicator | Table 22 formula | Before item 7 | Now |
+|---|---|---|---|
+| SCR | (successfully completed ÷ attempted activities) × 100, per module; independent (primary) and guided | not computed (closest: “Consistency”, solved ÷ attempted, all modules together) | per module; an activity is independent only if no assistance was used on it at all |
+| CAR | (Σ satisfied applicable criteria ÷ Σ applicable criteria) × 100, final submission per activity, per objective; independent primary | not computed (closest: “Functional correctness”, tests passed ÷ tests run over every submission) | tests + mandatory concept checks of the final submission; a submission that does not compile meets none |
+| HLCR | (Hard completed independently ÷ Hard attempted) × 100 | **wrong construct:** independent passes ÷ all passes (“hint-less completion”) | Hard activities only; the old construct is kept as the supplementary Independent Completion Rate |
+| ARC | Σ unsuccessful submissions on completed activities ÷ completed activities | **wrong construct:** average submissions up to the first pass (= ARC + 1) | unsuccessful submissions only, on completed activities; identical repeats counted once |
+| RTA | (transfer activities completed independently ÷ transfer activities assigned) × 100 | not computed | transfer task = the interrupted challenge resumed after reinforcement (no variant families yet) |
+
+**Demo values** (state right after launching each demo; old → new):
+
+| Demo | old HLCR | new HLCR | old ARC | new ARC | SCR independent (new) | CAR (new, lowest objective) | RTA (new) |
+|---|---|---|---|---|---|---|---|
+| A | 100% | 100% (2 of 2 Hard) | 1 | 0 | Functions 100% (2 of 2) | 100% | — (none assigned) |
+| B | 100% | — (no Hard attempted) | 1 | 0 | Functions 75% (6 of 8) | 1.4: 71% | — |
+| C | 100% | — | 1 | 0 | Functions 100%, Pointers 100%, Params 67% (2 of 3) | 2.2: 0% (the first mistake does not compile) | — |
+| D | 100% | — | 1 | 0 | as C | 2.2: 0% | — |
+| E | 100% | 100% (34 of 34) | 1 | 0 | 100%, 100%, 96% (24 of 25) | 2.7: 0% | — |
+
+The demos have no guided activities, so guided SCR is “none yet” everywhere; RTA appears once a remediation reaches its resume stage (unit test: Scenario C’s loop gives 0 of 1 before the resume and 1 of 1 after it). ARC drops from 1 to 0 in every demo because the old value counted the successful submission itself; the new value counts only unsuccessful ones (attempts to correctness = ARC + 1).
+- **Approximations (disclosed):** CAR’s rubric criteria are the tests and mandatory concept checks; “independent” covers hints, the visualizer before passing and revealed answers, but tutor questions and narration are not recorded yet; RTA as above.
+- **Tests:** `tests/indicators.test.ts` (6 designed histories, one per formula plus the activity-level independence rule).
+- No demo changed; no status rule changed.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 144/144 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 29/29 ✔
+
+### “Independent” aligned with the proposal (before item 4b)
+- **Rule (Evaluation B):** a try is independent only without hints, AI explanations, narration or concept references. New `assist` kinds, recorded on the activity and counted as guided:
+  - `tutor`: a tutor question (T2) — recorded by the server and returned with the answer, like a hint (T1);
+  - `narration`: voice-over while stepping the visualizer, or “read aloud” in the tutor — recorded once per try through the single `speak()` function;
+  - `reference`: the tutor’s “Concept reference” link or a prerequisite link in the Workspace — recorded once per try.
+  `computeAssistance` (shared with the server) adds `assistance.help`; the engine’s independence check and the indicators use it; the decision log names what was used.
+- **Visualizer (Table 15):** opening it early makes a try guided only on prediction tasks (trace, memory), where it shows the answer; on write and fix activities it is allowed. The engine and `computeAssistance` both apply this.
+- **Demos A–E re-replayed:** no change at all in statuses, recommended difficulty, verification, remediation stage, guided counts or any indicator (the demos use no help).
+- **Texts:** Workspace “What counts as independent or guided?”, the tutor panel, the voice-over tooltip, Analytics, and the disclosures (`SIMULATED_FEATURES.md`, in-app “What is simulated”). Contract §4 lists every `assist` kind and who writes it; T2 returns its `event`.
+- **Tests:** `tests/independence.test.ts` (7); a browser test that a tutor question turns the try guided.
+- **Not changed (noted for item 6):** Table 15 allows Level 1 AI guidance on Hard practice and no concept references on Hard; CForge still gives Hard no hints and shows the concept reference link (now counted as guided).
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 151/151 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 30/30 ✔
+
+### Item 4b — Independent Competency Verification (Table 17, Evaluation D, R8)
+- **Rule:** Demonstrated Competency is reached only by passing verification: `verificationActivities` (2) activities **unseen** when verification was offered (first opened or attempted after it), Medium or Hard with at least one Hard (**both Hard** for integrated objectives), each completed **independently** within its first `verificationMaxSubmissions` (3) evaluated submissions (identical repeats counted once), with CAR ≥ `verificationCar` (70%) over them. Decided from the log in `checkVerification` (`fold.ts`), never from the client's `context`.
+- **Offered (R8):** at Applying Independently, or at once after a strong skill check (**fast track**, which can go straight to Demonstrated as Table 17 allows). The old shortcut (strong skill check + one Hard pass ⇒ Applying, `verifiedByHard`) is gone; `CompetencyRecord.verification` replaces it.
+- **No refusal:** an activity with too many submissions, or any help, stops counting and another unseen one can be used, so no student is locked out. The planned E1 refusal was dropped from the contract.
+- **Path (R1, R15):** Applying objectives stay on the path, last, with “Verification offered…”; only Demonstrated ones are skipped. Recommendations offer verification (Hard first, then Medium; Hard only for integrated).
+- **Workspace (Table 15):** a try that can still count shows “Verification · try n of 3”; hints, tutor questions, narration and the concept reference are off; the visualizer stays (Table 15 lists it as configurable).
+- **Thresholds:** new fixed `verificationActivities`, `verificationMaxSubmissions`, `verificationCar`; `hardForDemonstrated` is kept only because the teammate's P7 validation still requires it.
+- **CAR condition:** with today's content every criterion is mandatory, so a pass already meets it; the check is in place for when supplementary criteria exist.
+- **Demos re-replayed:** **A changed:** its build now takes four recommended activities (two unseen per strong objective, Hard first), and 1.1 and 1.2 end at **Demonstrated** (were Applying); independent passes 2 → 4; 1.4 is still recommended before 1.3; the description says so. **B–E:** no change in statuses or indicators (E's H1 and H2 come after M2, so they verify every technical objective as before).
+- **Known limit:** in API mode, until the server accepts `activity_opened`, “unseen” means “not attempted before”.
+- **Tests:** `tests/verification-rule.test.ts` (5: offer and pass, seen-before, too many tries and help, identical repeats, integrated both Hard); updated fast-track and Student A tests; `e2e/verification.spec.ts`.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 156/156 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 31/31 ✔
+
+### Item 6 — adaptive rules R4, R14 and R12 (Table 12)
+- **R4, reduce instructional assistance:** a guided success that used a level 2 or 3 hint keeps the difficulty and lowers the next activity's hint maximum by one (Easy 3 → 2, Medium 2 → 1) until the next activity of that objective is completed. Reading chosen: one below the activity's usual maximum (the other reading, one below the level used, differs only for Easy after a level 2 hint; a one-line change).
+- **R14, excessive hint dependency:** three guided successes among the last four in an objective → the Concept Playground experiment for it is recommended (until it is run or the next submission there) and the next activity allows Level 1 only. Integrated objectives have no playground: cap only.
+- **R12, limit remediation cycles:** after `remediationCycles` (2) cycles without the reinforcement being verified → `instructor_consultation` in the decision log, the reinforcement ends and the challenge reopens; a further failure on the same sub-skill releases the remediation (stage `released`) instead of another cycle. **“Cycle” is undefined in the proposal:** one cycle = as many reinforcement or integration submissions as the reinforcement path offers (up to 6) — the team's reading, pending confirmation, like the misconception rules.
+- **One cap for hints:** `hintCap()` in `queries.ts` (Hard none, verification none, R4, R14) drives the tutor, the Workspace's “Hints left”, and the demo services' T1, which refuses higher levels with 403; T2 refuses during verification. The tutor says why hints are limited.
+- **Demos re-replayed:** no change (none uses hints, so R4, R14 and R12 never fire).
+- **Not changed (open decision):** Table 15 allows Level 1 AI guidance on Hard practice and no concept references on Hard; CForge still gives Hard no hints and shows the concept reference (counted as guided).
+- **Tests:** `tests/rules-r4-r12-r14.test.ts` (4: R4 with the T1 refusal and its end, level 1 not triggering, R14 with the playground and its end, R12 after exactly two cycles then release); `e2e/rules.spec.ts` (R4 in the tutor).
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 160/160 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 32/32 ✔
+
+### Table 15 alignment and the reinforcement cycle (after items 4b and 6)
+- **Hard practice (Table 15):** a Level 1 hint is now available (using it makes the try guided); the concept reference is hidden on Hard (the tutor link and the prerequisite links); tutor questions and voice-over stay off. A verification try stays fully unassisted. A slip after a Hard practice try now gets the Level 1 hint too; after a verification try it gets none. `hintCap` (Hard practice 1), `maxHintLevel`, the demo T1, the activity criteria text, and the Workspace and disclosure texts follow.
+- **Reinforcement cycle and R12 (proposal Part E, steps 7–8):** a cycle is a short round of 1–3 reinforcement activities (`reinforceRoundPasses` 1 passed, help allowed, or `reinforceRoundMax` 3 attempted) followed by one check on a reinforcement activity the student has not seen, with no help (T1 and T2 refuse; the Workspace shows “Reinforcement check · no help”). A passed check reopens the challenge (R11); a failed check ends the cycle and a new round starts; two failed cycles trigger R12 (instructor flag, challenge restored, release on a further failure). Configurable and pending team confirmation. This replaces the earlier reading (a number of submissions); `reinforceSuccesses` now applies only to regression reinforcement and to marking a sub-skill developed.
+- **Texts:** the header banner (“round 1: practice 0 of 1, then a check” / “check (cycle 1 of 2): …”), the quick-check result, the objective page, recommendations, the contract (§6, thresholds) and the disclosures.
+- **Demos re-replayed after each change:** no change in statuses, difficulty, verification, remediation or indicators (no demo uses hints, and each stops before reinforcement). The Scenario C browser test runs the new cycle end to end through the UI (round, unseen check, resume).
+- **Tests:** R12 tests rewritten (a passed check after a failed cycle; two failed cycles then release; the check is unseen, has no hints and refuses tutor questions); Hard Level 1 hint (unit and browser).
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 161/161 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 33/33 ✔
+
+### Item 8 — integrated programming challenges IC-1 to IC-5 (Table 18)
+- **Content:** `src/content/challenges.ts`, 15 new Hard challenges (three per category, at least one far-transfer each), original tasks (the validator rejects a reference identical to a bank activity; the first draft of IC-2a was, and was replaced). Heap challenges carry a leak check. Ids `IC-1a` … `IC-5c`. They are **not** in `ACTIVITIES`: the 345, the 5/5/5 per objective and every count stay unchanged; `ACT` (grading lookup) includes them.
+  | Category | Combines | Opens when (R10) | Challenges (transfer) |
+  |---|---|---|---|
+  | IC-1 | Functions and variable scope | SO 1.3, 1.4, 1.5 | Running Grade Points (near), Two Ticket Queues (near), Longest Rising Streak (far) |
+  | IC-2 | Functions and pointers | SO 1.4, 3.1 (+3.3 for heap) | Nearest to the Target (near), Countdown Buffer (near, heap), Banner of Stars (far, heap) |
+  | IC-3 | Functions and parameter passing | SO 1.4, 2.1, 2.2 | Thermostat Nudge (near), Split the Bill (near), Stopwatch Laps (far) |
+  | IC-4 | Pointers and parameter passing | SO 3.2, 2.2, 2.4 | Rotate the Rota (near), Clamp the Sensors (near), Close the Gaps (far) |
+  | IC-5 | Functions, pointers, parameter passing | SO 1.4, 1.5, 3.1, 3.3, 2.2, 2.4 (2.7 recommended) | Stock Room Setup (near), Low-Stock Report (near), Growing Catalogue (far, realloc) |
+- **Tags:** a challenge may use the sub-skills of every objective it combines and their prerequisites (`allowedFor` in `tagging.ts`, also used by divergence and the validator); IC-5 also uses SO 2.3 (its example names const read-only reports) without requiring it.
+- **Catalog:** `challenges` and `challengeCategories`, apart from `activities`. The engine keeps challenges out of `byObjective`, the totals and the reinforcement pools.
+- **Rules:** R10 lock (with its reason), shared with the server's lock check. A challenge never changes an objective's status, difficulty, regression or verification, and SCR/CAR leave it out. **Completed** = passed independently (my reading: challenges follow Hard practice, so a Level 1 hint is allowed and makes the try guided). Failures go through the same signature and quick-check path: every combined competency counts as a prerequisite, so only the weak one is revisited (the contextual pool is the anchor objective's). After a slip, another challenge of the same category is recommended. Challenges are recommended once every unlocked objective is demonstrated; the Integrated page lists them as soon as they open.
+- **UI:** Integrated → “Integrated programming challenges” (per category: what opens it, the example, three challenges with transfer and state); the Workspace labels a challenge and hides the objective status.
+- **Also fixed:** the Hard requirement text still said “No hints…”; it now says a Level 1 hint only (Table 15).
+- **Answers:** `check:bundle` now also covers the challenges (448 answer lines; without the build-time guard it finds all 448). `export:content` includes them (public DTOs, and server answers under `challenges`).
+- **Demos re-replayed:** no change in statuses, indicators or recommendations. Challenges open: A and B none; C and D IC-1 (three) and IC-2a; E all 15.
+- **Pending instructor review:** the challenges themselves, their tags and their near/far transfer labels.
+- **Tests:** `tests/challenges.test.ts` (4: catalog and counts, R10, no status change, failure attribution with slip → another challenge of the category); `e2e/challenges.spec.ts`; screenshots `docs/ui/v2-challenges/`.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 165/165 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 34/34 ✔
+
+### Item 8 — review changes
+- **Part E, step 6:** a remediation started from a challenge now reinforces the objective the quick check confirmed (for example SO 2.2 for a write-through-pointer failure in IC-3a), with that objective's own activities; the integration practice uses the same pool. The objective a challenge is listed under (its anchor, e.g. SO 2.8 for IC-3) is for display only. Misconception records from a challenge go to the diagnosed sub-skill's objective. One change point: `practicePool` (`adaptive/content.ts`). Test in `tests/challenges.test.ts` (it fails on the old code).
+- **IC-5 and Table 18:** SO 2.3 (const) and SO 2.5 (structs) are not required to open IC-5, so nothing in IC-5 checks them any more: the const concept check and the 2.3/2.5 tags are gone (and the `alsoUses` field with them). Each IC-5 task says “Recommended, not checked: take read-only data as const Item * and pass records by pointer.” The mismatch between Table 18's IC-5 eligibility and its example (const read-only reports, struct records) is listed for the team on the shared page.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 166/166 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 34/34 ✔

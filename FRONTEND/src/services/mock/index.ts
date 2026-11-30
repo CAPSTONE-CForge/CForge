@@ -16,6 +16,7 @@ import type {
   RegisterRequest,
   RegisterResult,
   ResendResult,
+  ResetResult,
   SessionDTO,
   VerifyResult,
   SettingsDTO,
@@ -23,18 +24,20 @@ import type {
   TutorAnswerDTO,
   TutorAskRequest,
 } from '../api/types'
+import { THRESHOLDS } from '../api/types'
 import type { AuthService, ContentService, EvaluationService, ProgressService, Services, TutorService } from '../interfaces'
 import { computeAssistance } from '../assistance'
 import { MockDb, browserStore, hashPassword, toStudent, uuid, type KeyValueStore } from './db'
 import { hintFor, answerFor } from './tutorRules'
-import { activityAccess, buildModel, indexContent, type EngineContent } from '../../adaptive'
+import { activityAccess, buildModel, hintCap, indexContent, reinforcementCheck, verificationActivity, type EngineContent } from '../../adaptive'
 import { LABS } from '../../content/labs'
+import { submissionHash } from '../submissions'
 
 type Server = typeof import('../../content/server')
 let serverP: Promise<Server> | undefined
 const server = () => (serverP ??= import('../../content/server'))
 
-const CLIENT_EVENTS = new Set(['assist', 'diagnostic_completed', 'diagnostic_reset', 'lab_run'])
+const CLIENT_EVENTS = new Set(['assist', 'diagnostic_completed', 'diagnostic_reset', 'lab_run', 'activity_opened', 'activity_left'])
 const SESSION_DAYS = 30
 
 class MockAuth implements AuthService {
@@ -74,6 +77,29 @@ class MockAuth implements AuthService {
   async verifyEmail(): Promise<VerifyResult> { return { status: 'already_verified' } }
   async getVerificationStatus() { return { verified: true } }
   async changePendingEmail(): Promise<ResendResult> { return this.db.fail('ALREADY_VERIFIED', 'This email address is already verified.', 409) }
+  // demo mode sends no email, so there is no reset link (the app does not offer it in demo mode)
+  async requestPasswordReset(): Promise<ResendResult> { return this.db.fail('VALIDATION', 'Password reset needs email, which demo mode does not send.', 422) }
+  async resetPassword(): Promise<ResetResult> { return { status: 'invalid' } }
+  async updateName(displayName: string): Promise<StudentDTO> {
+    const name = displayName.trim()
+    if (!name || name.length > 60) this.db.fail('VALIDATION', 'Enter a name with 1 to 60 characters.', 422)
+    const acc = this.account()
+    acc.displayName = name
+    this.db.saveAccounts(this.db.accounts().map((a) => (a.id === acc.id ? acc : a)))
+    return toStudent(acc)
+  }
+  async changePassword(currentPassword: string, newPassword: string) {
+    const acc = this.account()
+    if ((await hashPassword(currentPassword, acc.salt)) !== acc.passwordHash) this.db.fail('WRONG_PASSWORD', 'Your current password is not correct.', 422)
+    if (newPassword.length < 8) this.db.fail('VALIDATION', 'Use a new password with at least 8 characters.', 422)
+    acc.salt = uuid()
+    acc.passwordHash = await hashPassword(newPassword, acc.salt)
+    this.db.saveAccounts(this.db.accounts().map((a) => (a.id === acc.id ? acc : a)))
+  }
+  private account() {
+    const id = this.db.requireStudent().id
+    return this.db.accounts().find((a) => a.id === id)!
+  }
 }
 
 class MockContent implements ContentService {
@@ -103,9 +129,13 @@ class MockProgress implements ProgressService {
     return list.map((e) => this.db.append(id, e.type, e.payload as never))
   }
   async drafts() { return this.db.drafts(this.db.requireStudent().id) }
-  async saveDraft(activityId: string, code: string): Promise<DraftDTO> {
-    const d = { activityId, code, updatedAt: new Date().toISOString() }
-    this.db.saveDraft(this.db.requireStudent().id, d)
+  async saveDraft(activityId: string, code: string, updatedAt = new Date().toISOString()): Promise<DraftDTO> {
+    const id = this.db.requireStudent().id
+    // contract P4: the newer draft wins
+    const kept = this.db.drafts(id).find((x) => x.activityId === activityId)
+    if (kept && kept.updatedAt > updatedAt) return kept
+    const d = { activityId, code, updatedAt }
+    this.db.saveDraft(id, d)
     return d
   }
   async settings() { return this.db.settings(this.db.requireStudent().id) }
@@ -129,11 +159,20 @@ class MockEvaluation implements EvaluationService {
     if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
     if (SUBMISSION_FOR[a.kind] !== req.submission.kind) this.db.fail('VALIDATION', `A ${a.kind} activity expects a ${SUBMISSION_FOR[a.kind]} submission.`, 422)
     const events = this.db.events(student.id)
+    // contract E1: a repeat of an already graded request (same clientRequestId) returns the stored result and records nothing
+    const repeat = req.clientRequestId ? events.find((e) => e.type === 'attempt' && e.payload.clientRequestId === req.clientRequestId) : undefined
+    if (repeat?.type === 'attempt') {
+      const evaluation = this.db.evaluations(student.id).find((e) => e.id === repeat.payload.evaluationId)
+      if (evaluation) return { evaluation, event: repeat }
+    }
     // Backend requirement (API_CONTRACT §2 E1): refuse grading for an activity that is locked for this student.
     this.index ??= indexContent(s.buildCatalog())
-    const access = activityAccess(buildModel(events, this.index, this.db.settings(student.id).thresholds), this.index, a.id)
+    const access = activityAccess(buildModel(events, this.index, THRESHOLDS), this.index, a.id)
     if (!access.allowed || access.readOnly) this.db.fail('FORBIDDEN', access.reason || 'This activity is locked for you right now.', 403, { reason: 'ACTIVITY_LOCKED', activityId: a.id })
     const submissionNo = events.filter((e) => e.type === 'attempt' && e.payload.activityId === a.id).length + 1
+    // identical resubmissions are counted once: point at the first identical attempt on this activity
+    const hash = submissionHash(req.submission)
+    const same = events.find((e) => e.type === 'attempt' && e.payload.activityId === a.id && e.payload.submissionHash === hash)
     const evaluation = s.grade({ activity: a, submission: req.submission, context: req.context, submissionNo, id: uuid(), now: new Date().toISOString() })
     const payload: AttemptPayload = {
       evaluationId: evaluation.id,
@@ -156,6 +195,11 @@ class MockEvaluation implements EvaluationService {
       ...(evaluation.trace ? { traceAccuracy: evaluation.trace.accuracy } : {}),
       ...(req.submission.kind === 'code' ? { code: req.submission.code } : {}),
       assistance: computeAssistance(events, a.id, a.kind),
+      ...(req.clientRequestId ? { clientRequestId: req.clientRequestId } : {}),
+      ...(req.clientSubmittedAt ? { clientSubmittedAt: req.clientSubmittedAt } : {}),
+      ...(typeof req.activeMs === 'number' && req.activeMs >= 0 ? { responseMs: Math.min(Math.round(req.activeMs), 864e5) } : {}),
+      submissionHash: hash,
+      ...(same ? { duplicateOf: same.id } : {}),
     }
     const event = this.db.append(student.id, 'attempt', payload)
     this.db.saveEvaluation(student.id, evaluation)
@@ -178,16 +222,23 @@ class MockEvaluation implements EvaluationService {
 
 class MockTutor implements TutorService {
   db: MockDb
+  private index?: EngineContent
   constructor(db: MockDb) { this.db = db }
+  /** What the engine allows on this activity now (contract T1/T2: hint cap, no help during verification). */
+  private async allowed(studentId: string, activityId: string) {
+    this.index ??= indexContent((await server()).buildCatalog())
+    const m = buildModel(this.db.events(studentId), this.index, THRESHOLDS)
+    return { cap: hintCap(m, this.index, activityId), verifying: verificationActivity(m, this.index, activityId) || reinforcementCheck(m, this.index, activityId) }
+  }
   async hint(req: HintRequest): Promise<HintResponse> {
     const student = this.db.requireStudent()
     const s = await server()
     const a = s.ACT[req.activityId]
     if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
-    const max = a.diff === 'easy' ? 3 : a.diff === 'medium' ? 2 : 0
-    if (req.level > max) this.db.fail('FORBIDDEN', a.diff === 'hard' ? 'Hints are switched off for Hard activities so the result shows independent skill.' : `Hint level ${req.level} is not available at ${a.diff} level.`, 403)
+    const { cap, verifying } = await this.allowed(student.id, a.id)
+    if (req.level > cap) this.db.fail('FORBIDDEN', verifying ? 'Hints are off during a verification or check try.' : a.diff === 'hard' ? 'Only the Level 1 hint is open on Hard activities.' : `Hint level ${req.level} is not available for this activity now.`, 403)
     const ev = req.evaluationId ? this.db.evaluations(student.id).find((e) => e.id === req.evaluationId) : undefined
-    const hint = hintFor(s, a, req.level, ev, req.line)
+    const hint = { ...hintFor(s, a, req.level, ev, req.line), source: 'rules' as const }
     const event = this.db.append(student.id, 'assist', { activityId: a.id, kind: 'hint', level: req.level, source: 'student' })
     return { hint, event }
   }
@@ -197,8 +248,11 @@ class MockTutor implements TutorService {
     const a = s.ACT[req.activityId]
     if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
     if (a.diff === 'hard') this.db.fail('FORBIDDEN', 'Tutor questions are switched off while you work on a Hard activity.', 403)
+    if ((await this.allowed(student.id, a.id)).verifying) this.db.fail('FORBIDDEN', 'Tutor questions are off during a verification or check try.', 403)
     const ev = req.evaluationId ? this.db.evaluations(student.id).find((e) => e.id === req.evaluationId) : undefined
-    return { text: answerFor(s, a, req, ev), simulated: true }
+    // a tutor question makes the try guided (proposal, Evaluation B), so it is recorded like a hint
+    const event = this.db.append(student.id, 'assist', { activityId: a.id, kind: 'tutor', source: 'student' })
+    return { text: answerFor(s, a, req, ev), simulated: true, source: 'rules', event }
   }
 }
 

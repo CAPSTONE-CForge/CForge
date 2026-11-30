@@ -10,7 +10,7 @@ import type {
   SettingsDTO,
   StudentDTO,
 } from '../api/types'
-import { DEFAULT_SETTINGS, DEFAULT_THRESHOLDS } from '../api/types'
+import { DEFAULT_SETTINGS } from '../api/types'
 import { ServiceError } from '../errors'
 
 export interface KeyValueStore {
@@ -120,7 +120,7 @@ export class MockDb {
   }
   settings(studentId: string): SettingsDTO {
     const s = this.read<Partial<SettingsDTO>>(`s:${studentId}:settings`, {})
-    return { ...DEFAULT_SETTINGS, ...s, voice: { ...DEFAULT_SETTINGS.voice, ...s.voice }, thresholds: { ...DEFAULT_THRESHOLDS, ...s.thresholds } }
+    return { ...DEFAULT_SETTINGS, ...s, voice: { ...DEFAULT_SETTINGS.voice, ...s.voice } }
   }
   saveSettings(studentId: string, s: SettingsDTO) { this.write(`s:${studentId}:settings`, s) }
   evaluations(studentId: string): EvaluationDTO[] { return this.read<EvaluationDTO[]>(`s:${studentId}:evals`, []) }
@@ -129,8 +129,13 @@ export class MockDb {
     list.push(e)
     this.write(`s:${studentId}:evals`, list.slice(-60))
   }
+  /** Contract P5: earlier events are archived (kept, never shown again) and a reset record is written; earlier reset records stay. */
   resetProgress(studentId: string) {
-    this.kv.remove(P + `s:${studentId}:events`)
+    const events = this.events(studentId)
+    const archived = events.filter((e) => e.type !== 'progress_reset')
+    this.write(`s:${studentId}:archive`, [...this.read<ProgressEventDTO[]>(`s:${studentId}:archive`, []), ...archived])
+    this.write(`s:${studentId}:events`, events.filter((e) => e.type === 'progress_reset'))
+    this.append(studentId, 'progress_reset', { archivedEvents: archived.length })
     this.kv.remove(P + `s:${studentId}:drafts`)
     this.kv.remove(P + `s:${studentId}:evals`)
   }

@@ -1,7 +1,9 @@
 // A stand-in backend for browser tests in API mode: Playwright answers /api/v1/* itself, so no server or email is involved.
-// Follows docs/API_CONTRACT.md for auth and verification (A1-A8); protected data answers 403 EMAIL_NOT_VERIFIED until verified.
+// Follows docs/API_CONTRACT.md for auth, verification, password and profile (A1-A12); protected data answers 403 EMAIL_NOT_VERIFIED until verified.
 import type { BrowserContext, Route } from '@playwright/test'
-import { buildCatalog } from '../src/content/catalog'
+import { buildCatalog, toActivityDTO } from '../src/content/catalog'
+import { ACT } from '../src/content/bank'
+import { grade } from '../src/engine/grading/evaluate'
 import { DEFAULT_SETTINGS } from '../src/services/api/types'
 
 type Account = { id: string; displayName: string; email: string; password: string; verified: boolean; createdAt: string }
@@ -9,9 +11,17 @@ type Link = { accountId: string; email: string; used: boolean; replaced: boolean
 
 /** `sessionOnVerify`: A6 returns a session (the new contract); false behaves like a server that does not. */
 export async function fakeApi(context: BrowserContext, base: string, opts: { sessionOnVerify?: boolean } = {}) {
+  /** The AI tutor's state: `busy` answers 429 with Retry-After. */
+  const tutor = { busy: false, retryAfterSec: 30 }
+  /** `down`: the server cannot be reached (every request fails like a dropped connection). */
+  const net = { down: false }
+  const drafts = new Map<string, { activityId: string; code: string; updatedAt: string }>()
+  const events: Record<string, unknown>[] = []
+  const graded = new Map<string, unknown>() // clientRequestId → response (E1 idempotency)
   const accounts: Account[] = []
   const links = new Map<string, Link>()
   const sessions = new Map<string, string>()
+  const resets = new Map<string, { accountId: string; used: boolean; expiresAt: number }>()
   const sent: Record<string, number[]> = {}
   const calls: string[] = []
   let n = 0
@@ -46,6 +56,7 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
   const byEmail = (email: string) => accounts.find((a) => a.email === email.toLowerCase())!
 
   await context.route(`${base}/api/v1/**`, async (route: Route) => {
+    if (net.down) return route.abort('internetdisconnected')
     const req = route.request()
     const path = new URL(req.url()).pathname.replace(/^\/api\/v1/, '')
     const key = `${req.method()} ${path}`
@@ -79,6 +90,21 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
       a.verified = true
       return send(200, opts.sessionOnVerify ? { status: 'verified', session: session(a) } : { status: 'verified' })
     }
+    if (key === 'POST /auth/password/forgot') {
+      const a = accounts.find((x) => x.email === body.email.toLowerCase())
+      if (a) { for (const r of resets.values()) if (r.accountId === a.id) r.used = true; resets.set(`reset${++n}x${Date.now()}`, { accountId: a.id, used: false, expiresAt: Date.now() + 3600_000 }) }
+      return send(204) // the same answer whether or not the account exists
+    }
+    if (key === 'POST /auth/password/reset') {
+      const r = resets.get(body.token)
+      if (!r || r.used) return fail(400, 'BAD_REQUEST', 'This reset link is invalid.')
+      if (Date.now() > r.expiresAt) return fail(410, 'BAD_REQUEST', 'This reset link has expired.')
+      if ((body.newPassword ?? '').length < 8) return fail(422, 'VALIDATION', 'Use at least 8 characters.')
+      r.used = true
+      accounts.find((a) => a.id === r.accountId)!.password = body.newPassword
+      for (const [t, id] of sessions) if (id === r.accountId) sessions.delete(t) // every session ends
+      return send(204)
+    }
     if (!me) return fail(401, 'UNAUTHORIZED', 'Please sign in again.')
     if (key === 'POST /auth/logout') { sessions.delete((req.headers().authorization ?? '').replace(/^Bearer /, '')); return send(204) }
     if (key === 'GET /auth/me') return send(200, student(me))
@@ -101,14 +127,70 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
       return send(204)
     }
     if (!me.verified) return fail(403, 'EMAIL_NOT_VERIFIED', 'Verify your email address before continuing.')
+    if (key === 'PATCH /me') {
+      const name = (body.displayName ?? '').trim()
+      if (!name || name.length > 60) return fail(422, 'VALIDATION', 'Enter a name with 1 to 60 characters.')
+      me.displayName = name
+      return send(200, student(me))
+    }
+    if (key === 'PUT /auth/password') {
+      if (body.currentPassword !== me.password) return fail(422, 'WRONG_PASSWORD', 'Your current password is not correct.')
+      if ((body.newPassword ?? '').length < 8) return fail(422, 'VALIDATION', 'Use at least 8 characters.')
+      me.password = body.newPassword
+      return send(204)
+    }
     if (key === 'GET /content/catalog') return send(200, (catalog ??= buildCatalog()))
-    if (key === 'GET /progress/events' || key === 'GET /progress/drafts') return send(200, [])
+    if (key === 'GET /progress/events') return send(200, events.filter((e) => e.studentId === me.id))
+    if (key === 'GET /progress/drafts') return send(200, [...drafts.values()])
+    if (req.method() === 'PUT' && path.startsWith('/progress/drafts/')) {
+      const activityId = decodeURIComponent(path.slice('/progress/drafts/'.length))
+      const kept = drafts.get(activityId)
+      if (kept && body.updatedAt && kept.updatedAt > body.updatedAt) return send(200, kept) // the newer draft wins
+      const d = { activityId, code: body.code, updatedAt: body.updatedAt ?? new Date().toISOString() }
+      drafts.set(activityId, d)
+      return send(200, d)
+    }
+    if (key === 'POST /evaluations') {
+      const r = body as unknown as { activityId: string; submission: never; context: string; clientRequestId?: string; clientSubmittedAt?: string }
+      if (r.clientRequestId && graded.has(r.clientRequestId)) return send(200, graded.get(r.clientRequestId))
+      const a = ACT[r.activityId]
+      const submissionNo = events.filter((e) => e.type === 'attempt' && (e.payload as { activityId: string }).activityId === a.id).length + 1
+      const evaluation = grade({ activity: a, submission: r.submission, context: r.context as never, submissionNo, id: `eval${++n}`, now: new Date().toISOString() })
+      const event = {
+        id: `ev${++n}`, studentId: me.id, ts: new Date().toISOString(), schemaVersion: 1, type: 'attempt',
+        payload: {
+          evaluationId: evaluation.id, activityId: a.id, objective: a.so, difficulty: a.diff, kind: a.kind, context: r.context, submissionNo,
+          passed: evaluation.passed, compiled: evaluation.compiled, testsPassed: evaluation.tests.filter((t) => t.passed).length, testsTotal: evaluation.tests.length,
+          checksPassed: evaluation.checks.filter((c) => c.passed).length, checksTotal: evaluation.checks.length,
+          passedSkills: [], failedSkills: [], diagnosis: evaluation.diagnosis, assistance: { hintMax: 0, visualizerBeforePass: false, revealed: false },
+          clientRequestId: r.clientRequestId, clientSubmittedAt: r.clientSubmittedAt,
+        },
+      }
+      events.push(event)
+      const res = { evaluation, event }
+      if (r.clientRequestId) graded.set(r.clientRequestId, res)
+      return send(201, res)
+    }
+    if (req.method() === 'GET' && path.startsWith('/content/activities/')) {
+      const a = ACT[decodeURIComponent(path.slice('/content/activities/'.length))]
+      return a ? send(200, toActivityDTO(a)) : fail(404, 'NOT_FOUND', 'Unknown activity.')
+    }
+    if (key === 'POST /tutor/hints' || key === 'POST /tutor/ask') {
+      if (tutor.busy) return fail(429, 'RATE_LIMITED', 'Too many tutor requests.', { retryAfterSec: tutor.retryAfterSec }, { 'Retry-After': String(tutor.retryAfterSec) })
+      const kind = key === 'POST /tutor/ask' ? 'tutor' : 'hint'
+      const event = { id: `ev${++n}`, studentId: me.id, ts: new Date().toISOString(), schemaVersion: 1, type: 'assist', payload: { activityId: body.activityId, kind, ...(kind === 'hint' ? { level: body.level } : {}), source: 'student' } }
+      if (key === 'POST /tutor/ask') return send(200, { text: 'Look at the frame of the function that is running now.', simulated: false, source: 'ai', event })
+      return send(200, { hint: { level: body.level, title: 'Where to look', text: 'Read the line where the function is called.', source: 'ai' }, event })
+    }
     if (key === 'GET /me/settings') return send(200, { ...DEFAULT_SETTINGS, theme: 'dark' })
     return fail(404, 'NOT_FOUND', `No fake route for ${key}.`)
   })
 
   return {
     calls,
+    tutor,
+    net,
+    drafts,
     /** An account created outside this browser (e.g. signed up on another device). */
     add,
     /** The newest unused link of this email, as the email would carry it. */
@@ -121,6 +203,14 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
     issueLink: (email: string) => `/#/verify-email?token=${issue(byEmail(email))}`,
     /** The student opens the link on another device: this browser hears nothing, only the server changes. */
     verifyElsewhere: (email: string) => { byEmail(email).verified = true },
+    /** The newest unused password-reset link of this email (A9 must have been asked first). */
+    resetLinkFor: (email: string) => {
+      const id = byEmail(email).id
+      const token = [...resets].filter(([, r]) => r.accountId === id && !r.used).at(-1)?.[0]
+      if (!token) throw new Error(`No open reset link for ${email}`)
+      return `/#/reset-password?token=${token}`
+    },
+    expireResetLinks: (email: string) => { for (const r of resets.values()) if (r.accountId === byEmail(email).id) r.expiresAt = 0 },
     expireLinks: (email: string) => { for (const l of links.values()) if (l.accountId === byEmail(email).id) l.expiresAt = 0 },
     /** Pretend five emails went out in the last ten minutes. */
     fillHour: (email: string) => { const now = Date.now(); sent[byEmail(email).id] = [0, 1, 2, 3, 4].map((i) => now - 600_000 + i * 70_000) },

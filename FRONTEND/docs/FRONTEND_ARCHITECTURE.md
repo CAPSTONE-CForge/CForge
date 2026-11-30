@@ -33,7 +33,8 @@ src/
 4. **A single write path for attempts.** `EvaluationService.evaluate` grades *and* records the attempt (mock and API alike), so the client never posts its own pass/fail.
 5. **Reference solutions stay out of the main bundle.**
    - In mock mode, `content/server.ts`, which holds the bank, answers and graders, is a lazily loaded chunk used only by the mock services.
-   - In API mode the app never imports it.
+   - In API mode the app never imports it, and the build leaves it out: the demo launcher's import is behind a build-time `VITE_API_MODE` check.
+   - `npm run check:bundle` (part of `npm run check`) builds in API mode and fails if any line of a reference solution or hidden test appears in the JavaScript.
 
 ## Data flow for one submission
 

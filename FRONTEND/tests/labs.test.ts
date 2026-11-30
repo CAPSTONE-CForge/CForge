@@ -27,6 +27,10 @@ describe('laboratories', () => {
   })
   // the revealed answers must be true when the experiment runs with its default controls
   it('the predict-first answers match the real run', () => {
+    expect(out('proto').output).toBe('12\n')
+    expect(out('proto', { place: 'above' }).output).toBe('12\n')
+    expect(out('proto', { place: 'none' }).compileErrors.map((d) => d.code)).toEqual(['E_NO_PROTOTYPE'])
+    expect(out('proto', { call: 'one' }).compileErrors.map((d) => d.code)).toEqual(['E_ARG_COUNT'])
     expect(out('args').output).toBe('9\n')
     expect(out('retprint').output).toBe('14\nr = 0\n')
     expect(out('scope').output).toBe('100 1\n')
@@ -40,6 +44,10 @@ describe('laboratories', () => {
     expect(out('dbl').output).toBe('1\n')
     expect(out('dbl', { mode: 'double' }).output).toBe('99\n')
     expect(out('break').runtimeError).toBeTruthy()
+    expect(out('value').output).toBe('inside: 14\nmain: 7\n')
+    expect(out('value', { same: false }).output).toBe('inside: 14\nmain: 7\n')
+    expect(out('value', { mode: 'return' }).output).toBe('inside: 14\nmain: 14\n')
+    for (const mode of ['copy', 'return']) expect(defaults('value').e.code({ ...defaults('value').vals, mode }), 'pass by value only').not.toMatch(/int\s*\*|&/)
     expect(out('copy').output).toBe('50\n')
     expect(out('copy', { mode: 'addr' }).output).toBe('60\n')
     expect(out('arr').output).toContain('inside: sizeof(a) = 8')

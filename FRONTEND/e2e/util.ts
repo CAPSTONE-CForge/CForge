@@ -7,7 +7,8 @@ export async function registerNewStudent(page: Page, name = 'Ana Student') {
   await expect(page.getByRole('tab', { name: 'Create account' })).toBeVisible()
   await page.getByLabel('Name').fill(name)
   await page.getByLabel('Email').fill(`${name.replace(/\W/g, '').toLowerCase()}${Date.now()}@example.com`)
-  await page.getByLabel('Password').fill('password123')
+  await page.getByLabel('Password', { exact: true }).fill('password123')
+  await page.getByLabel('Confirm password').fill('password123')
   await page.getByRole('button', { name: 'Create my account' }).click()
   // demo mode sends no email, so a new account goes straight to the Dashboard
   await expect(page.getByRole('heading', { name: new RegExp(`Welcome, ${name}`) })).toBeVisible()

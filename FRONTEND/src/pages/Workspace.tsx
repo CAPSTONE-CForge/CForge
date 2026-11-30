@@ -6,22 +6,22 @@ import type { ActivityDTO, EvaluationDTO, Submission } from '../services/api/typ
 import type { RunResult } from '../engine/c/interpreter'
 import { runC } from '../engine/c/interpreter'
 import { assembleProgram, firstMismatch } from '../engine/grading/harness'
-import { STATUS_LABEL, activityAccess, recommend, type Decision } from '../adaptive'
-import { getState, markVisualizerUsed, saveDraft, submit, svc, useApp } from '../state/store'
+import { STATUS_LABEL, activityAccess, hintCap, recommend, reinforcementCheck, verificationTries, type Decision } from '../adaptive'
+import { appendEvents, getState, markVisualizerUsed, noteAssist, saveDraft, submitOrQueue, svc, useApp } from '../state/store'
 import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
 import { Icon, Mark } from '../components/icons'
 import { CodeBlock, DiffBadge, Link, Notice, Pill, Tabs, navigate } from '../components/primitives'
 import { StatusPill } from '../components/ui'
 import { Transcript, Visualizer } from '../components/Visualizer'
-import { Tutor, maxHintLevel } from '../components/Tutor'
+import { Tutor } from '../components/Tutor'
 import { MemoryBoxes, TokenBuilder } from '../components/DiagItems'
 
 const KIND_LABEL: Record<ActivityDTO['kind'], string> = { code: 'Write code', fix: 'Debug and repair', trace: 'Trace and predict', build: 'Build a construction', memory: 'Predict memory' }
 const ASSIST: Record<ActivityDTO['difficulty'], string> = {
   easy: 'Full: interactive demos, step-by-step visualization, voiceover, concept references, hints 1–3, immediate explanatory feedback.',
   medium: 'Reduced: visualizer, compiler diagnostics, hints 1–2, independent debugging.',
-  hard: 'Independent: visualizer and compiler messages only — no hints, no voiceover, hidden tests.',
+  hard: 'Independent: visualizer and compiler messages, a Level 1 hint only (using it makes the try guided), no voiceover or concept references, hidden tests.',
 }
 /** Decisions of the adaptive engine that deserve a short, non-blocking toast. */
 const TOAST: Partial<Record<Decision['kind'], string>> = {
@@ -111,7 +111,7 @@ function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string;
       {isCode && <p className="mt-1 text-ink-muted">{a.tests.length} test case{a.tests.length === 1 ? '' : 's'}{a.tests.some((t) => t.hidden) ? `, ${a.tests.filter((t) => t.hidden).length} hidden` : ''}.</p>}
       <Section title="Target competencies"><ul className="list-disc space-y-1 pl-5">{a.competencies.map((c) => <li key={c}>{c}</li>)}</ul></Section>
       <Section title="Prerequisite skills">
-        <div className="flex flex-wrap gap-1">{prereqs.length ? prereqs.map((p) => <Link key={p.id} to={`/so/${p.id}`}><Pill tone="sky">SO {p.id} · {p.label}</Pill></Link>) : <span className="text-ink-muted">None — starting skill</span>}</div>
+        <div className="flex flex-wrap gap-1">{prereqs.length ? prereqs.map((p) => (a.difficulty === 'hard' ? <Pill key={p.id} tone="sky">SO {p.id} · {p.label}</Pill> : <Link key={p.id} to={`/so/${p.id}`} onClick={() => noteAssist(a.id, 'reference')}><Pill tone="sky">SO {p.id} · {p.label}</Pill></Link>)) : <span className="text-ink-muted">None — starting skill</span>}</div>
       </Section>
       <Section title="Assistance at this level"><p className="text-ink-muted">{ASSIST[a.difficulty]}</p></Section>
       <Section title="Evaluation criteria"><ul className="list-disc space-y-1 pl-5">{a.evaluationCriteria.map((c, i) => <li key={i}>{c}</li>)}</ul></Section>
@@ -119,8 +119,49 @@ function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string;
   )
 }
 
+/** Records opening and leaving the activity, and measures the time it is visible (response time, abandonment).
+ *  Returns a function that gives the visible time since the activity was opened or last submitted, and restarts it. */
+function useVisit(activityId: string) {
+  const since = useRef(0)
+  const visit = useRef(0)
+  const shownAt = useRef<number | null>(null)
+  useEffect(() => {
+    shownAt.current = document.visibilityState === 'visible' ? performance.now() : null
+    since.current = 0
+    visit.current = 0
+    let left = false
+    void appendEvents([{ type: 'activity_opened', payload: { activityId } }]).catch(() => undefined)
+    const pause = () => {
+      if (shownAt.current === null) return
+      const d = performance.now() - shownAt.current
+      since.current += d
+      visit.current += d
+      shownAt.current = null
+    }
+    const onVisibility = () => { if (document.visibilityState === 'visible') shownAt.current ??= performance.now(); else pause() }
+    // leaving: another page, a closed tab or an ended session (pagehide); sent with keepalive in API mode
+    const leave = () => {
+      if (left) return
+      left = true
+      pause()
+      void appendEvents([{ type: 'activity_left', payload: { activityId, activeMs: Math.round(visit.current) } }]).catch(() => undefined)
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    addEventListener('pagehide', leave)
+    return () => { document.removeEventListener('visibilitychange', onVisibility); removeEventListener('pagehide', leave); leave() }
+  }, [activityId])
+  return () => {
+    if (shownAt.current !== null) { const now = performance.now(); since.current += now - shownAt.current; visit.current += now - shownAt.current; shownAt.current = now }
+    const ms = since.current
+    since.current = 0
+    return Math.round(ms)
+  }
+}
+
 function WorkspaceInner({ a }: { a: ActivityDTO }) {
+  const takeActiveMs = useVisit(a.id)
   const model = useApp((s) => s.model)!
+  const mode = useApp((s) => s.mode)
   const content = useApp((s) => s.content)!
   const catalog = useApp((s) => s.catalog)!
   const access = activityAccess(model, content, a.id)
@@ -169,7 +210,9 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const openDrawer = (tab: typeof drawer) => { setDrawer(tab); setSnapPoint(OPEN) }
   const o = catalog.objectives.find((x) => x.id === a.objective)!
   const rec = model.objectives[a.objective]
-  const hintMax = maxHintLevel(a)
+  const checking = reinforcementCheck(model, content, a.id)
+  const verifying = access.context === 'verification' || checking
+  const hintMax = hintCap(model, content, a.id)
   const opened = model.pendingAssist[a.id]?.hintMax ?? 0
   const passedHere = model.passedActivities.has(a.id)
   const revealed = model.revealed.has(a.id)
@@ -177,7 +220,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const isPredict = isTrace || a.kind === 'memory'
   const predictProgram = a.kind === 'memory' ? a.memory?.program ?? a.program ?? '' : a.program ?? ''
   const vizOpen = !isPredict || passedHere || revealed || !!ev?.passed
-  const independentNow = opened === 0 && !model.pendingAssist[a.id]?.visualizer && !revealed
+  const independentNow = opened === 0 && !(isPredict && model.pendingAssist[a.id]?.visualizer) && !revealed && !model.pendingAssist[a.id]?.help.length
   const hard = a.difficulty === 'hard'
   const readOnly = access.readOnly
   const snap = run?.snapshots[Math.min(step, (run?.snapshots.length ?? 1) - 1)]
@@ -238,7 +281,12 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const send = async (submission: Submission) => {
     setBusy(true)
     try {
-      const out = await submit(a.id, submission)
+      const out = await submitOrQueue(a.id, submission, takeActiveMs())
+      if ('queued' in out) {
+        toast('Saved on this device', { description: 'The server cannot be reached right now. Your work will be checked as soon as the connection is back.' })
+        return
+      }
+      if (out.duplicate) toast('Same as an earlier submission', { description: 'Identical submissions are counted once, so this one does not change your progress. Change your work and check again.' })
       setEv(out.evaluation)
       setDecisions(out.decisions)
       setRemOpened(out.remediationOpened)
@@ -332,7 +380,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
 
   const vizPanel = (
     <section className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Memory visualizer, tutor and transcript">
-      <Tabs className="px-2" value={tabNow} onChange={setRightTab} tabs={[...(locked ? [] : [{ id: 'viz' as const, label: 'Memory visualizer' }]), { id: 'tutor' as const, label: 'AI tutor (simulated)' }, { id: 'transcript' as const, label: 'Transcript' }]} />
+      <Tabs className="px-2" value={tabNow} onChange={setRightTab} tabs={[...(locked ? [] : [{ id: 'viz' as const, label: 'Memory visualizer' }]), { id: 'tutor' as const, label: mode === 'mock' ? 'AI tutor (simulated)' : 'AI tutor' }, { id: 'transcript' as const, label: 'Transcript' }]} />
       {locked && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-2 text-sm" data-testid="viz-locked">
           <span><b className="font-medium">Visualizer locked.</b> <span className="text-ink-muted">{a.kind === 'memory' ? 'Predict the memory boxes first.' : 'Predict the output first.'} It unlocks after a correct prediction or two wrong tries.</span></span>
@@ -341,11 +389,11 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       )}
       <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3">
         {tabNow === 'viz' && (
-          run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard} />
+          run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard && !verifying} activityId={a.id} />
             : run && run.compileErrors.length ? <Notice tone="rose" title="Did not compile">Fix the compile error to visualize execution. The Compiler diagnostics tab explains where.</Notice>
             : <Notice tone="slate">Select <b>Run &amp; Visualize</b> to step through your program: call stack and frames, parameters, returned values, simulated addresses, pointer arrows, arrays, structs, heap blocks and console output. Execution is real, by CForge’s built-in C interpreter for a teaching subset of C.</Notice>
         )}
-        {tabNow === 'tutor' && <Tutor a={a} snap={snap} readOnly={readOnly} autoHint={slipHere} />}
+        {tabNow === 'tutor' && <Tutor a={a} snap={snap} readOnly={readOnly} autoHint={slipHere} verifying={verifying} />}
         {tabNow === 'transcript' && (run ? <Transcript snaps={run.snapshots} step={step} setStep={(n) => { setStep(n); setRightTab('viz') }} /> : <div className="text-sm text-ink-muted">{locked ? 'The transcript appears once the visualizer is open.' : 'Run the program to generate a transcript.'}</div>)}
       </div>
     </section>
@@ -409,17 +457,18 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted lg:justify-end">
           <DiffBadge d={a.difficulty} />
+          {a.challenge && <Pill tone="violet">Integrated challenge {a.challenge.category} · {a.challenge.transfer} transfer</Pill>}
           <span>{KIND_LABEL[a.kind]}</span>
-          {access.context && access.context !== 'practice' && <Pill tone="amber">{access.context === 'remediation' ? 'Reinforcement' : access.context === 'resume' ? 'Resumed challenge' : access.context === 'integration' ? 'Integration practice' : 'Verification'}</Pill>}
-          <StatusPill status={rec.status} />
-          <span data-testid="hints-remaining">Hints left: {hintMax === 0 ? 'none (Hard)' : Math.max(0, hintMax - opened)}</span>
+          {access.context && access.context !== 'practice' && <Pill tone="amber">{access.context === 'remediation' ? (checking ? 'Reinforcement check · no help' : 'Reinforcement') : access.context === 'resume' ? 'Resumed challenge' : access.context === 'integration' ? 'Integration practice' : `Verification · try ${verificationTries(model, a.id) + 1} of ${model.thresholds.verificationMaxSubmissions}`}</Pill>}
+          {!a.challenge && <StatusPill status={rec.status} />}
+          <span data-testid="hints-remaining">Hints left: {hintMax === 0 ? 'none (verification)' : Math.max(0, hintMax - opened)}</span>
           <span className="inline-flex items-center gap-1">
             <span className="cf-try" data-try={independentNow ? 'independent' : 'guided'}>This try counts as {independentNow ? 'independent' : 'guided'}</span>
             <Popover.Root>
               <Popover.Trigger asChild><button className="btn btn-ghost btn-sm w-8 px-0" aria-label="What counts as independent or guided?"><Icon name="info" size={16} /></button></Popover.Trigger>
               <Popover.Portal>
                 <Popover.Content sideOffset={6} className="z-[60] w-72 rounded-md border border-line-strong bg-surface p-3 text-sm text-ink shadow-[var(--shadow-overlay)]">
-                  <p><b>Independent:</b> you pass without hints, without opening the visualizer early and without a revealed answer.</p>
+                  <p><b>Independent:</b> you pass without hints, tutor questions, narration (voice-over or read aloud) or concept references, without opening the visualizer early on a prediction task, and without a revealed answer.</p>
                   <p className="mt-2"><b>Guided:</b> you used any of those. It is still progress, but it does not count as independent skill.</p>
                   <Popover.Arrow style={{ fill: 'var(--surface)' }} />
                 </Popover.Content>
@@ -432,7 +481,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         </div>
       </div>
       {readOnly && <Notice tone="amber" title={rem?.originActivityId === a.id ? 'Saved challenge (read-only)' : 'Read-only'}>{access.reason}</Notice>}
-      {slipHere && <Notice tone="emerald" title="The quick check says it was a slip">You handled “{content.subSkills[lastRem!.subSkill]?.label}” on its own, so keep working here. {a.difficulty === 'hard' ? 'Hard activities give no hints.' : 'The tutor’s Level 1 hint (where to look) is open; this try counts as guided.'}</Notice>}
+      {slipHere && <Notice tone="emerald" title="The quick check says it was a slip">You handled “{content.subSkills[lastRem!.subSkill]?.label}” on its own, so keep working here. {model.pendingAssist[a.id]?.hintMax ? 'The tutor’s Level 1 hint (where to look) is open; this try counts as guided.' : 'No hint is given on a verification try.'}</Notice>}
       {access.context === 'resume' && <Notice tone="violet" title="Welcome back to your original challenge">Your saved code is restored. Show that you can apply “{rem ? skillLabel(rem.subSkill) : ''}” in this context.</Notice>}
 
       {desk ? (

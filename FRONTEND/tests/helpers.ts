@@ -3,7 +3,7 @@
 // status in a test is produced by actual graded submissions, never set directly.
 import { createMockServices } from '../src/services/mock'
 import { MemoryStore } from '../src/services/mock/db'
-import type { ItemResponse, Submission } from '../src/services/api/types'
+import { THRESHOLDS, type ItemResponse, type Submission } from '../src/services/api/types'
 import { ACT } from '../src/content/bank'
 import { ITEM } from '../src/content/items'
 import { correctItemResponse, correctSubmission as replayCorrect, wrongItemResponse } from '../src/demo/replay'
@@ -15,7 +15,7 @@ export async function newStudent(name = 'Test Student') {
   await s.auth.register({ displayName: name, email: `${name.replace(/\W/g, '').toLowerCase()}${Math.random().toString(36).slice(2, 6)}@example.com`, password: 'password123' })
   const catalog = await s.content.catalog()
   const content = indexContent(catalog)
-  const model = async (): Promise<LearnerModel> => buildModel(await s.progress.events(), content, (await s.progress.settings()).thresholds)
+  const model = async (): Promise<LearnerModel> => buildModel(await s.progress.events(), content, THRESHOLDS)
   return { s, catalog, content, model }
 }
 
@@ -31,10 +31,14 @@ export async function submit(st: Student, id: string, submission: Submission = c
   return st.s.evaluation.evaluate({ activityId: id, submission, context: acc.context, remediationId: m.remediation?.id })
 }
 
+/** A second try with the same mistake (not an identical resubmission, which is counted once). */
+export const secondTry = (s: Submission): Submission => (s.kind === 'code' ? { ...s, code: `${s.code}
+// second try` } : s)
+
 /** The same mistake twice: with the prerequisite already applied, only the repeat escalates to a quick check. */
 export async function submitTwice(st: Student, id: string, submission: Submission) {
   await submit(st, id, submission)
-  return submit(st, id, submission)
+  return submit(st, id, secondTry(submission))
 }
 
 /** Reach Applying Independently on an objective with two independent Medium/Hard passes. */

@@ -1,6 +1,7 @@
 // Builds the public content DTOs from the internal content (which includes reference solutions).
 // Used by MockContentService and by scripts/export-content.ts. The output never contains reference
 // solutions, hidden test code, item answers or concept-check patterns.
+import { CHALLENGE_CATEGORIES, CHALLENGES } from './challenges'
 import type { ActivityDTO, ActivitySummaryDTO, CatalogDTO, ItemDTO, ModuleDTO, ObjectiveDTO, SubSkillDTO } from '../services/api/types'
 import type { Activity } from './dsl'
 import { ACTIVITIES } from './bank'
@@ -36,6 +37,7 @@ export function activitySummary(a: Activity): ActivitySummaryDTO {
     skillsUsed: a.skillsUsed,
     testSkills: a.kind === 'code' || a.kind === 'fix' ? a.tests.map((t) => t.skills) : [a.skillsUsed],
     checkSkills: a.checks.map((c) => c.skills ?? []),
+    ...(a.challenge ? { challenge: { category: a.challenge.category, transfer: a.challenge.transfer, requires: a.challenge.requires, recommended: a.challenge.recommended } } : {}),
   }
 }
 
@@ -48,7 +50,7 @@ function criteria(a: Activity): string[] {
     `All ${a.tests.length} test case${a.tests.length === 1 ? '' : 's'} pass${hidden ? ` (${hidden} hidden)` : ''}.`,
     ...a.checks.map((c) => c.msg),
     'A program that only compiles is not counted as correct.',
-    a.diff === 'hard' ? 'Hard: no hints — an independent pass verifies the skill.' : 'Passing after opening hints counts as guided, not independent.',
+    a.diff === 'hard' ? 'Hard: a Level 1 hint only; using it makes the try guided.' : 'Passing after opening hints counts as guided, not independent.',
   ]
 }
 
@@ -67,7 +69,7 @@ export function activityHints(a: Activity): [string, string, string] {
 
 function constraints(a: Activity): string[] {
   const out = [...a.constraints, ...a.checks.filter((c) => !c.must && !c.special).map((c) => c.msg)]
-  if (a.diff === 'hard') out.push('No hints, no voiceover and no tutor questions while you work — this verifies independent skill.')
+  if (a.diff === 'hard') out.push('A Level 1 hint only (it makes the try guided); no voiceover, tutor questions or concept references while you work.')
   if (a.tests.some((t) => t.hidden)) out.push('Some tests are hidden: only their result and the sub-skill they check are shown.')
   return [...new Set(out)]
 }
@@ -154,5 +156,7 @@ export function buildCatalog(): CatalogDTO {
     errorPatterns: ERROR_PATTERNS.map((p) => ({ id: p.id, label: p.label, subSkill: p.subSkill, explanation: p.explain, question: p.question })),
     activities: ACTIVITIES.map(activitySummary),
     items: ITEMS.map(toItemDTO),
+    challenges: CHALLENGES.map(activitySummary),
+    challengeCategories: CHALLENGE_CATEGORIES,
   }
 }

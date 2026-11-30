@@ -16,16 +16,23 @@ export class ApiClient {
     this.tokens = tokens
   }
 
-  async request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  /** `timeoutMs`: give up (and cancel the request) after this long; used for the AI tutor.
+   *  `keepalive`: the request survives the page closing (small bodies only); used for client events. */
+  async request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, opts: { timeoutMs?: number; keepalive?: boolean } = {}): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     const token = this.tokens.get()
     if (token) headers.Authorization = `Bearer ${token}`
     let res: Response
+    const abort = opts.timeoutMs ? new AbortController() : undefined
+    const timer = abort && setTimeout(() => abort.abort(), opts.timeoutMs)
     try {
-      res = await fetch(`${this.baseUrl}/api/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+      res = await fetch(`${this.baseUrl}/api/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: abort?.signal, ...(opts.keepalive ? { keepalive: true } : {}) })
     } catch {
+      if (abort?.signal.aborted) throw new ServiceError('INTERNAL', 'The server did not answer in time. Try again.', 0, { timeout: true })
       throw new ServiceError('INTERNAL', 'Cannot reach the CForge server. Check your connection and VITE_API_BASE_URL.', 0)
+    } finally {
+      clearTimeout(timer)
     }
     if (res.status === 204) return undefined as T
     const text = await res.text()

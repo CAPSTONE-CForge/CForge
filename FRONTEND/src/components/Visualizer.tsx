@@ -3,11 +3,12 @@ import * as Toggle from '@radix-ui/react-toggle'
 import * as Popover from '@radix-ui/react-popover'
 import type { Snapshot, VarView } from '../engine/c/interpreter'
 import { hex } from '../engine/c/interpreter'
-import { getState, saveSettings, useApp } from '../state/store'
+import { getState, noteAssist, saveSettings, useApp } from '../state/store'
 import { Icon, type IconName } from './icons'
 import { Tip } from './primitives'
 
-export function speak(text: string) {
+/** Reads text aloud when voice-over is on. With `activityId`, the narration is recorded: it makes the try guided. */
+export function speak(text: string, activityId?: string) {
   const s = getState().settings.voice
   if (!s.enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return
   try {
@@ -15,6 +16,7 @@ export function speak(text: string) {
     const u = new SpeechSynthesisUtterance(text)
     u.rate = s.rate
     window.speechSynthesis.speak(u)
+    if (activityId) noteAssist(activityId, 'narration')
   } catch { /* speech not available */ }
 }
 export function stopSpeech() {
@@ -203,7 +205,8 @@ function IconButton({ label, icon, onClick, disabled }: { label: string; icon: I
 }
 
 /** flow: let the page carry the scroll (no inner scroll area for the call stack). heap: show the heap column (default on). */
-export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode }) {
+/** `activityId`: narration on an activity is recorded as assistance (laboratories pass none). */
+export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render, activityId }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode; activityId?: string }) {
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
   const [narrOpen, setNarrOpen] = useState(false)
@@ -217,7 +220,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
     const t = setTimeout(() => setStep(step + 1), (voice ? 2600 : 1100) / speed)
     return () => clearTimeout(t)
   }, [playing, step, snaps.length, speed, voice, setStep])
-  useEffect(() => { if (snap && voice) speak(snap.narration.join('. ')) }, [snap, voice])
+  useEffect(() => { if (snap && voice) speak(snap.narration.join('. '), activityId) }, [snap, voice, activityId])
   useEffect(() => () => stopSpeech(), [])
   if (!snap) return <div className="text-sm text-ink-muted">Run your code to see the execution.</div>
   const isError = snap.kind === 'error'
@@ -232,7 +235,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
     </select>
   )
   const voiceBtn = (
-    <Tip label={voiceAllowed ? (voice ? 'Voiceover on' : 'Voiceover off') : 'No voiceover on Hard activities'} side="bottom">
+    <Tip label={voiceAllowed ? `${voice ? 'Voiceover on' : 'Voiceover off'}${activityId ? ' (narration makes this try guided)' : ''}` : 'No voiceover on Hard activities'} side="bottom">
       <Toggle.Root
         pressed={voice}
         disabled={!voiceAllowed}

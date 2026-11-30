@@ -1,4 +1,4 @@
-import type { ActivityKind, Difficulty as D, SubSkillId } from '../services/api/types'
+import type { ActivityKind, ChallengeMeta, Difficulty as D, SubSkillId } from '../services/api/types'
 import { assembleProgram } from '../engine/grading/harness'
 import type { SOId } from './objectives'
 
@@ -59,6 +59,8 @@ export type Activity = {
   memory?: Spec['memory']
   /** Tags stated explicitly in the spec (they override the rule-based tagger in content/tagging.ts). */
   explicit?: { skills?: SubSkillId[]; testSkills?: SubSkillId[][] }
+  /** Cross-module integrated challenge (content/challenges.ts). */
+  challenge?: ChallengeMeta
 }
 
 export const must = (re: string, msg: string, mis?: string, flags = 'm'): Check => ({ re, must: true, msg, mis, flags })
