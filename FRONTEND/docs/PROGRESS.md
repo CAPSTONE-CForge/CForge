@@ -363,3 +363,12 @@ All pages are on the tokens: Workspace and Visualizer, Dashboard, Learning Path,
 - Unchanged and intentional: lab "predict" answers are in the main bundle (formative, not graded); demo mode still ships the answers in a lazy chunk (disclosed in `SIMULATED_FEATURES.md`).
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 110/110 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 21/21 ✔
+
+### Item 4a — thresholds fixed, no longer editable by students
+- **Why:** thresholds were saved per student (P7), and the backend's grading service runs its lock check with the student's saved settings, so a student could loosen their own server-side locks from Settings.
+- **Frontend:** the Settings section is gone; the engine always uses `THRESHOLDS` (`src/services/api/types.ts`, same values as the old defaults); `SettingsDTO` has no `thresholds`, and a value stored earlier is ignored and never sent back. The mock grading's lock check uses the fixed values too.
+- **Contract:** P7 carries no thresholds; §6 lists the fixed values the server must use.
+- **Test:** `tests/thresholds.test.ts` stores "1 pass is enough" and checks that the lock still holds (it fails with the old lock code).
+- No demo changes: the fixed values equal the old defaults.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 111/111 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 21/21 ✔

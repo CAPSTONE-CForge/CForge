@@ -384,10 +384,11 @@ export type SettingsDTO = {
   theme: 'light' | 'dark'
   voice: { enabled: boolean; rate: number }
   sidebarCollapsed: boolean
-  thresholds: Thresholds
 }
 
-export const DEFAULT_THRESHOLDS: Thresholds = {
+/** The adaptive engine's thresholds: the same for every student and not editable. The server's lock check must use
+ *  exactly these values (API_CONTRACT §6). Provisional, subject to research and instructor validation. */
+export const THRESHOLDS: Readonly<Thresholds> = {
   indepForApplying: 2,
   hardForDemonstrated: 2,
   failsToStepDown: 2,
@@ -401,5 +402,4 @@ export const DEFAULT_SETTINGS: SettingsDTO = {
   theme: 'light',
   voice: { enabled: false, rate: 1 },
   sidebarCollapsed: false,
-  thresholds: { ...DEFAULT_THRESHOLDS },
 }

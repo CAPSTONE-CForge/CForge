@@ -23,6 +23,7 @@ import type {
   TutorAnswerDTO,
   TutorAskRequest,
 } from '../api/types'
+import { THRESHOLDS } from '../api/types'
 import type { AuthService, ContentService, EvaluationService, ProgressService, Services, TutorService } from '../interfaces'
 import { computeAssistance } from '../assistance'
 import { MockDb, browserStore, hashPassword, toStudent, uuid, type KeyValueStore } from './db'
@@ -131,7 +132,7 @@ class MockEvaluation implements EvaluationService {
     const events = this.db.events(student.id)
     // Backend requirement (API_CONTRACT §2 E1): refuse grading for an activity that is locked for this student.
     this.index ??= indexContent(s.buildCatalog())
-    const access = activityAccess(buildModel(events, this.index, this.db.settings(student.id).thresholds), this.index, a.id)
+    const access = activityAccess(buildModel(events, this.index, THRESHOLDS), this.index, a.id)
     if (!access.allowed || access.readOnly) this.db.fail('FORBIDDEN', access.reason || 'This activity is locked for you right now.', 403, { reason: 'ACTIVITY_LOCKED', activityId: a.id })
     const submissionNo = events.filter((e) => e.type === 'attempt' && e.payload.activityId === a.id).length + 1
     const evaluation = s.grade({ activity: a, submission: req.submission, context: req.context, submissionNo, id: uuid(), now: new Date().toISOString() })

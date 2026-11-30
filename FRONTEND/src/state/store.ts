@@ -14,7 +14,7 @@ import type {
   Submission,
   VerifyResult,
 } from '../services/api/types'
-import { DEFAULT_SETTINGS } from '../services/api/types'
+import { DEFAULT_SETTINGS, THRESHOLDS } from '../services/api/types'
 import type { Labs, Services } from '../services/interfaces'
 import { createServices } from '../services'
 import { isServiceError } from '../services/errors'
@@ -50,7 +50,7 @@ function emit() { subs.forEach((f) => f()) }
 function set(patch: Partial<AppState>) {
   state = { ...state, ...patch }
   if (patch.events || patch.content || patch.settings) {
-    state.model = state.content ? buildModel(state.events, state.content, state.settings.thresholds) : null
+    state.model = state.content ? buildModel(state.events, state.content, THRESHOLDS) : null
   }
   emit()
 }
@@ -90,7 +90,7 @@ async function loadStudent(student: StudentDTO) {
     labs,
     events,
     drafts: Object.fromEntries(drafts.map((d) => [d.activityId, d.code])),
-    settings,
+    settings: ownSettings(settings),
     evaluations: {},
   })
 }
@@ -208,6 +208,12 @@ export function saveDraft(activityId: string, code: string) {
   set({ drafts: { ...state.drafts, [activityId]: code } })
   clearTimeout(draftTimers.get(activityId))
   draftTimers.set(activityId, setTimeout(() => { void svc().progress.saveDraft(activityId, code).catch(() => undefined) }, 400))
+}
+
+/** Settings saved before thresholds were fixed may still carry them: they are ignored and never sent back. */
+function ownSettings(s: SettingsDTO): SettingsDTO {
+  const { thresholds: _ignored, ...rest } = s as SettingsDTO & { thresholds?: unknown }
+  return rest
 }
 
 export async function saveSettings(patch: Partial<SettingsDTO>) {

@@ -3,7 +3,7 @@
 // status in a test is produced by actual graded submissions, never set directly.
 import { createMockServices } from '../src/services/mock'
 import { MemoryStore } from '../src/services/mock/db'
-import type { ItemResponse, Submission } from '../src/services/api/types'
+import { THRESHOLDS, type ItemResponse, type Submission } from '../src/services/api/types'
 import { ACT } from '../src/content/bank'
 import { ITEM } from '../src/content/items'
 import { correctItemResponse, correctSubmission as replayCorrect, wrongItemResponse } from '../src/demo/replay'
@@ -15,7 +15,7 @@ export async function newStudent(name = 'Test Student') {
   await s.auth.register({ displayName: name, email: `${name.replace(/\W/g, '').toLowerCase()}${Math.random().toString(36).slice(2, 6)}@example.com`, password: 'password123' })
   const catalog = await s.content.catalog()
   const content = indexContent(catalog)
-  const model = async (): Promise<LearnerModel> => buildModel(await s.progress.events(), content, (await s.progress.settings()).thresholds)
+  const model = async (): Promise<LearnerModel> => buildModel(await s.progress.events(), content, THRESHOLDS)
   return { s, catalog, content, model }
 }
 

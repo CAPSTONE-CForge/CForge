@@ -177,17 +177,11 @@ Laboratory experiments are **bundled with the frontend** (their code is generate
 | P4 | `PUT /progress/drafts/{activityId}` | `{ "code": "…" }` | `200 DraftDTO` | 401, 404 | Workspace editor (saved about 400 ms after typing stops) |
 | P5 | `DELETE /progress` | — | `204` | 401 | Settings → Reset progress |
 | P6 | `GET /me/settings` | — | `200 SettingsDTO` (defaults if none saved) | 401 | App start |
-| P7 | `PUT /me/settings` | `SettingsDTO` | `200 SettingsDTO` | 401, 422 | Settings (theme, voice, provisional thresholds), header theme toggle, sidebar collapse, visualizer voice |
+| P7 | `PUT /me/settings` | `SettingsDTO` | `200 SettingsDTO` | 401, 422 | Settings (theme, voice), header theme toggle, sidebar collapse, visualizer voice |
 
 - **P2 accepts only** `assist`, `diagnostic_completed`, `diagnostic_reset` and `lab_run`. It answers `422` for `attempt`, `diagnostic_response` and `quickcheck_response`, which only the server writes, as a side effect of E1/E2.
 - **P5** restores the new-student state: it deletes the student's events, drafts and stored evaluations, and **keeps** settings.
-- **P7:** `DEFAULT_SETTINGS` and `DEFAULT_THRESHOLDS` in `types.ts` are the defaults. Accept threshold integers in these ranges:
-
-  | Thresholds | Range |
-  |---|---|
-  | `indepForApplying`, `hardForDemonstrated`, `failsToStepDown`, `successesToStepUp`, `reinforceSuccesses` | 1–6 |
-  | `integrationSuccesses` | 1–4 |
-  | `quickCheckItems` | 1–2 |
+- **P7:** `DEFAULT_SETTINGS` in `types.ts` is the default (theme, voice, sidebar). `SettingsDTO` has **no `thresholds`**: students cannot change the adaptive thresholds. Ignore a `thresholds` field if a client sends one, and drop any value stored earlier.
 
 **Event envelope** (`ProgressEventDTO`):
 
@@ -332,7 +326,21 @@ The frontend computes everything adaptive from the event log with the pure modul
 - recommendations;
 - plain-language decisions.
 
-The call is `buildModel(events, indexContent(catalog), settings.thresholds)`.
+The call is `buildModel(events, indexContent(catalog), THRESHOLDS)`.
+
+**Thresholds are fixed, the same for every student, and never come from the student.** Wherever the server runs these rules (the lock check on E1 in particular), it must use exactly these values, which are `THRESHOLDS` in `types.ts`:
+
+| Threshold | Value | Meaning |
+|---|---|---|
+| `indepForApplying` | 2 | independent passes on different Medium/Hard activities for Applying Independently |
+| `hardForDemonstrated` | 2 | different independent Hard passes, in addition, for Demonstrated Competency |
+| `failsToStepDown` | 2 | consecutive failures before the recommended difficulty goes down |
+| `successesToStepUp` | 2 | consecutive independent successes before it goes up |
+| `reinforceSuccesses` | 2 | independent successes on the affected sub-skill that finish reinforcement |
+| `integrationSuccesses` | 1 | independent successes in integration practice before the original challenge reopens |
+| `quickCheckItems` | 2 | items in a remediation quick check |
+
+Using a student's stored settings here would let a student loosen their own locks. The values are provisional (subject to research and instructor validation); when they change, both sides change together.
 
 The backend **does not need** to compute any of this for v1. Server-side reporting (for example an instructor view) would need the same rules; how to provide them is the backend team's choice, as in §0. Changing a threshold recomputes a student's history under the new rule, which is intended while the thresholds are provisional.
 

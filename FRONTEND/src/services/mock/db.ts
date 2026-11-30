@@ -10,7 +10,7 @@ import type {
   SettingsDTO,
   StudentDTO,
 } from '../api/types'
-import { DEFAULT_SETTINGS, DEFAULT_THRESHOLDS } from '../api/types'
+import { DEFAULT_SETTINGS } from '../api/types'
 import { ServiceError } from '../errors'
 
 export interface KeyValueStore {
@@ -120,7 +120,7 @@ export class MockDb {
   }
   settings(studentId: string): SettingsDTO {
     const s = this.read<Partial<SettingsDTO>>(`s:${studentId}:settings`, {})
-    return { ...DEFAULT_SETTINGS, ...s, voice: { ...DEFAULT_SETTINGS.voice, ...s.voice }, thresholds: { ...DEFAULT_THRESHOLDS, ...s.thresholds } }
+    return { ...DEFAULT_SETTINGS, ...s, voice: { ...DEFAULT_SETTINGS.voice, ...s.voice } }
   }
   saveSettings(studentId: string, s: SettingsDTO) { this.write(`s:${studentId}:settings`, s) }
   evaluations(studentId: string): EvaluationDTO[] { return this.read<EvaluationDTO[]>(`s:${studentId}:evals`, []) }
