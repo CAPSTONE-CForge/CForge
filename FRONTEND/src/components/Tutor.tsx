@@ -1,6 +1,7 @@
 import { Icon } from './icons'
 import { useEffect, useState } from 'react'
-import type { ActivityDTO, HintDTO, TutorQuestion } from '../services/api/types'
+import type { ActivityDTO, HintDTO, TutorQuestion, TutorSource } from '../services/api/types'
+import { isServiceError } from '../services/errors'
 import type { Snapshot } from '../engine/c/interpreter'
 import { getState, openHint, svc, useApp } from '../state/store'
 import { Link, Notice } from './primitives'
@@ -19,27 +20,45 @@ const QUESTIONS: { id: TutorQuestion; label: string }[] = [
   { id: 'connect', label: 'How does this connect?' },
 ]
 
+/** Text written by the server's language model is labelled; it can be wrong. */
+function AiLabel({ source }: { source?: TutorSource }) {
+  return source === 'ai' ? <p className="mt-1 text-xs text-ink-muted">AI-generated. It can be wrong: check it against your code and the memory visualizer.</p> : null
+}
+
 export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: Snapshot; readOnly?: boolean; autoHint?: boolean }) {
   const mode = useApp((s) => s.mode)
   const opened = useApp((s) => s.model?.pendingAssist[a.id]?.hintMax ?? 0)
   const [hints, setHints] = useState<HintDTO[]>([])
-  const [answer, setAnswer] = useState('')
+  const [answer, setAnswer] = useState<{ text: string; source?: TutorSource } | null>(null)
   const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [wait, setWait] = useState(0) // seconds until the tutor may be asked again (429)
+  useEffect(() => {
+    if (wait <= 0) return
+    const t = setTimeout(() => setWait((n) => n - 1), 1000)
+    return () => clearTimeout(t)
+  }, [wait])
+  const fail = (e: unknown) => {
+    if (isServiceError(e) && e.status === 429) { setWait(Number(e.details?.retryAfterSec ?? 60)); return }
+    setErr(isServiceError(e) && e.details?.timeout ? 'The tutor did not answer in time. Try again.' : e instanceof Error ? e.message : String(e))
+  }
   const max = maxHintLevel(a)
   const hard = a.difficulty === 'hard'
   const open = async (level: 1 | 2 | 3) => {
-    setErr('')
+    if (busy) return
+    setErr(''); setBusy(true)
     try {
       const h = await openHint(a.id, level, snap?.line)
       setHints((list) => [...list.filter((x) => x.level !== level), h].sort((x, y) => x.level - y.level))
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    } catch (e) { fail(e) } finally { setBusy(false) }
   }
   // After a "slip" quick check the targeted Level 1 hint opens by itself.
   useEffect(() => {
     if (autoHint && max >= 1) void open(1)
   }, [autoHint]) // eslint-disable-line react-hooks/exhaustive-deps
   const ask = async (q: TutorQuestion) => {
-    setErr('')
+    if (busy) return
+    setErr(''); setBusy(true)
     try {
       const r = await svc().tutor.ask({
         activityId: a.id,
@@ -47,14 +66,15 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
         evaluationId: getState().evaluations[a.id]?.id,
         step: snap ? { line: snap.line, fn: snap.fn, narration: snap.narration, frames: snap.frames.length, liveHeapBlocks: snap.heap.filter((h) => h.alive).length } : undefined,
       })
-      setAnswer(r.text)
+      setAnswer({ text: r.text, source: r.source })
       speak(r.text)
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    } catch (e) { fail(e) } finally { setBusy(false) }
   }
+  const blocked = busy || wait > 0
   return (
     <div className="space-y-3 text-sm">
       <Notice tone="sky" title={mode === 'mock' ? 'AI tutor (simulated, rule-based)' : 'AI tutor'}>
-        {mode === 'mock' ? 'Explanations come from rules applied to your code, the compiler messages and the execution steps — no AI model is connected. ' : ''}It never writes corrected code or shows the expected answer.
+        {mode === 'mock' ? 'Explanations come from rules applied to your code, the compiler messages and the execution steps — no AI model is connected. ' : 'Text marked AI-generated comes from a language model and can be wrong. '}It never writes corrected code or shows the expected answer.
       </Notice>
       <div>
         <div className="label mb-1.5">Progressive guidance</div>
@@ -70,10 +90,11 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
                     <div className="p-2.5">
                       <div className="mb-0.5 text-sm font-semibold">{h.title}</div>
                       <div>{h.text}</div>
+                      <AiLabel source={h.source} />
                       <button className="btn-ghost btn-sm mt-1 px-1" onClick={() => speak(h.text)}><Icon name="volume" size={14} /> Read aloud</button>
                     </div>
                   ) : (
-                    <button disabled={readOnly || (l > 1 && !hints.some((x) => x.level === l - 1) && opened < l - 1)} className="min-h-[44px] w-full p-2.5 text-left text-sm font-medium text-ink-muted disabled:opacity-40" onClick={() => open(l)}>
+                    <button disabled={readOnly || blocked || (l > 1 && !hints.some((x) => x.level === l - 1) && opened < l - 1)} className="min-h-[44px] w-full p-2.5 text-left text-sm font-medium text-ink-muted disabled:opacity-40" onClick={() => open(l)}>
                       {opened >= l ? `Show level ${l} hint again` : `Open level ${l} hint (${LEVEL_LABEL[l]})`} — using hints makes this try guided
                     </button>
                   )}
@@ -89,10 +110,13 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
           <p className="text-sm text-ink-muted">Tutor questions are off while you work on a Hard activity. After a failed submission you will see which sub-skill to look at.</p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
-            {QUESTIONS.map((q) => <button key={q.id} className="btn-outline btn-sm min-h-[44px]" onClick={() => ask(q.id)}>{q.label}</button>)}
+            {QUESTIONS.map((q) => <button key={q.id} className="btn-outline btn-sm min-h-[44px]" disabled={blocked} onClick={() => ask(q.id)}>{q.label}</button>)}
           </div>
         )}
-        {answer && !hard && <div className="mt-2 rounded-md border border-line bg-sunken p-2.5" aria-live="polite">{answer}</div>}
+        {answer && !hard && <div className="mt-2 rounded-md border border-line bg-sunken p-2.5" aria-live="polite">{answer.text}<AiLabel source={answer.source} /></div>}
+      </div>
+      <div role="status" aria-live="polite" className="text-sm text-ink-muted">
+        {busy ? 'The tutor is thinking…' : wait > 0 ? `The tutor is busy. You can ask again in ${wait} s.` : ''}
       </div>
       {err && <Notice tone="rose">{err}</Notice>}
       <div className="text-sm text-ink-muted">Concept reference: <Link className="text-accent underline" to={`/so/${a.objective}`}>SO {a.objective} overview</Link></div>

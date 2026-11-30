@@ -282,7 +282,9 @@ export type ItemEvaluationResponse = {
 
 // ---------------------------------------------------------------- tutor
 export type HintRequest = { activityId: string; level: 1 | 2 | 3; evaluationId?: string; line?: number }
-export type HintDTO = { level: 1 | 2 | 3; title: string; text: string }
+/** Who wrote a tutor text: the server's language model or the rule-based tutor. Missing (older servers) means rules. */
+export type TutorSource = 'ai' | 'rules'
+export type HintDTO = { level: 1 | 2 | 3; title: string; text: string; source?: TutorSource }
 export type HintResponse = { hint: HintDTO; event: ProgressEventDTO }
 export type TutorQuestion = 'now' | 'why' | 'revisit' | 'connect'
 export type TutorAskRequest = {
@@ -292,7 +294,7 @@ export type TutorAskRequest = {
   /** Current visualizer step, if any. */
   step?: { line: number; fn: string; narration: string[]; frames: number; liveHeapBlocks: number }
 }
-export type TutorAnswerDTO = { text: string; simulated: boolean }
+export type TutorAnswerDTO = { text: string; simulated: boolean; source?: TutorSource }
 
 // ---------------------------------------------------------------- progress (append-only event log)
 export type AssistancePayload = { hintMax: 0 | 1 | 2 | 3; visualizerBeforePass: boolean; revealed: boolean }

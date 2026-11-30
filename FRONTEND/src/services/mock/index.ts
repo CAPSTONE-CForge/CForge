@@ -212,7 +212,7 @@ class MockTutor implements TutorService {
     const max = a.diff === 'easy' ? 3 : a.diff === 'medium' ? 2 : 0
     if (req.level > max) this.db.fail('FORBIDDEN', a.diff === 'hard' ? 'Hints are switched off for Hard activities so the result shows independent skill.' : `Hint level ${req.level} is not available at ${a.diff} level.`, 403)
     const ev = req.evaluationId ? this.db.evaluations(student.id).find((e) => e.id === req.evaluationId) : undefined
-    const hint = hintFor(s, a, req.level, ev, req.line)
+    const hint = { ...hintFor(s, a, req.level, ev, req.line), source: 'rules' as const }
     const event = this.db.append(student.id, 'assist', { activityId: a.id, kind: 'hint', level: req.level, source: 'student' })
     return { hint, event }
   }
@@ -223,7 +223,7 @@ class MockTutor implements TutorService {
     if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
     if (a.diff === 'hard') this.db.fail('FORBIDDEN', 'Tutor questions are switched off while you work on a Hard activity.', 403)
     const ev = req.evaluationId ? this.db.evaluations(student.id).find((e) => e.id === req.evaluationId) : undefined
-    return { text: answerFor(s, a, req, ev), simulated: true }
+    return { text: answerFor(s, a, req, ev), simulated: true, source: 'rules' }
   }
 }
 

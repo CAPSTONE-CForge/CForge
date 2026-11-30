@@ -1,7 +1,8 @@
 // A stand-in backend for browser tests in API mode: Playwright answers /api/v1/* itself, so no server or email is involved.
 // Follows docs/API_CONTRACT.md for auth, verification, password and profile (A1-A12); protected data answers 403 EMAIL_NOT_VERIFIED until verified.
 import type { BrowserContext, Route } from '@playwright/test'
-import { buildCatalog } from '../src/content/catalog'
+import { buildCatalog, toActivityDTO } from '../src/content/catalog'
+import { ACT } from '../src/content/bank'
 import { DEFAULT_SETTINGS } from '../src/services/api/types'
 
 type Account = { id: string; displayName: string; email: string; password: string; verified: boolean; createdAt: string }
@@ -9,6 +10,8 @@ type Link = { accountId: string; email: string; used: boolean; replaced: boolean
 
 /** `sessionOnVerify`: A6 returns a session (the new contract); false behaves like a server that does not. */
 export async function fakeApi(context: BrowserContext, base: string, opts: { sessionOnVerify?: boolean } = {}) {
+  /** The AI tutor's state: `busy` answers 429 with Retry-After. */
+  const tutor = { busy: false, retryAfterSec: 30 }
   const accounts: Account[] = []
   const links = new Map<string, Link>()
   const sessions = new Map<string, string>()
@@ -131,12 +134,23 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
     }
     if (key === 'GET /content/catalog') return send(200, (catalog ??= buildCatalog()))
     if (key === 'GET /progress/events' || key === 'GET /progress/drafts') return send(200, [])
+    if (req.method() === 'GET' && path.startsWith('/content/activities/')) {
+      const a = ACT[decodeURIComponent(path.slice('/content/activities/'.length))]
+      return a ? send(200, toActivityDTO(a)) : fail(404, 'NOT_FOUND', 'Unknown activity.')
+    }
+    if (key === 'POST /tutor/hints' || key === 'POST /tutor/ask') {
+      if (tutor.busy) return fail(429, 'RATE_LIMITED', 'Too many tutor requests.', { retryAfterSec: tutor.retryAfterSec }, { 'Retry-After': String(tutor.retryAfterSec) })
+      if (key === 'POST /tutor/ask') return send(200, { text: 'Look at the frame of the function that is running now.', simulated: false, source: 'ai' })
+      const event = { id: `ev${++n}`, studentId: me.id, ts: new Date().toISOString(), schemaVersion: 1, type: 'assist', payload: { activityId: body.activityId, kind: 'hint', level: body.level, source: 'student' } }
+      return send(200, { hint: { level: body.level, title: 'Where to look', text: 'Read the line where the function is called.', source: 'ai' }, event })
+    }
     if (key === 'GET /me/settings') return send(200, { ...DEFAULT_SETTINGS, theme: 'dark' })
     return fail(404, 'NOT_FOUND', `No fake route for ${key}.`)
   })
 
   return {
     calls,
+    tutor,
     /** An account created outside this browser (e.g. signed up on another device). */
     add,
     /** The newest unused link of this email, as the email would carry it. */

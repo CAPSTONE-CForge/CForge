@@ -302,7 +302,7 @@ The mock tutor is rule-based (`src/services/mock/tutorRules.ts`). A future serve
 - Before returning AI text, the server checks it against the same no-reveal rules: no corrected code, reference solution or expected output. If the check fails, or the model errors or times out, the server answers with the rule-based text and `source: "rules"`, so the student always gets an answer.
 - The allowed levels and the Hard restrictions are unchanged.
 - Too many requests: `429 RATE_LIMITED` with `Retry-After`. The frontend shows when the tutor can be asked again.
-- The frontend gives up after 20 seconds and says the tutor did not answer. A hint that never arrived must not be recorded as used.
+- The frontend gives up after 20 seconds (it cancels the request) and says the tutor did not answer. The server may already have recorded the hint by then; that is acceptable, because assistance is computed from the server's own events (§4), so the next attempt counts as guided either way.
 
 ---
 

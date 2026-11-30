@@ -102,11 +102,14 @@ class ApiEvaluation implements EvaluationService {
   evaluateItem(req: ItemEvaluationRequest) { return this.c.request<ItemEvaluationResponse>('POST', '/evaluations/items', req) }
 }
 
+export const TUTOR_TIMEOUT_MS = 20_000
+
 class ApiTutor implements TutorService {
   c: ApiClient
   constructor(c: ApiClient) { this.c = c }
-  hint(req: HintRequest) { return this.c.request<HintResponse>('POST', '/tutor/hints', req) }
-  ask(req: TutorAskRequest) { return this.c.request<TutorAnswerDTO>('POST', '/tutor/ask', req) }
+  // the server may ask a language model, which can be slow: give up after 20 s (contract, Tutor)
+  hint(req: HintRequest) { return this.c.request<HintResponse>('POST', '/tutor/hints', req, { timeoutMs: TUTOR_TIMEOUT_MS }) }
+  ask(req: TutorAskRequest) { return this.c.request<TutorAnswerDTO>('POST', '/tutor/ask', req, { timeoutMs: TUTOR_TIMEOUT_MS }) }
 }
 
 export function createApiServices(baseUrl: string, tokens: TokenStore): Services & { client: ApiClient } {

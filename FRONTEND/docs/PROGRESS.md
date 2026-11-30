@@ -393,3 +393,12 @@ All pages are on the tokens: Workspace and Visualizer, Dashboard, Learning Path,
 - **Backend:** recopy `content/labs.ts` and `content/subskills.ts` into the grading service; until then its catalog links those sub-skills to the older experiments, which still exist.
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 117/117 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 26/26 ✔
+
+### Item 13 — AI tutor, frontend side
+- Hints and tutor answers carry `source: "ai" | "rules"` (missing means rules). AI-written text is labelled “AI-generated. It can be wrong: check it against your code and the memory visualizer.” The demo tutor answers `rules`.
+- In API mode the tutor requests give up after 20 seconds and cancel the request (`TUTOR_TIMEOUT_MS`); other requests have no timeout. A busy server (429) disables the tutor buttons with a countdown taken from `Retry-After`. While a request runs the panel says “The tutor is thinking…” and further clicks are ignored.
+- The Workspace tab reads “AI tutor” in API mode and “AI tutor (simulated)” in demo mode; the disclosure says AI text is labelled. Hard activities still have no hints or questions. The Gemini key and the no-reveal check stay on the server (contract, Tutor).
+- **Tests:** `tests/tutor-api.test.ts` (source, 429, the 20 s timeout with fake timers, no timeout elsewhere, demo source); `e2e/tutor.spec.ts` (labels and the busy countdown against the stand-in backend, which now serves activities and the tutor).
+- Known: one new React lint *warning* in `Tutor.tsx` (the auto-opened slip hint sets state inside an effect, as before; now flagged because it also sets the busy flag).
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 122/122 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 27/27 ✔
