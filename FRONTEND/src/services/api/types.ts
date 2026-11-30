@@ -123,9 +123,8 @@ export type ChallengeCategory = 'IC-1' | 'IC-2' | 'IC-3' | 'IC-4' | 'IC-5'
 /** `requires`: objectives that must be at Applying Independently or better (R10). `recommended`: shown, not required.
  *  `transfer`: distance from the practice items (near or far), pending instructor review. */
 export type ChallengeMeta = { category: ChallengeCategory; transfer: 'near' | 'far'; requires: ObjectiveId[]; recommended: ObjectiveId[] }
-/** Table 18. `heapRequires`: extra eligibility for the heap variants; `alsoUses`: objectives whose sub-skills the example
- *  uses without being required (tags only). */
-export type ChallengeCategoryDTO = { id: ChallengeCategory; title: string; requires: ObjectiveId[]; heapRequires?: ObjectiveId[]; recommended?: ObjectiveId[]; alsoUses?: ObjectiveId[]; example: string }
+/** Table 18. `heapRequires`: extra eligibility for the heap variants. */
+export type ChallengeCategoryDTO = { id: ChallengeCategory; title: string; requires: ObjectiveId[]; heapRequires?: ObjectiveId[]; recommended?: ObjectiveId[]; example: string }
 
 export type ActivityDTO = ActivitySummaryDTO & {
   task: string

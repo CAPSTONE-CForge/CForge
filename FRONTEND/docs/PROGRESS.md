@@ -531,3 +531,9 @@ The demos have no guided activities, so guided SCR is “none yet” everywhere;
 - **Tests:** `tests/challenges.test.ts` (4: catalog and counts, R10, no status change, failure attribution with slip → another challenge of the category); `e2e/challenges.spec.ts`; screenshots `docs/ui/v2-challenges/`.
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 165/165 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 34/34 ✔
+
+### Item 8 — review changes
+- **Part E, step 6:** a remediation started from a challenge now reinforces the objective the quick check confirmed (for example SO 2.2 for a write-through-pointer failure in IC-3a), with that objective's own activities; the integration practice uses the same pool. The objective a challenge is listed under (its anchor, e.g. SO 2.8 for IC-3) is for display only. Misconception records from a challenge go to the diagnosed sub-skill's objective. One change point: `practicePool` (`adaptive/content.ts`). Test in `tests/challenges.test.ts` (it fails on the old code).
+- **IC-5 and Table 18:** SO 2.3 (const) and SO 2.5 (structs) are not required to open IC-5, so nothing in IC-5 checks them any more: the const concept check and the 2.3/2.5 tags are gone (and the `alsoUses` field with them). Each IC-5 task says “Recommended, not checked: take read-only data as const Item * and pass records by pointer.” The mismatch between Table 18's IC-5 eligibility and its example (const read-only reports, struct records) is listed for the team on the shared page.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 166/166 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 34/34 ✔

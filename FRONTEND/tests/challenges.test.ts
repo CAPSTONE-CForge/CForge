@@ -2,9 +2,9 @@
 import { describe, expect, it } from 'vitest'
 import { ACT } from '../src/content/bank'
 import { CHALLENGES } from '../src/content/challenges'
-import { activityAccess, challengeDone, challengeProgress, hintCap, overall, primaryIndicators, recommend } from '../src/adaptive'
+import { activityAccess, challengeDone, challengeProgress, hintCap, overall, primaryIndicators, recommend, reinforcementPath } from '../src/adaptive'
 import type { Submission } from '../src/services/api/types'
-import { applyObjective, correctItemResponse, item, newStudent, secondTry, submit } from './helpers'
+import { applyObjective, correctItemResponse, item, newStudent, secondTry, submit, wrongItemResponse } from './helpers'
 
 type St = Awaited<ReturnType<typeof newStudent>>
 const snapshot = async (st: St) => { const m = await st.model(); return st.content.sequence.map((o) => [o, m.objectives[o].status, m.objectives[o].recommendedDifficulty]) }
@@ -61,5 +61,26 @@ describe('integrated challenges (Table 18)', () => {
     m = await st.model()
     expect(m.remediations.at(-1)!.stage).toBe('slip')
     expect(recommend(m, st.content)).toMatchObject({ kind: 'integrated', activityId: expect.stringMatching(/^IC-3[bc]$/) })
+  })
+})
+
+describe('remediation after a challenge (Part E, step 6)', () => {
+  it('reinforces the objective the quick check confirmed, with its own activities; the anchor is for display only', async () => {
+    const st = await newStudent()
+    for (const so of ['1.1', '1.2', '1.3', '1.4', '1.5', '3.1', '2.1', '2.2']) await applyObjective(st, so)
+    const wrong: Submission = { kind: 'code', code: 'int nudge(int *temp, int delta, int lo, int hi) {\n    int before = *temp;\n    int next = before + delta;\n    if (next < lo) next = lo;\n    if (next > hi) next = hi;\n    return next - before;\n}\n' }
+    await submit(st, 'IC-3a', wrong)
+    await submit(st, 'IC-3a', secondTry(wrong))
+    let m = await st.model()
+    const rem = m.remediation!
+    await st.s.evaluation.evaluateItem({ itemId: rem.quickCheck.items[0], response: wrongItemResponse(item(rem.quickCheck.items[0])), remediationId: rem.id })
+    m = await st.model()
+    expect(m.remediation).toMatchObject({ stage: 'reinforce', originActivityId: 'IC-3a' })
+    const weak = m.remediation!.objective
+    expect(weak).not.toBe(st.content.activities['IC-3a'].objective) // not the anchor (SO 2.8)
+    const path = reinforcementPath(m, st.content, true)
+    expect(path.length).toBeGreaterThan(0)
+    expect(path.every((a) => a.objective === weak && !a.challenge)).toBe(true)
+    expect(m.misconceptions.some((r) => r.objective === weak && r.state === 'supported')).toBe(true)
   })
 })

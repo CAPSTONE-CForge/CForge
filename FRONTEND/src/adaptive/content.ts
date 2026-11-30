@@ -49,6 +49,12 @@ export function dependentsOf(content: EngineContent, id: ObjectiveId): Objective
 export function practicePool(content: EngineContent, subSkill: SubSkillId, originObjective: ObjectiveId, exclude?: string) {
   const own = activitiesFor(content, subSkill).filter((a) => a.id !== exclude)
   const applies = (id: string) => [...(content.activitySkills[id] ?? [])].some((x) => x === subSkill || content.subSkills[x]?.foundation === subSkill)
+  // a challenge's objective is an anchor for display only: reinforce the objective the quick check confirmed (Part E, step 6)
+  if (exclude && content.activities[exclude]?.challenge) {
+    const weak = content.subSkills[subSkill]?.objective
+    const mine = own.filter((a) => a.objective === weak)
+    return { own: mine.length ? mine : own, contextual: [] }
+  }
   const contextual = (content.byObjective[originObjective] ?? []).filter((a) => a.id !== exclude && applies(a.id))
   return { own, contextual }
 }

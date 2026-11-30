@@ -116,7 +116,7 @@ export function allowedFor(a: Pick<Activity, 'so' | 'challenge'>): Set<SubSkillI
   if (!a.challenge) return allowedSkills(a.so)
   const objs = new Set<ObjectiveId>()
   const walk = (x: ObjectiveId) => { if (objs.has(x)) return; objs.add(x); for (const p of OBJ[x].prereqs) walk(p) }
-  for (const o of [...a.challenge.requires, ...a.challenge.recommended, ...a.challenge.alsoUses]) walk(o)
+  for (const o of [...a.challenge.requires, ...a.challenge.recommended]) walk(o)
   return new Set(Object.values(SUBSKILL).filter((s) => objs.has(s.objective)).map((s) => s.id))
 }
 

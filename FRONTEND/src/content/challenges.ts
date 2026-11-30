@@ -11,7 +11,7 @@ export const CHALLENGE_CATEGORIES: ChallengeCategoryDTO[] = [
   { id: 'IC-2', title: 'Functions and pointers', requires: ['1.4', '3.1'], heapRequires: ['3.3'], example: 'A function that allocates and returns a dynamically sized buffer' },
   { id: 'IC-3', title: 'Functions and parameter passing', requires: ['1.4', '2.1', '2.2'], example: 'A function that updates a value through a pointer and returns its previous value' },
   { id: 'IC-4', title: 'Pointers and parameter passing', requires: ['3.2', '2.2', '2.4'], example: 'In-place transformation of an array passed to a function' },
-  { id: 'IC-5', title: 'Functions, pointers, and parameter passing', requires: ['1.4', '1.5', '3.1', '3.3', '2.2', '2.4'], recommended: ['2.7'], alsoUses: ['2.3'], example: 'An inventory module with struct records, dynamic arrays, const read-only reports, and update functions' },
+  { id: 'IC-5', title: 'Functions, pointers, and parameter passing', requires: ['1.4', '1.5', '3.1', '3.3', '2.2', '2.4'], recommended: ['2.7'], example: 'An inventory module with struct records, dynamic arrays, const read-only reports, and update functions' },
 ]
 
 type C = { spec: Spec; transfer: 'near' | 'far'; heap?: boolean }
@@ -149,7 +149,7 @@ const ITEM = `typedef struct {
 
 `
 const IC5: C[] = [
-  { transfer: 'near', heap: true, spec: { d: 'h', t: 'Stock Room Setup', s: 'A shop opens a stock room with n products numbered 1..n, all at quantity 0, then receives deliveries.', task: 'Write makeStock(n) (a heap array of n Items with ids 1..n and qty 0), restock(items, n, id, amount) (adds amount to the item with that id; nothing if there is none) and totalQty(items, n) (a read-only report of all quantities).', ...skills('3.3.alloc-size', '2.5.struct-pointer', '2.4.pass-size'), ref: `
+  { transfer: 'near', heap: true, spec: { d: 'h', t: 'Stock Room Setup', s: 'A shop opens a stock room with n products numbered 1..n, all at quantity 0, then receives deliveries.', task: 'Write makeStock(n) (a heap array of n Items with ids 1..n and qty 0), restock(items, n, id, amount) (adds amount to the item with that id; nothing if there is none) and totalQty(items, n) (a read-only report of all quantities). Recommended, not checked: take read-only data as const Item * and pass records by pointer.', ...skills('3.3.alloc-size', '2.4.pass-size', '1.4.store-return'), ref: `
 ${ITEM}Item *makeStock(int n) {
     Item *s = malloc(n * sizeof(Item));
     for (int i = 0; i < n; i++) {
@@ -167,8 +167,8 @@ int totalQty(const Item *items, int n) {
     int t = 0;
     for (int i = 0; i < n; i++) t += items[i].qty;
     return t;
-}`, tests: ['Item *s = makeStock(3);\nrestock(s, 3, 2, 5);\nrestock(s, 3, 3, 1);\nprintf("%d %d %d\\n", s[1].qty, s[2].qty, totalQty(s, 3));\nfree(s);', 'Item *s = makeStock(2);\nrestock(s, 2, 9, 4);\nprintf("%d %d\\n", totalQty(s, 2), s[1].id);\nfree(s);', 'Item *s = makeStock(4);\nfor (int i = 1; i <= 4; i++) restock(s, 4, i, i);\nprintf("%d\\n", totalQty(s, 4));\nfree(s);'], checks: [{ ...must('malloc\\s*\\([^;]*sizeof\\s*\\(\\s*Item\\s*\\)', 'Ask malloc for n * sizeof(Item) bytes.', 'M_SIZEOF_MALLOC'), skills: ['3.3.alloc-size'] }, { ...must('totalQty\\s*\\(\\s*const\\b', 'The report only reads the items: take them as const Item *.', 'M_CONST_MISSING'), skills: ['2.3.const-readonly'] }] } },
-  { transfer: 'near', heap: true, spec: { d: 'h', t: 'Low-Stock Report', s: 'The manager wants the ids of every product that is running low, in a list sized to fit.', task: 'Write lowStock(items, n, limit, count): it returns a heap array with the ids of the items whose qty is below limit (in order) and stores how many there are in the caller’s count. The items are only read. The caller frees the result.', ...skills('3.3.alloc-size', '2.2.write-through-param', '2.4.pass-size'), ref: `
+}`, tests: ['Item *s = makeStock(3);\nrestock(s, 3, 2, 5);\nrestock(s, 3, 3, 1);\nprintf("%d %d %d\\n", s[1].qty, s[2].qty, totalQty(s, 3));\nfree(s);', 'Item *s = makeStock(2);\nrestock(s, 2, 9, 4);\nprintf("%d %d\\n", totalQty(s, 2), s[1].id);\nfree(s);', 'Item *s = makeStock(4);\nfor (int i = 1; i <= 4; i++) restock(s, 4, i, i);\nprintf("%d\\n", totalQty(s, 4));\nfree(s);'], checks: [{ ...must('malloc\\s*\\([^;]*sizeof\\s*\\(\\s*Item\\s*\\)', 'Ask malloc for n * sizeof(Item) bytes.', 'M_SIZEOF_MALLOC'), skills: ['3.3.alloc-size'] }] } },
+  { transfer: 'near', heap: true, spec: { d: 'h', t: 'Low-Stock Report', s: 'The manager wants the ids of every product that is running low, in a list sized to fit.', task: 'Write lowStock(items, n, limit, count): it returns a heap array with the ids of the items whose qty is below limit (in order) and stores how many there are in the caller’s count. The items are only read. The caller frees the result. Recommended, not checked: take read-only data as const Item * and pass records by pointer.', ...skills('3.3.alloc-size', '2.2.write-through-param', '2.4.pass-size'), ref: `
 ${ITEM}int *lowStock(const Item *items, int n, int limit, int *count) {
     int k = 0;
     for (int i = 0; i < n; i++) if (items[i].qty < limit) k++;
@@ -178,7 +178,7 @@ ${ITEM}int *lowStock(const Item *items, int n, int limit, int *count) {
     *count = k;
     return ids;
 }`, tests: ['Item s[4] = {{1, 9}, {2, 1}, {3, 0}, {4, 12}};\nint c;\nint *low = lowStock(s, 4, 5, &c);\nprintf("%d: %d %d\\n", c, low[0], low[1]);\nfree(low);', 'Item s[2] = {{7, 50}, {8, 60}};\nint c = -1;\nint *low = lowStock(s, 2, 10, &c);\nprintf("%d\\n", c);\nfree(low);', 'Item s[3] = {{4, 2}, {5, 2}, {6, 2}};\nint c;\nint *low = lowStock(s, 3, 3, &c);\nprintf("%d %d\\n", c, low[2]);\nfree(low);'], checks: [{ ...must('\\*\\s*count\\s*=', 'Store how many ids there are in the caller’s count.', 'M_DEREF_MISSING'), skills: ['2.2.write-through-param'] }] } },
-  { transfer: 'far', heap: true, spec: { d: 'h', t: 'Growing Catalogue', s: 'A market stall adds new products during the day, so its catalogue array has to grow one record at a time.', task: 'Write addItem(items, n, id, qty): it grows the caller’s heap array by one Item (realloc), stores the new item at the end, increases the caller’s count n, and returns the (possibly moved) array. Write countAtLeast(items, n, qty) as a read-only report of how many items have at least that quantity.', ...skills('3.3.alloc-size', '2.2.write-through-param', '1.4.store-return'), ref: `
+  { transfer: 'far', heap: true, spec: { d: 'h', t: 'Growing Catalogue', s: 'A market stall adds new products during the day, so its catalogue array has to grow one record at a time.', task: 'Write addItem(items, n, id, qty): it grows the caller’s heap array by one Item (realloc), stores the new item at the end, increases the caller’s count n, and returns the (possibly moved) array. Write countAtLeast(items, n, qty) as a read-only report of how many items have at least that quantity. Recommended, not checked: take read-only data as const Item * and pass records by pointer.', ...skills('3.3.alloc-size', '2.2.write-through-param', '1.4.store-return'), ref: `
 ${ITEM}Item *addItem(Item *items, int *n, int id, int qty) {
     Item *grown = realloc(items, (*n + 1) * sizeof(Item));
     grown[*n].id = id;
@@ -209,7 +209,7 @@ export const CHALLENGES: Activity[] = SETS.flatMap(([cat, list]) => {
       id,
       tests: a.tests.map((t, k) => ({ ...t, id: `${id}-T${k + 1}` })),
       checks: a.checks.map((k, n) => ({ ...k, id: `${id}-C${n + 1}` })),
-      challenge: { category: cat, transfer: c.transfer, requires: [...meta.requires, ...(c.heap ? meta.heapRequires ?? [] : [])], recommended: meta.recommended ?? [], alsoUses: meta.alsoUses ?? [] },
+      challenge: { category: cat, transfer: c.transfer, requires: [...meta.requires, ...(c.heap ? meta.heapRequires ?? [] : [])], recommended: meta.recommended ?? [] },
     }
   })
 })

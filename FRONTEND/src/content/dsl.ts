@@ -59,8 +59,8 @@ export type Activity = {
   memory?: Spec['memory']
   /** Tags stated explicitly in the spec (they override the rule-based tagger in content/tagging.ts). */
   explicit?: { skills?: SubSkillId[]; testSkills?: SubSkillId[][] }
-  /** Cross-module integrated challenge (content/challenges.ts); `alsoUses` only widens the allowed tags. */
-  challenge?: ChallengeMeta & { alsoUses: SOId[] }
+  /** Cross-module integrated challenge (content/challenges.ts). */
+  challenge?: ChallengeMeta
 }
 
 export const must = (re: string, msg: string, mis?: string, flags = 'm'): Check => ({ re, must: true, msg, mis, flags })

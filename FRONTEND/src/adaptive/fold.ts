@@ -104,6 +104,8 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
   const misconceptions = new Map<string, MisconceptionRecord>()
   const signatureOf = (d: { status: string; errorPattern?: string; subSkill: SubSkillId | null }) =>
     d.status !== 'identified' ? null : d.errorPattern ?? (d.subSkill ? `subskill:${d.subSkill}` : null)
+  /** The objective a misconception belongs to: for a challenge, the diagnosed sub-skill's objective (the anchor is display only). */
+  const evidenceObjective = (activityId: string, o: ObjectiveId, s: SubSkillId | null): ObjectiveId => (content.activities[activityId]?.challenge && s && content.subSkills[s] ? objOf(s)! : o)
   /** Signature key (objective|signature) of the attempt that opened each remediation. */
   const remSignature = new Map<string, string>()
   const noteMisconception = (o: ObjectiveId, signature: string, subSkill: SubSkillId | null, ts: string, kind: 'attempt' | 'diagnostic', ref: string) => {
@@ -275,7 +277,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
     remediations.push(rem)
     R.active = rem
     const sig = signatureOf(a.diagnosis)
-    if (sig) remSignature.set(rem.id, `${a.objective}|${sig}`)
+    if (sig) remSignature.set(rem.id, `${evidenceObjective(a.activityId, a.objective, a.diagnosis.subSkill)}|${sig}`)
     log({ ts, kind: 'revisit_prerequisite', objective: o, subSkill: suspect, activityId: a.activityId, remediationId: rem.id, reason: `This mistake is about “${label(suspect)}” (from SO ${o}). ${items.length ? 'Let’s do a quick check on it first.' : 'Let’s review it with a few practice activities.'} Your original challenge and code are saved.`.replace(/\s+/g, ' ').trim() })
     if (!items.length) confirmWeakness(rem, ts)
   }
@@ -432,7 +434,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
         }
         if (p.passed) passed.add(p.activityId)
         const sig = p.passed ? null : signatureOf(p.diagnosis)
-        if (sig) noteMisconception(o, sig, p.diagnosis.subSkill, ts, 'attempt', ev.id)
+        if (sig) noteMisconception(evidenceObjective(act.id, o, p.diagnosis.subSkill), sig, p.diagnosis.subSkill, ts, 'attempt', ev.id)
         if (independent && !ic) {
           for (const mc of misconceptions.values()) {
             if (mc.objective !== o || mc.state === 'resolved') continue
