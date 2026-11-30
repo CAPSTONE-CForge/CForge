@@ -1,7 +1,7 @@
 // Demo scenarios are built by replaying real submissions through the store, grader and engine.
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { boot, getState, submit } from '../src/state/store'
-import { E_MISTAKE, launchDemo } from '../src/demo/scenarios'
+import { E_SECOND_TRY, launchDemo } from '../src/demo/scenarios'
 import { recommend } from '../src/adaptive'
 
 // demos replay the reference solutions, which only demo mode has; a local .env in API mode must not change that
@@ -33,7 +33,8 @@ describe('demo scenarios A, B and E', () => {
     for (const o of ['1.1', '1.6', '3.5', '2.2', '2.6']) expect(s.model!.objectives[o as '1.1'].status).toBe('demonstrated')
     expect(s.evaluations['2.7-M1'].diagnosis).toMatchObject({ status: 'identified', subSkill: '2.2.write-through-param', signal: 'test' })
     expect(s.model!.remediation).toBeNull() // first occurrence: a 2.7 mistake for now
-    await submit('2.7-M1', { kind: 'code', code: E_MISTAKE })
+    expect(s.drafts['2.7-M1']).toBe(E_SECOND_TRY) // the editor holds a second try with the same mistake
+    await submit('2.7-M1', { kind: 'code', code: E_SECOND_TRY })
     s = getState()
     expect(s.model!.remediation).toMatchObject({ stage: 'confirm', subSkill: '2.2.write-through-param', originActivityId: '2.7-M1' })
   })

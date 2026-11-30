@@ -420,3 +420,17 @@ All pages are on the tokens: Workspace and Visualizer, Dashboard, Learning Path,
 - Checked read-only: the teammate's E1 and P4 handlers ignore the new extra fields (`clientRequestId`, `clientSubmittedAt`, `updatedAt`), so nothing breaks before the backend adopts them.
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 129/129 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 28/28 ✔
+
+### Item 11 — evidence records
+Source: `docs/PROPOSAL_EXCERPTS.md` (Evaluation B terms; misconception states). All are computed by the engine from the event log and never change a competency status.
+- **Identical resubmissions are counted once.** The server fingerprints each submission (`src/services/submissions.ts`: line endings and trailing spaces do not count) and marks a repeat with `duplicateOf`. The engine lists it but takes no new evidence from it: no counters, difficulty runs, remediation triggers or regression. The Workspace says “Same as an earlier submission”; Analytics marks it “counted once”.
+- **Response time:** the Workspace measures the time the activity is visible (paused while the tab is hidden) and sends it as `activeMs`; the attempt stores `responseMs`. Analytics shows the median.
+- **Abandonment:** the Workspace records `activity_opened` and `activity_left` (also on a closed tab, with keepalive in API mode). Attempted, not completed, and left after its last submission = abandoned; coming back or completing it clears it. Analytics shows the rate. The same events give each activity's first-seen time, for “unseen” activities (items 4b and 11).
+- **Reset record:** Reset progress archives the history and writes a `progress_reset` record; earlier records stay. The engine folds only what came after the last reset. Analytics shows how many resets and the last date.
+- **Misconception records** (student × objective × signature): suspected → probable → supported → resolved, by the team’s **proposed** transitions (`MISCONCEPTION_RULES`, configurable, pending team confirmation). Analytics lists them with a note that the rules are still to be confirmed. AI-suggested labels are not recorded yet (there are none).
+- **Demos re-replayed through the real engine.** A and B: unchanged. **C, D and E changed:** each still replays the first mistake, but the editor now holds a *second try* with the same mistake plus a short comment, because pressing Check on the identical code would now be counted once and would no longer escalate. Their descriptions say so. The escalation, quick check, reinforcement and resume work as before (unit and browser tests).
+- **Tests:** `tests/evidence.test.ts` (9: fingerprints, duplicate handling, response time, abandonment, reset record, misconception transitions and configuration); `e2e/evidence.spec.ts`; `helpers.submitTwice` now sends a second try. One existing assertion changed on purpose: an identical second pass of 1.1-M1 no longer moves 1.1 to Developing. Screenshots: `docs/ui/v2-evidence/`.
+- **Backend:** recopy `src/adaptive` and `src/services/submissions.ts`; the grading service's `/evaluate` payload needs `responseMs`, `submissionHash` and `duplicateOf`; P2 accepts the two new event types; P5 archives and writes the reset record (contract).
+- **Known limits:** opening and leaving events made while offline are not queued (drafts and submissions are); time is measured by the browser, so it is evidence, not proof.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 138/138 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 29/29 ✔

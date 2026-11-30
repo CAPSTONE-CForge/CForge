@@ -188,6 +188,8 @@ export type EvaluationRequest = {
   clientRequestId?: string
   /** When the student pressed the button, by the browser's clock (the attempt's `ts` stays the server's time). */
   clientSubmittedAt?: ISODate
+  /** Time the activity was visible to the student since it was opened or last submitted, measured by the browser (ms). */
+  activeMs?: number
 }
 
 export type DiagnosticDTO = {
@@ -329,6 +331,13 @@ export type AttemptPayload = {
   /** Copied from the request (E1 idempotency; a submission queued offline keeps the time it was made). */
   clientRequestId?: string
   clientSubmittedAt?: ISODate
+  /** Response time: the request's `activeMs`, as measured by the browser. */
+  responseMs?: number
+  /** Normalized submission fingerprint (`submissionHash`), used to spot identical resubmissions. */
+  submissionHash?: string
+  /** Set when this submission is identical to an earlier one on the same activity: the id of that attempt event.
+   *  Identical resubmissions are counted once (proposal, Evaluation B), so the engine ignores this attempt. */
+  duplicateOf?: string
 }
 
 export type AssistPayload = {
@@ -363,6 +372,12 @@ export type ProgressEventPayloads = {
   diagnostic_reset: Record<string, never>
   quickcheck_response: QuickCheckResponsePayload
   lab_run: { module: ModuleId; experimentId: string }
+  /** The student opened an activity (Workspace). Used for "unseen" activities and abandonment. */
+  activity_opened: { activityId: string }
+  /** The student left an activity (another page, closed tab, ended session); `activeMs` = visible time on this visit. */
+  activity_left: { activityId: string; activeMs: number }
+  /** Written by the server on Reset progress (P5): the earlier events are archived, not shown; this record stays. */
+  progress_reset: { archivedEvents: number }
 }
 export type ProgressEventType = keyof ProgressEventPayloads
 
@@ -372,7 +387,7 @@ export type ProgressEventDTO<T extends ProgressEventType = ProgressEventType> = 
 
 /** Event types a client may POST directly. `attempt`, `diagnostic_response`, `quickcheck_response` and hint
  *  `assist` events are written by the server as a side effect of /evaluations and /tutor/hints. */
-export type ClientEventType = 'assist' | 'diagnostic_completed' | 'diagnostic_reset' | 'lab_run'
+export type ClientEventType = 'assist' | 'diagnostic_completed' | 'diagnostic_reset' | 'lab_run' | 'activity_opened' | 'activity_left'
 export type ClientEventInput = { [K in ClientEventType]: { type: K; payload: ProgressEventPayloads[K] } }[ClientEventType]
 
 export type DraftDTO = { activityId: string; code: string; updatedAt: ISODate }

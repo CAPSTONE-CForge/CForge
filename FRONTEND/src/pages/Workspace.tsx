@@ -7,7 +7,7 @@ import type { RunResult } from '../engine/c/interpreter'
 import { runC } from '../engine/c/interpreter'
 import { assembleProgram, firstMismatch } from '../engine/grading/harness'
 import { STATUS_LABEL, activityAccess, recommend, type Decision } from '../adaptive'
-import { getState, markVisualizerUsed, saveDraft, submitOrQueue, svc, useApp } from '../state/store'
+import { appendEvents, getState, markVisualizerUsed, saveDraft, submitOrQueue, svc, useApp } from '../state/store'
 import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
 import { Icon, Mark } from '../components/icons'
@@ -119,7 +119,47 @@ function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string;
   )
 }
 
+/** Records opening and leaving the activity, and measures the time it is visible (response time, abandonment).
+ *  Returns a function that gives the visible time since the activity was opened or last submitted, and restarts it. */
+function useVisit(activityId: string) {
+  const since = useRef(0)
+  const visit = useRef(0)
+  const shownAt = useRef<number | null>(null)
+  useEffect(() => {
+    shownAt.current = document.visibilityState === 'visible' ? performance.now() : null
+    since.current = 0
+    visit.current = 0
+    let left = false
+    void appendEvents([{ type: 'activity_opened', payload: { activityId } }]).catch(() => undefined)
+    const pause = () => {
+      if (shownAt.current === null) return
+      const d = performance.now() - shownAt.current
+      since.current += d
+      visit.current += d
+      shownAt.current = null
+    }
+    const onVisibility = () => { if (document.visibilityState === 'visible') shownAt.current ??= performance.now(); else pause() }
+    // leaving: another page, a closed tab or an ended session (pagehide); sent with keepalive in API mode
+    const leave = () => {
+      if (left) return
+      left = true
+      pause()
+      void appendEvents([{ type: 'activity_left', payload: { activityId, activeMs: Math.round(visit.current) } }]).catch(() => undefined)
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    addEventListener('pagehide', leave)
+    return () => { document.removeEventListener('visibilitychange', onVisibility); removeEventListener('pagehide', leave); leave() }
+  }, [activityId])
+  return () => {
+    if (shownAt.current !== null) { const now = performance.now(); since.current += now - shownAt.current; visit.current += now - shownAt.current; shownAt.current = now }
+    const ms = since.current
+    since.current = 0
+    return Math.round(ms)
+  }
+}
+
 function WorkspaceInner({ a }: { a: ActivityDTO }) {
+  const takeActiveMs = useVisit(a.id)
   const model = useApp((s) => s.model)!
   const mode = useApp((s) => s.mode)
   const content = useApp((s) => s.content)!
@@ -239,11 +279,12 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const send = async (submission: Submission) => {
     setBusy(true)
     try {
-      const out = await submitOrQueue(a.id, submission)
+      const out = await submitOrQueue(a.id, submission, takeActiveMs())
       if ('queued' in out) {
         toast('Saved on this device', { description: 'The server cannot be reached right now. Your work will be checked as soon as the connection is back.' })
         return
       }
+      if (out.duplicate) toast('Same as an earlier submission', { description: 'Identical submissions are counted once, so this one does not change your progress. Change your work and check again.' })
       setEv(out.evaluation)
       setDecisions(out.decisions)
       setRemOpened(out.remediationOpened)

@@ -188,14 +188,15 @@ function pushEvents(list: ProgressEventDTO[]) {
 }
 const newDecisions = (before: LearnerModel | null): Decision[] => (state.model?.decisions ?? []).slice(before?.decisions.length ?? 0)
 
-export type SubmitOutcome = { evaluation: EvaluationDTO; decisions: Decision[]; remediationOpened: boolean }
+/** `duplicate`: identical to an earlier submission on this activity, so it was counted once (not as new evidence). */
+export type SubmitOutcome = { evaluation: EvaluationDTO; decisions: Decision[]; remediationOpened: boolean; duplicate: boolean }
 
 /** The request for a submission. The context comes from the adaptive engine; the ids make a repeat safe (contract E1). */
-function evaluationRequest(activityId: string, submission: Submission): QueuedSubmission {
+function evaluationRequest(activityId: string, submission: Submission, activeMs?: number): QueuedSubmission {
   const m = state.model!
   const access = activityAccess(m, state.content!, activityId)
   if (!access.allowed || access.readOnly || !access.context) throw new Error(access.reason || 'This activity cannot be submitted right now.')
-  return { activityId, submission, context: access.context, remediationId: m.remediation?.id, clientRequestId: uuid(), clientSubmittedAt: new Date().toISOString() }
+  return { activityId, submission, context: access.context, remediationId: m.remediation?.id, clientRequestId: uuid(), clientSubmittedAt: new Date().toISOString(), ...(activeMs === undefined ? {} : { activeMs }) }
 }
 
 async function grade(req: EvaluationRequest): Promise<SubmitOutcome> {
@@ -204,7 +205,7 @@ async function grade(req: EvaluationRequest): Promise<SubmitOutcome> {
   const { evaluation, event } = await svc().evaluation.evaluate(req)
   set({ evaluations: { ...state.evaluations, [req.activityId]: evaluation } })
   pushEvents([event])
-  return { evaluation, decisions: newDecisions(before), remediationOpened: !hadRemediation && !!state.model?.remediation }
+  return { evaluation, decisions: newDecisions(before), remediationOpened: !hadRemediation && !!state.model?.remediation, duplicate: event.type === 'attempt' && !!event.payload.duplicateOf }
 }
 
 /** Grade a submission; the server records the attempt. */
@@ -213,8 +214,8 @@ export async function submit(activityId: string, submission: Submission): Promis
 }
 
 /** Like submit, but in API mode a press the server cannot be reached for is kept on this device and sent by syncOutbox. */
-export async function submitOrQueue(activityId: string, submission: Submission): Promise<SubmitOutcome | { queued: true }> {
-  const req = evaluationRequest(activityId, submission)
+export async function submitOrQueue(activityId: string, submission: Submission, activeMs?: number): Promise<SubmitOutcome | { queued: true }> {
+  const req = evaluationRequest(activityId, submission, activeMs)
   try {
     return await grade(req)
   } catch (e) {
@@ -318,5 +319,6 @@ export async function saveSettings(patch: Partial<SettingsDTO>) {
 /** Restore the exact new-student state (0/23, 0/345, all Not Assessed). */
 export async function resetProgress() {
   await svc().progress.reset()
-  set({ events: [], drafts: {}, evaluations: {} })
+  // the server keeps a reset record (contract P5); the history before it is no longer shown
+  set({ events: await svc().progress.events(), drafts: {}, evaluations: {} })
 }

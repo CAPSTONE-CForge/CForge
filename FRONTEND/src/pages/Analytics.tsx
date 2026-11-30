@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { useApp } from '../state/store'
-import { indicators, statusOf } from '../adaptive'
+import { evidence, indicators, statusOf } from '../adaptive'
+import type { MisconceptionState } from '../adaptive/types'
 import { DiffBadge, Link, fmtTime } from '../components/primitives'
 import { EmptyState, PageHeader, Panel, StatusPill } from '../components/ui'
 import { Legend } from './Dashboard'
+
+const MC_STATE: Record<MisconceptionState, string> = { suspected: 'Suspected', probable: 'Probable', supported: 'Supported', resolved: 'Resolved' }
 
 export default function Analytics() {
   const model = useApp((s) => s.model)!
@@ -11,6 +14,9 @@ export default function Analytics() {
   const student = useApp((s) => s.student)!
   const [allHistory, setAllHistory] = useState(false)
   const ind = indicators(model, content)
+  const ev = evidence(model)
+  const catalog = useApp((s) => s.catalog)!
+  const signatureLabel = (sig: string) => sig.startsWith('subskill:') ? content.subSkills[sig.slice(9)]?.label ?? sig.slice(9) : catalog.errorPatterns.find((p) => p.id === sig)?.label ?? sig
   const at = model.attempts
   const errCount = new Map<string, number>()
   for (const a of at) if (!a.passed && a.diagnosis.subSkill) errCount.set(a.diagnosis.subSkill, (errCount.get(a.diagnosis.subSkill) ?? 0) + 1)
@@ -121,6 +127,45 @@ export default function Analytics() {
         </Panel>
       </div>
 
+      <Panel title="Evidence records" aside={<span className="text-sm text-ink-muted">Recorded for research; never changes a status</span>} testId="evidence-records">
+        <dl className="grid divide-y divide-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4">
+          {([
+            ['Abandoned activities', ev.attempted ? `${ev.abandoned} of ${ev.attempted}` : '—', ev.abandonmentRate === null ? 'attempted, not completed, then left' : `${ev.abandonmentRate}% of attempted activities were left unfinished`],
+            ['Median response time', ev.medianResponseSec === null ? '—' : ev.medianResponseSec < 1 ? 'under 1 s' : `${ev.medianResponseSec} s`, `visible time before a submission (${ev.timedSubmissions} timed)`],
+            ['Identical resubmissions', String(ev.duplicates), 'counted once, not as new evidence'],
+            ['Progress resets', String(ev.resets.length), ev.resets.length ? `last on ${fmtTime(ev.resets.at(-1)!)}` : 'the history has never been reset'],
+          ] as const).map(([label, value, sub], k) => (
+            <div key={label} className={`p-4 ${k % 4 ? 'lg:border-l lg:border-line' : ''}`}>
+              <dt className="text-sm text-ink-muted">{label}</dt>
+              <dd className="text-2xl font-semibold">{value}</dd>
+              <dd className="text-sm text-ink-muted">{sub}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="border-t border-line">
+          <h3 className="px-4 pt-3 text-[15px] font-semibold">Misconception records</h3>
+          <p className="px-4 pb-2 text-sm text-ink-muted">Suspected after a first sign, probable when it recurs in the same objective, supported when a quick check confirms it, resolved after reinforcement and a success on an activity you had not seen. These rules are proposed by the team and still to be confirmed.</p>
+          {ev.misconceptions.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="border-y border-line text-left text-ink-muted"><th className="px-4 py-2 font-medium">Signature</th><th className="py-2 font-medium">SO</th><th className="py-2 font-medium">State</th><th className="py-2 font-medium">Times seen</th><th className="px-4 py-2 font-medium">Last seen</th></tr></thead>
+                <tbody className="divide-y divide-line">
+                  {ev.misconceptions.map((r) => (
+                    <tr key={`${r.objective}|${r.signature}`}>
+                      <td className="px-4 py-2">{signatureLabel(r.signature)}</td>
+                      <td className="code py-2">{r.objective}</td>
+                      <td className="py-2">{MC_STATE[r.state]}</td>
+                      <td className="py-2">{r.occurrences}</td>
+                      <td className="whitespace-nowrap px-4 py-2 text-ink-muted">{fmtTime(r.lastAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <EmptyState>No misconception signs recorded yet.</EmptyState>}
+        </div>
+      </Panel>
+
       <Panel title="Detailed performance history" aside={at.length > 8 ? <button className="text-sm font-medium text-accent hover:underline" onClick={() => setAllHistory((v) => !v)}>{allHistory ? 'Show fewer' : `View all ${at.length} →`}</button> : undefined}>
         {at.length ? (
           <div className="overflow-x-auto">
@@ -132,7 +177,7 @@ export default function Analytics() {
                     <td className="whitespace-nowrap px-4 py-2 text-ink-muted">{fmtTime(a.ts)}</td>
                     <td className="py-2"><Link to={`/activity/${a.activityId}`} className="hover:underline">{content.activities[a.activityId]?.title}</Link></td>
                     <td className="code py-2">{a.objective}</td><td className="py-2"><DiffBadge d={a.difficulty} /></td>
-                    <td className="py-2">{a.passed ? (a.independent ? 'Passed · independent' : 'Passed · guided') : 'Not yet'}</td>
+                    <td className="py-2">{a.duplicate ? 'Same as before · counted once' : a.passed ? (a.independent ? 'Passed · independent' : 'Passed · guided') : 'Not yet'}</td>
                     <td className="py-2">{a.assistance.hintMax || ''}</td>
                     <td className="px-4 py-2">{a.diagnosis.subSkill ? content.subSkills[a.diagnosis.subSkill]?.label : a.diagnosis.status === 'unidentified' ? 'not identified' : ''}</td>
                   </tr>

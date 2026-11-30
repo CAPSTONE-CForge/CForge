@@ -19,8 +19,9 @@ describe('competency status rules', () => {
     const st = await newStudent()
     await submit(st, '1.1-M1')
     expect(await status(st, '1.1')).toBe('not_assessed')
-    await submit(st, '1.1-M1') // the same activity again does not count twice
-    expect(await status(st, '1.1')).toBe('developing')
+    await submit(st, '1.1-M1') // an identical resubmission is counted once: still one piece of evidence
+    expect(await status(st, '1.1')).toBe('not_assessed')
+    expect((await st.model()).attempts.at(-1)?.duplicate).toBe(true)
     await submit(st, '1.1-M2')
     expect(await status(st, '1.1')).toBe('applying')
     expect(isUnlocked(await st.model(), st.content, '1.2')).toBe(true)
@@ -224,7 +225,8 @@ describe('strict cross-module remediation', () => {
     const st = await confirmedC()
     for (let i = 0; i < 2; i++) await submit(st, recommend(await st.model(), st.content).activityId!)
     expect((await st.model()).remediation!.stage).toBe('resume')
-    await submit(st, '2.2-E1', { kind: 'code', code: C_CODE('int old = update(score);') })
+    // the same mistake in a new submission (an identical one would be counted once)
+    await submit(st, '2.2-E1', { kind: 'code', code: C_CODE('int old = update(score); // resumed') })
     let m = await st.model()
     expect(m.remediation!.stage).toBe('integration')
     const practice = integrationPath(m, st.content)

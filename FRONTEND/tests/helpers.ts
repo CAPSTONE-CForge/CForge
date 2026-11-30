@@ -31,10 +31,14 @@ export async function submit(st: Student, id: string, submission: Submission = c
   return st.s.evaluation.evaluate({ activityId: id, submission, context: acc.context, remediationId: m.remediation?.id })
 }
 
+/** A second try with the same mistake (not an identical resubmission, which is counted once). */
+export const secondTry = (s: Submission): Submission => (s.kind === 'code' ? { ...s, code: `${s.code}
+// second try` } : s)
+
 /** The same mistake twice: with the prerequisite already applied, only the repeat escalates to a quick check. */
 export async function submitTwice(st: Student, id: string, submission: Submission) {
   await submit(st, id, submission)
-  return submit(st, id, submission)
+  return submit(st, id, secondTry(submission))
 }
 
 /** Reach Applying Independently on an objective with two independent Medium/Hard passes. */

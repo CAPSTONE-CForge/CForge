@@ -19,9 +19,14 @@ import type {
   DiagnosticObjective,
   EngineContent,
   LearnerModel,
+  MisconceptionRecord,
+  MisconceptionRules,
   Remediation,
   SubSkillRecord,
 } from './types'
+
+/** Proposed by the team, NOT from the proposal: pending team confirmation (docs/PROPOSAL_EXCERPTS.md, "Proposed transitions"). */
+export const MISCONCEPTION_RULES: MisconceptionRules = { occurrencesForProbable: 2, resolveNeedsReinforcement: true }
 
 export const STATUS_RANK: Record<CompetencyStatus, number> = {
   not_assessed: 0,
@@ -65,7 +70,7 @@ function emptyRecord(id: ObjectiveId, prereqs: ObjectiveId[]): CompetencyRecord 
   }
 }
 
-export function buildModel(events: ProgressEventDTO[], content: EngineContent, T: Thresholds): LearnerModel {
+export function buildModel(events: ProgressEventDTO[], content: EngineContent, T: Thresholds, MR: MisconceptionRules = MISCONCEPTION_RULES): LearnerModel {
   const objectives = Object.fromEntries(content.sequence.map((id) => [id, emptyRecord(id, content.objectives[id].prereqs)])) as Record<ObjectiveId, CompetencyRecord>
   const subSkills: Record<SubSkillId, SubSkillRecord & { lastIndependentAt?: string }> = Object.fromEntries(
     Object.keys(content.subSkills).map((id) => [id, { id, independentSuccesses: 0, guidedSuccesses: 0, errors: 0, status: 'not_seen' as const }]),
@@ -88,6 +93,28 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
   let assistance: LearnerModel['diagnostic']['assistance'] = null
   const quickCheckAnswers = { correct: 0, total: 0 }
   let labRuns = 0
+  // ---- evidence records (item 11)
+  const firstSeen = new Map<string, string>()
+  const seen = (activityId: string, ts: string) => { if (!firstSeen.has(activityId)) firstSeen.set(activityId, ts) }
+  const presence = new Map<string, { kind: 'opened' | 'left'; ts: string }>()
+  const activeMs: Record<string, number> = {}
+  const misconceptions = new Map<string, MisconceptionRecord>()
+  const signatureOf = (d: { status: string; errorPattern?: string; subSkill: SubSkillId | null }) =>
+    d.status !== 'identified' ? null : d.errorPattern ?? (d.subSkill ? `subskill:${d.subSkill}` : null)
+  /** Signature key (objective|signature) of the attempt that opened each remediation. */
+  const remSignature = new Map<string, string>()
+  const noteMisconception = (o: ObjectiveId, signature: string, subSkill: SubSkillId | null, ts: string, kind: 'attempt' | 'diagnostic', ref: string) => {
+    const key = `${o}|${signature}`
+    let r = misconceptions.get(key)
+    if (!r) { r = { objective: o, signature, subSkill, state: 'suspected', occurrences: 0, firstAt: ts, lastAt: ts, evidence: [] }; misconceptions.set(key, r) }
+    r.evidence.push({ ts, kind, ref })
+    if (kind === 'diagnostic') return key // a skill-check answer only ever makes a record suspected
+    r.occurrences++
+    r.lastAt = ts
+    if (r.state === 'resolved') { r.state = 'probable'; r.resolvedAt = undefined; r.reinforcedAt = undefined } // it came back
+    else if (r.state === 'suspected' && r.occurrences >= MR.occurrencesForProbable) r.state = 'probable'
+    return key
+  }
 
   const log = (d: Decision) => decisions.push(d)
   const title = (o: ObjectiveId) => `SO ${o} ${content.objectives[o]?.title ?? ''}`
@@ -169,6 +196,8 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
   }
 
   const finishReinforcement = (rem: Remediation, ts: string, outcome: string) => {
+    const mc = misconceptions.get(remSignature.get(rem.id) ?? '')
+    if (mc && mc.state !== 'resolved') { mc.reinforcedAt = ts; mc.evidence.push({ ts, kind: 'reinforced', ref: rem.id }) }
     const rec = objectives[rem.objective]
     if (rec.reinforcement.active && rec.reinforcement.source === 'remediation') {
       rec.reinforcement = { active: false, needed: 0, achieved: 0 }
@@ -202,6 +231,8 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
     }
     remediations.push(rem)
     R.active = rem
+    const sig = signatureOf(a.diagnosis)
+    if (sig) remSignature.set(rem.id, `${a.objective}|${sig}`)
     log({ ts, kind: 'revisit_prerequisite', objective: o, subSkill: suspect, activityId: a.activityId, remediationId: rem.id, reason: `This mistake is about “${label(suspect)}” (from SO ${o}). ${items.length ? 'Let’s do a quick check on it first.' : 'Let’s review it with a few practice activities.'} Your original challenge and code are saved.`.replace(/\s+/g, ' ').trim() })
     if (!items.length) confirmWeakness(rem, ts)
   }
@@ -217,7 +248,11 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
     return null
   }
 
-  const sorted = events.map((e, i) => ({ e, i })).sort((x, y) => (x.e.ts < y.e.ts ? -1 : x.e.ts > y.e.ts ? 1 : x.i - y.i)).map((x) => x.e)
+  const ordered = events.map((e, i) => ({ e, i })).sort((x, y) => (x.e.ts < y.e.ts ? -1 : x.e.ts > y.e.ts ? 1 : x.i - y.i)).map((x) => x.e)
+  // Reset progress: the record stays, and only what came after the last reset counts
+  const resets = ordered.filter((e) => e.type === 'progress_reset').map((e) => e.ts)
+  const lastReset = ordered.map((e) => e.type).lastIndexOf('progress_reset')
+  const sorted = ordered.slice(lastReset + 1)
 
   for (const ev of sorted) {
     const ts = ev.ts
@@ -225,6 +260,16 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
       case 'lab_run':
         labRuns++
         break
+      case 'activity_opened':
+        seen(ev.payload.activityId, ts)
+        presence.set(ev.payload.activityId, { kind: 'opened', ts })
+        break
+      case 'activity_left':
+        presence.set(ev.payload.activityId, { kind: 'left', ts })
+        activeMs[ev.payload.activityId] = (activeMs[ev.payload.activityId] ?? 0) + Math.max(0, ev.payload.activeMs || 0)
+        break
+      case 'progress_reset':
+        break // only events after the last reset are folded (see `sorted`)
       case 'assist': {
         const p = ev.payload
         if (p.kind === 'reveal') { revealed.add(p.activityId); break }
@@ -242,7 +287,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
       case 'diagnostic_response': {
         const p = ev.payload
         diagResponses.set(p.itemId, { itemId: p.itemId, objective: p.objective, subSkills: p.subSkills, correct: p.correct, skipped: p.skipped })
-        if (!p.correct && !p.skipped) for (const s of p.subSkills) if (subSkills[s]) { subSkills[s].errors++; subSkills[s].lastErrorAt = ts }
+        if (!p.correct && !p.skipped) for (const s of p.subSkills) if (subSkills[s]) { subSkills[s].errors++; subSkills[s].lastErrorAt = ts; noteMisconception(p.objective, `subskill:${s}`, s, ts, 'diagnostic', ev.id) }
         refreshStatuses(ts, () => 'skill check evidence')
         break
       }
@@ -275,6 +320,8 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
         if (!rem || rem !== R.active || rem.stage !== 'confirm') break
         rem.quickCheck.responses.push({ itemId: p.itemId, correct: p.correct })
         if (!p.correct) {
+          const mc = misconceptions.get(remSignature.get(rem.id) ?? '')
+          if (mc && mc.state !== 'resolved') { mc.state = 'supported'; mc.evidence.push({ ts, kind: 'probe_failed', ref: ev.id }) }
           log({ ts, kind: 'quick_check', objective: rem.objective, subSkill: rem.subSkill, remediationId: rem.id, reason: `Quick check on “${label(rem.subSkill)}” was not passed — the weakness is confirmed.` })
           confirmWeakness(rem, ts)
         } else if (rem.quickCheck.responses.length >= rem.quickCheck.items.length) {
@@ -299,11 +346,14 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
         if (!act) break
         const o = p.objective
         const rec = objectives[o]
+        seen(act.id, ts)
         const isRevealed = revealed.has(p.activityId) || p.assistance.revealed
         const hintMax = Math.max(p.assistance.hintMax, pendingAssist[p.activityId]?.hintMax ?? 0)
         const visualizer = p.assistance.visualizerBeforePass || !!pendingAssist[p.activityId]?.visualizer
         const independent = p.passed && hintMax === 0 && !visualizer && !isRevealed
-        const a: AttemptView = { ...p, eventId: ev.id, ts, independent, guided: p.passed && !independent }
+        const a: AttemptView = { ...p, eventId: ev.id, ts, independent, guided: p.passed && !independent, duplicate: !!p.duplicateOf }
+        // identical resubmissions are counted once: listed, but no new evidence (assistance opened stays pending)
+        if (a.duplicate) { attempts.push(a); break }
         delete pendingAssist[p.activityId]
         attempts.push(a)
         byObjective[o]?.push(a)
@@ -318,6 +368,16 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
         } else if (p.passed) rec.guidedSuccesses++
         if (hintMax > 0) { rec.hintUsage.tries++; rec.hintUsage.maxLevel = Math.max(rec.hintUsage.maxLevel, hintMax) }
         if (p.passed) passed.add(p.activityId)
+        const sig = p.passed ? null : signatureOf(p.diagnosis)
+        if (sig) noteMisconception(o, sig, p.diagnosis.subSkill, ts, 'attempt', ev.id)
+        if (independent) {
+          for (const mc of misconceptions.values()) {
+            if (mc.objective !== o || mc.state === 'resolved') continue
+            const since = mc.reinforcedAt ?? (MR.resolveNeedsReinforcement ? undefined : mc.lastAt)
+            // unseen: first opened or attempted after reinforcement; no recurrence since then
+            if (since && firstSeen.get(act.id)! >= since && mc.lastAt <= since) { mc.state = 'resolved'; mc.resolvedAt = ts; mc.evidence.push({ ts, kind: 'unseen_success', ref: ev.id }) }
+          }
+        }
         if (!p.passed && p.diagnosis.subSkill) {
           const m = errorCounts[o]
           m.set(p.diagnosis.subSkill, (m.get(p.diagnosis.subSkill) ?? 0) + 1)
@@ -478,6 +538,12 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
     return d && d.answered > 0 && d.correct === 0 && content.sequence.some((x) => content.objectives[x].prereqs.includes(o))
   })
 
+  const abandoned = new Set<string>()
+  for (const [id, at] of [...attempts.reduce((m, a) => (a.duplicate ? m : m.set(a.activityId, a.ts)), new Map<string, string>())]) {
+    const last = presence.get(id)
+    if (!passed.has(id) && last?.kind === 'left' && last.ts > at) abandoned.add(id)
+  }
+
   return {
     thresholds: T,
     attempts,
@@ -492,5 +558,10 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
     pendingAssist,
     quickCheckAnswers,
     labRuns,
+    misconceptions: [...misconceptions.values()],
+    firstSeen,
+    abandoned,
+    activeMs,
+    resets,
   }
 }

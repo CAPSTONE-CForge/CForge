@@ -216,6 +216,24 @@ export function overall(m: LearnerModel, c: EngineContent) {
 
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : null)
 
+/** Evidence records (item 11): abandonment, response time, identical resubmissions, resets, misconception records. */
+export function evidence(m: LearnerModel) {
+  const real = m.attempts.filter((a) => !a.duplicate)
+  const attempted = new Set(real.map((a) => a.activityId)).size
+  const times = real.map((a) => a.responseMs).filter((x): x is number => typeof x === 'number').sort((x, y) => x - y)
+  const median = times.length ? (times[(times.length - 1) >> 1] + times[times.length >> 1]) / 2 : null
+  return {
+    attempted,
+    abandoned: m.abandoned.size,
+    abandonmentRate: pct(m.abandoned.size, attempted),
+    medianResponseSec: median === null ? null : Math.round(median / 1000),
+    timedSubmissions: times.length,
+    duplicates: m.attempts.length - real.length,
+    resets: m.resets,
+    misconceptions: m.misconceptions,
+  }
+}
+
 /** Skill indicators computed only from recorded interactions. Compilation alone never counts. */
 export function indicators(m: LearnerModel, c: EngineContent) {
   const at = m.attempts

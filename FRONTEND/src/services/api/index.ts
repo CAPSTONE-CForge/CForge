@@ -88,7 +88,8 @@ class ApiProgress implements ProgressService {
   c: ApiClient
   constructor(c: ApiClient) { this.c = c }
   events() { return this.c.request<ProgressEventDTO[]>('GET', '/progress/events') }
-  append(events: ClientEventInput[]) { return this.c.request<ProgressEventDTO[]>('POST', '/progress/events', { events }) }
+  // keepalive: "activity left" is sent while the page closes
+  append(events: ClientEventInput[]) { return this.c.request<ProgressEventDTO[]>('POST', '/progress/events', { events }, { keepalive: true }) }
   drafts() { return this.c.request<DraftDTO[]>('GET', '/progress/drafts') }
   saveDraft(activityId: string, code: string, updatedAt?: string) { return this.c.request<DraftDTO>('PUT', `/progress/drafts/${encodeURIComponent(activityId)}`, { code, updatedAt }) }
   settings() { return this.c.request<SettingsDTO>('GET', '/me/settings') }

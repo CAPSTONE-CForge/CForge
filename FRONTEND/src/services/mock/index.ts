@@ -31,12 +31,13 @@ import { MockDb, browserStore, hashPassword, toStudent, uuid, type KeyValueStore
 import { hintFor, answerFor } from './tutorRules'
 import { activityAccess, buildModel, indexContent, type EngineContent } from '../../adaptive'
 import { LABS } from '../../content/labs'
+import { submissionHash } from '../submissions'
 
 type Server = typeof import('../../content/server')
 let serverP: Promise<Server> | undefined
 const server = () => (serverP ??= import('../../content/server'))
 
-const CLIENT_EVENTS = new Set(['assist', 'diagnostic_completed', 'diagnostic_reset', 'lab_run'])
+const CLIENT_EVENTS = new Set(['assist', 'diagnostic_completed', 'diagnostic_reset', 'lab_run', 'activity_opened', 'activity_left'])
 const SESSION_DAYS = 30
 
 class MockAuth implements AuthService {
@@ -169,6 +170,9 @@ class MockEvaluation implements EvaluationService {
     const access = activityAccess(buildModel(events, this.index, THRESHOLDS), this.index, a.id)
     if (!access.allowed || access.readOnly) this.db.fail('FORBIDDEN', access.reason || 'This activity is locked for you right now.', 403, { reason: 'ACTIVITY_LOCKED', activityId: a.id })
     const submissionNo = events.filter((e) => e.type === 'attempt' && e.payload.activityId === a.id).length + 1
+    // identical resubmissions are counted once: point at the first identical attempt on this activity
+    const hash = submissionHash(req.submission)
+    const same = events.find((e) => e.type === 'attempt' && e.payload.activityId === a.id && e.payload.submissionHash === hash)
     const evaluation = s.grade({ activity: a, submission: req.submission, context: req.context, submissionNo, id: uuid(), now: new Date().toISOString() })
     const payload: AttemptPayload = {
       evaluationId: evaluation.id,
@@ -193,6 +197,9 @@ class MockEvaluation implements EvaluationService {
       assistance: computeAssistance(events, a.id, a.kind),
       ...(req.clientRequestId ? { clientRequestId: req.clientRequestId } : {}),
       ...(req.clientSubmittedAt ? { clientSubmittedAt: req.clientSubmittedAt } : {}),
+      ...(typeof req.activeMs === 'number' && req.activeMs >= 0 ? { responseMs: Math.min(Math.round(req.activeMs), 864e5) } : {}),
+      submissionHash: hash,
+      ...(same ? { duplicateOf: same.id } : {}),
     }
     const event = this.db.append(student.id, 'attempt', payload)
     this.db.saveEvaluation(student.id, evaluation)

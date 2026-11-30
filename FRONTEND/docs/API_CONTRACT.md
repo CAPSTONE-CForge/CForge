@@ -7,7 +7,8 @@
 > - **Item 3:** password reset, change password and edit name: new endpoints A9–A12 (“Password and profile”), new error code `WRONG_PASSWORD`.
 > - **Item 12:** idempotent evaluation (`clientRequestId`, `clientSubmittedAt` on E1) and newest-wins drafts (`updatedAt` on P4).
 > - **Item 13:** AI tutor: `source` on tutor answers and hints, 429 on T1/T2.
-> - **Items 11, 4b, 8 and 1:** outlined in §8; their details follow the proposal and are added before each item is built.
+> - **Item 11:** evidence records: response time (`activeMs` on E1), identical resubmissions (`submissionHash`, `duplicateOf`), opening and leaving an activity (P2), and a reset record that P5 keeps.
+> - **Items 4b, 8 and 1:** outlined in §8; their details follow the proposal and are added before each item is built.
 
 For the backend team (Spring Boot + Supabase PostgreSQL). The frontend already runs fully against a **mock** implementation of exactly this contract (`VITE_API_MODE=mock`). Switching to your server is one line in `FRONTEND/.env`:
 
@@ -205,7 +206,7 @@ Laboratory experiments are **bundled with the frontend** (their code is generate
 
 | # | Method & path | Request | Success | Errors | Screen |
 |---|---|---|---|---|---|
-| P1 | `GET /progress/events` | — | `200 ProgressEventDTO[]` ordered by `ts` | 401 | App start (every page derives from it) |
+| P1 | `GET /progress/events` | — | `200 ProgressEventDTO[]` ordered by `ts`: every `progress_reset` record, then the events after the last one | 401 | App start (every page derives from it) |
 | P2 | `POST /progress/events` | `{ "events": ClientEventInput[] }` | `201 ProgressEventDTO[]` | 401, 422 | Workspace (visualizer used before passing), Diagnostic (completed / retake), Labs (lab run) |
 | P3 | `GET /progress/drafts` | — | `200 DraftDTO[]` | 401 | Workspace |
 | P4 | `PUT /progress/drafts/{activityId}` | `{ "code": "…", "updatedAt": "…" }` | `200 DraftDTO` | 401, 404 | Workspace editor (saved about 400 ms after typing stops, and again when the browser is back online) |
@@ -213,16 +214,22 @@ Laboratory experiments are **bundled with the frontend** (their code is generate
 | P6 | `GET /me/settings` | — | `200 SettingsDTO` (defaults if none saved) | 401 | App start |
 | P7 | `PUT /me/settings` | `SettingsDTO` | `200 SettingsDTO` | 401, 422 | Settings (theme, voice), header theme toggle, sidebar collapse, visualizer voice |
 
-- **P2 accepts only** `assist`, `diagnostic_completed`, `diagnostic_reset` and `lab_run`. It answers `422` for `attempt`, `diagnostic_response` and `quickcheck_response`, which only the server writes, as a side effect of E1/E2.
+- **P2 accepts only** `assist`, `diagnostic_completed`, `diagnostic_reset`, `lab_run`, `activity_opened` and `activity_left`. It answers `422` for `attempt`, `diagnostic_response`, `quickcheck_response` and `progress_reset`, which only the server writes (as a side effect of E1/E2 and P5).
+- **P2 and leaving a page (item 11):** `activity_left` is often sent while the tab closes, with `fetch(..., { keepalive: true })` and the usual `Authorization` header. Accept it like any other P2 request; the body is small.
 - **P4 (draft, item 12):** `updatedAt` is when the student last typed, by the browser's clock; drafts typed offline are sent when the browser is back online. **The newer draft wins:** if the stored draft has a later `updatedAt`, keep it and return it unchanged; the client then shows the returned code. Without `updatedAt` (older clients), the request always wins.
-- **P5** restores the new-student state: it deletes the student's events, drafts and stored evaluations, and **keeps** settings.
+- **P5** restores the new-student state, and keeps a record of it (item 11):
+  - archive the student's events (keep them for research, never return them again), then append one server event `progress_reset` with `{ "archivedEvents": <number archived> }`;
+  - earlier `progress_reset` records are not archived: P1 keeps returning them, so the reset history stays visible;
+  - delete drafts and stored evaluations, as before, and **keep** settings.
+  The engine folds only the events after the last `progress_reset`, so a server that cannot archive still gives the right result if it keeps the whole log.
 - **P7:** `DEFAULT_SETTINGS` in `types.ts` is the default (theme, voice, sidebar). `SettingsDTO` has **no `thresholds`**: students cannot change the adaptive thresholds. For compatibility with servers that still require the field, the frontend sends `thresholds` equal to the fixed values (§6); the server must **ignore** it, never store or use it, and drop any value stored earlier.
 
 **Event envelope** (`ProgressEventDTO`):
 
 ```jsonc
 { "id": "uuid", "studentId": "uuid", "ts": "2026-11-28T03:05:14.123Z", "schemaVersion": 1,
-  "type": "attempt" | "assist" | "diagnostic_response" | "diagnostic_completed" | "diagnostic_reset" | "quickcheck_response" | "lab_run",
+  "type": "attempt" | "assist" | "diagnostic_response" | "diagnostic_completed" | "diagnostic_reset" | "quickcheck_response" | "lab_run"
+        | "activity_opened" | "activity_left" | "progress_reset",
   "payload": { /* ProgressEventPayloads[type] */ } }
 ```
 
@@ -269,7 +276,10 @@ The lock check (step 0) runs when the request arrives. If the activity is locked
 2. `submissionNo` = the number of earlier `attempt` events for this student and activity, plus 1.
 3. Grade the submission into an `EvaluationDTO`. The reference behaviour is `grade()` in `engine/grading/evaluate.ts`; see §0 for where this runs.
 4. `assistance = computeAssistance(events, activityId, kind)`, as in `src/services/assistance.ts` (see §4).
-5. Append an `attempt` event whose payload is `AttemptPayload`, built from the evaluation. Include `code` for code submissions; it is needed to restore a challenge after remediation.
+5. Append an `attempt` event whose payload is `AttemptPayload`, built from the evaluation. Include `code` for code submissions; it is needed to restore a challenge after remediation. Evidence fields (item 11):
+   - `responseMs`: the request's `activeMs` (the time the activity was visible since it was opened or last submitted, measured by the browser), rounded and capped at 24 hours; leave it out if the request has none;
+   - `submissionHash`: `submissionHash(submission)` from `src/services/submissions.ts` (line endings and trailing spaces do not count; any other change does);
+   - `duplicateOf`: if an earlier attempt of this student on this activity has the same `submissionHash`, the id of the first such event. **Identical resubmissions are counted once** (proposal, Evaluation B): the attempt is still graded, recorded and returned, but the engine takes no new evidence from it.
 6. Store the evaluation, so tutor hints can refer to it by `evaluationId`.
 7. Return `{ evaluation, event }`.
 
@@ -398,6 +408,11 @@ Using a student's stored settings here would let a student loosen their own lock
 
 The backend **does not need** to compute any of this for v1. Server-side reporting (for example an instructor view) would need the same rules; how to provide them is the backend team's choice, as in §0. Changing a threshold recomputes a student's history under the new rule, which is intended while the thresholds are provisional.
 
+**Evidence records (item 11)** are computed by the engine from the same log, so the backend stores nothing extra for them:
+- misconception records per student × objective × signature (an error pattern, or `subskill:<id>` when none applies), with the states suspected, probable, supported and resolved. **The transitions are the team's proposal, not the proposal document's, and are pending team confirmation** (`MISCONCEPTION_RULES` in `src/adaptive/fold.ts`): suspected on a first sign or a wrong skill-check answer; probable when the signature recurs in a new submission within the objective; supported when the remediation quick check for it is failed; resolved after its reinforcement, by an independent success on an activity of that objective first opened after the reinforcement, with no recurrence since. Records never change a competency status;
+- abandonment: an activity attempted, not completed, whose last `activity_opened` / `activity_left` event is a leave after its last submission;
+- first time each activity was seen (opened or attempted), used for "unseen" activities.
+
 Remediation ids are deterministic (`rem-<id of the attempt event that triggered it>`), so `remediationId` in requests always refers to something the server can find in the event log.
 
 ---
@@ -423,7 +438,7 @@ These shapes are placeholders so the backend team can see what is coming. Each i
 
 | Item | What changes in the API |
 |---|---|
-| 11 Evidence records | New client event types for opening and leaving an activity (P2 accepts them); attempts carry the response time and, for an identical resubmission, the id of the attempt it repeats; P5 keeps a reset record instead of deleting silently; misconception states per sub-skill (suspected, probable, supported, resolved), computed by the engine from events |
+| 11 Evidence records | **Specified** above (P1, P2, P5, E1 step 5, §6) |
 | 4b Verification rule | E1 refuses a graded submission beyond the proposal's limit during verification (a new `details.reason`) |
 | 8 Integrated challenges | The catalog lists IC-1 to IC-5 (3 challenges per category) with their eligibility |
 | 1 Formal assessment | New endpoints to read the test status, start a test (form A or B assigned by the server), save responses and submit; the tutor refuses requests during an open test; researchers open the post-test |

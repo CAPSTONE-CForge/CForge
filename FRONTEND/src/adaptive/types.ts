@@ -40,6 +40,33 @@ export type AttemptView = AttemptPayload & {
   /** Passed without hints, without the visualizer before passing, and without a revealed answer. */
   independent: boolean
   guided: boolean
+  /** Identical to an earlier submission on the same activity: listed, but counted once (the engine ignores it). */
+  duplicate: boolean
+}
+
+export type MisconceptionState = 'suspected' | 'probable' | 'supported' | 'resolved'
+export type MisconceptionEvidence = { ts: string; kind: 'attempt' | 'diagnostic' | 'probe_failed' | 'reinforced' | 'unseen_success'; ref: string }
+/** One misconception signature (an error pattern, or a sub-skill when no pattern applies) of one student in one objective.
+ *  Records are evidence only: they never change a competency status. */
+export type MisconceptionRecord = {
+  objective: ObjectiveId
+  signature: string
+  subSkill: SubSkillId | null
+  state: MisconceptionState
+  /** Failed submissions that showed the signature (identical resubmissions counted once). */
+  occurrences: number
+  firstAt: string
+  lastAt: string
+  reinforcedAt?: string
+  resolvedAt?: string
+  evidence: MisconceptionEvidence[]
+}
+/** The transitions are NOT in the proposal: these are the team's proposed rules, pending team confirmation (PROPOSAL_EXCERPTS.md). */
+export type MisconceptionRules = {
+  /** Occurrences of the same signature within the objective that make it probable (R6 uses 2). */
+  occurrencesForProbable: number
+  /** Resolved only after reinforcement of that signature; false would let an unseen independent success alone resolve it. */
+  resolveNeedsReinforcement: boolean
 }
 
 export type DiagnosticObjective = { total: number; answered: number; correct: number; skipped: number; strong: boolean }
@@ -152,6 +179,15 @@ export type LearnerModel = {
   pendingAssist: Record<string, { hintMax: 0 | 1 | 2 | 3; visualizer: boolean }>
   quickCheckAnswers: { correct: number; total: number }
   labRuns: number
+  misconceptions: MisconceptionRecord[]
+  /** When each activity was first opened or attempted (an activity not in here is unseen). */
+  firstSeen: Map<string, string>
+  /** Attempted, not completed, and left (another page, closed tab, ended session) after its last submission. */
+  abandoned: Set<string>
+  /** Visible time per activity, summed over visits that were closed (ms). */
+  activeMs: Record<string, number>
+  /** Times Reset progress was used; only events after the last one are folded. */
+  resets: string[]
 }
 
 export type Recommendation = {
