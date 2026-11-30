@@ -1,6 +1,6 @@
 # Email verification integration
 
-Frontend contract: CARCUEVA_BRANCH commit da19d29784ad0bf450232f82aae469aefb113c74. Backend only; no frontend changes. The launcher creates a new detached worktree CForge-frontend-auto-verification to avoid overwriting an older local frontend.
+Frontend contract: CARCUEVA_BRANCH commit 72ade573bd2b11e07ff47d4ab86f582c761eed2f. Backend only; no frontend changes. The launcher creates a new detached worktree CForge-frontend-research-aligned to avoid overwriting an older local frontend.
 
 The backend uses its own existing student accounts and signed sessions, not Supabase Auth. Spring Boot sends a real verification email via SMTP. Supabase stores the verified flag and SHA-256 token hashes, not raw tokens. All accounts (including demo-tagged accounts) must verify; there is no demo bypass. Existing accounts start unverified and keep all saved progress. Sign in, then resend a verification email.
 
@@ -22,7 +22,7 @@ Endpoints:
 4. Register with a new address you control. Open the email in the same computer's browser. Click the link; a successful response creates a fresh 12-hour JWT session and automatically opens the dashboard, including in a fresh browser. Localhost links do not work from another device. For deployed environments configure CFORGE_FRONTEND_URL to the public HTTPS frontend origin and appropriate SMTP credentials.
 5. Test login, resend, change email and protected access. Test-CForge.ps1 and Test-FrontendApi.ps1 now prompt for a NEW address you control and ask you to open the real email before continuing; they reset only the newly created test account's progress.
 
-The live Supabase migration is already applied to CForge. For new databases apply student_learning_state.sql then email_verification.sql. SMTP send failures roll back registration or email change so no success response is returned on failure. SMTP credentials and delivery are not verified by /health; test real mail. Production needs global/IP-based abuse controls, reliable queued delivery, and HTTPS. Per-account rate limits alone do not stop account-creation spam. No runtime test was executed remotely.
+The live Supabase migration is already applied to CForge. For new databases apply student_learning_state.sql, email_verification.sql, research_alignment.sql, then password_reset.sql. SMTP send failures roll back registration or email change so no success response is returned on failure. SMTP credentials and delivery are not verified by /health; test real mail. Production needs global/IP-based abuse controls, reliable queued delivery, and HTTPS. Per-account rate limits alone do not stop account-creation spam. No runtime test was executed remotely.
 
 ## SMTP troubleshooting
 

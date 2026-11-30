@@ -58,9 +58,14 @@ Push-Location $frontend
 try {
     & npm.cmd ci
     if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
-    Write-Host 'Starting the unchanged frontend in API mode at http://localhost:5173'
-    & npm.cmd run dev -- --host localhost --port 5173 --strictPort
-    if ($LASTEXITCODE -ne 0) { throw 'Vite failed to start.' }
+    # Dev servers expose source files; only serve the checked API-mode production bundle.
+    & npm.cmd run check:bundle
+    if ($LASTEXITCODE -ne 0) { throw 'API bundle answer-leak check failed.' }
+    & npm.cmd run build
+    if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
+    Write-Host 'Starting the checked API-mode bundle at http://localhost:5173'
+    & npm.cmd run preview -- --host localhost --port 5173 --strictPort
+    if ($LASTEXITCODE -ne 0) { throw 'Vite preview failed to start.' }
 } finally {
     Pop-Location
 }
