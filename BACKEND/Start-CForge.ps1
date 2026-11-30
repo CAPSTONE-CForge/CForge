@@ -58,8 +58,8 @@ function Assert-CForgeConfig($Config) {
     if ($Config.PoolerHost -notmatch '^[A-Za-z0-9.-]+\.pooler\.supabase\.com$') {
         throw 'Enter the exact Supabase Session pooler hostname, without scheme or port.'
     }
-    if ($Config.Username -notmatch '^postgres\.xyunzrwmvwtnyqcrxdid$') {
-        throw 'Enter the Session pooler username for the CForge project.'
+    if ($Config.Username -notmatch '^postgres\.[a-z0-9]{20}$') {
+        throw 'Enter the Session pooler username from Connect (postgres.<project-ref>).'
     }
     if ($Config.Password -isnot [System.Security.SecureString] -or $Config.Password.Length -eq 0) {
         throw 'Database password is required.'
@@ -98,8 +98,13 @@ if ($Configure -or $null -eq $config) {
     Write-Host 'Supabase > Connect > Session pooler (port 5432).'
     $old = $config
     $poolerHost = Read-ConfigText 'Session pooler host (hostname only)' $old.PoolerHost
-    $username = Read-ConfigText 'Session pooler database username' 'postgres.xyunzrwmvwtnyqcrxdid'
-    $password = Read-ConfigSecret 'Supabase database password' $old.Password
+    $username = Read-ConfigText 'Session pooler database username (postgres.<project-ref>)' $old.Username
+    $oldDbPassword = $old.Password
+    if ($old -and ($poolerHost -ne $old.PoolerHost -or $username -ne $old.Username)) {
+        Write-Host 'Database host or username changed. Enter the password for the new database.'
+        $oldDbPassword = $null
+    }
+    $password = Read-ConfigSecret 'Supabase database password' $oldDbPassword
     $smtpHostDefault = if ($old.SmtpHost) { $old.SmtpHost } else { 'smtp.gmail.com' }
     $smtpPortDefault = if ($old.SmtpPort) { $old.SmtpPort } else { '465' }
     $smtpHost = Read-ConfigText 'SMTP host' $smtpHostDefault
