@@ -21,7 +21,7 @@ test('Scenario C in the browser: quick check without skip, locks, banner, reinfo
 
   // persistent banner with progress
   const banner = page.getByTestId('remediation-banner')
-  await expect(banner).toContainText('0 of 2 independent successes')
+  await expect(banner).toContainText('round 1: practice 0 of 1, then a check')
   await expect(banner).toContainText('gets an address with &')
 
   // the original challenge is read-only and cannot be submitted
@@ -35,7 +35,7 @@ test('Scenario C in the browser: quick check without skip, locks, banner, reinfo
   await page.goto('/#/activity/2.3-E2')
   await expect(page.getByText('Not available right now')).toBeVisible()
 
-  // reinforcement: the banner always offers the next step; two independent successes
+  // reinforcement: the banner always offers the next step; a short round, then the unseen check without help
   for (let i = 0; i < 4 && !(await banner.textContent())?.includes('ready to resume'); i++) {
     await banner.getByRole('button').click()
     await expect(page.getByTestId('skill-bar')).toContainText('Reinforcement')

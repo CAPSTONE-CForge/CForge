@@ -121,16 +121,27 @@ export function verificationActivity(m: LearnerModel, c: EngineContent, activity
   if (seen && seen <= m.objectives[a.objective].verification.offeredAt!) return false
   return !m.passedActivities.has(activityId) && verificationTries(m, activityId) < m.thresholds.verificationMaxSubmissions
 }
-/** The highest hint level open on an activity now: Easy 3, Medium 2, Hard none; none during verification (Table 15);
+/** The highest hint level open on an activity now (Table 15): Easy 3, Medium 2, Hard practice 1; none during verification;
  *  one level lower after R4; at most Level 1 after R14. The server's T1 must refuse anything above it. */
 export function hintCap(m: LearnerModel, c: EngineContent, activityId: string): 0 | 1 | 2 | 3 {
   const a = c.activities[activityId]
-  if (!a || a.difficulty === 'hard' || verificationActivity(m, c, activityId)) return 0
-  let cap = a.difficulty === 'easy' ? 3 : 2
+  if (!a || verificationActivity(m, c, activityId) || reinforcementCheck(m, c, activityId)) return 0
+  let cap = a.difficulty === 'easy' ? 3 : a.difficulty === 'medium' ? 2 : 1
   const limit = m.objectives[a.objective]?.assistanceLimit
   if (limit?.lower) cap = Math.max(1, cap - 1)
   if (limit?.levelOne) cap = 1
   return cap as 1 | 2 | 3
+}
+
+/** Would a try on this activity be the check of the current reinforcement cycle? An unseen activity of the reinforcement
+ *  path once the round is done (any path activity if all were seen before the check). No help on it (Table 15). */
+export function reinforcementCheck(m: LearnerModel, c: EngineContent, activityId: string): boolean {
+  const r = m.remediation
+  if (!r || r.stage !== 'reinforce' || r.phase !== 'check' || !r.checkSince) return false
+  const path = reinforcementPath(m, c, true)
+  if (!path.some((a) => a.id === activityId)) return false
+  const unseen = (id: string) => (m.firstSeen.get(id) ?? '9') >= r.checkSince!
+  return unseen(activityId) || !path.some((a) => unseen(a.id))
 }
 
 /** Evaluated submissions on an activity (identical resubmissions counted once). */
@@ -172,9 +183,15 @@ export function recommend(m: LearnerModel, c: EngineContent): Recommendation {
     const origin = c.objectives[r.originObjective]?.title.toLowerCase()
     if (r.stage === 'confirm') return { kind: 'quick_check', decision: 'revisit_prerequisite', title: `Quick check: ${sk}`, reason: `This mistake is about “${sk}” (from SO ${r.objective}). Let’s do a quick check on it first. Your original challenge and code are saved.`, action: 'Start the quick check', route: '/check', objective: r.objective, subSkill: r.subSkill }
     if (r.stage === 'reinforce') {
-      const next = reinforcementPath(m, c).find((a) => !m.passedActivities.has(a.id)) ?? reinforcementPath(m, c)[0]
-      const left = r.needed - r.achieved
-      return { kind: 'reinforce', decision: 'revisit_prerequisite', title: next?.title ?? sk, reason: `Your recent ${origin} activity indicates a possible weakness in “${sk}”. Complete ${left} more ${c.objectives[r.objective]?.module === 'pointers' ? 'pointer ' : c.objectives[r.objective]?.module === 'functions' ? 'function ' : ''}reinforcement ${left === 1 ? 'activity' : 'activities'} without hints to develop this competency before resuming your original challenge.`, action: 'Continue reinforcement', route: next ? `/activity/${next.id}` : `/so/${r.objective}`, activityId: next?.id, objective: r.objective, subSkill: r.subSkill }
+      const path = reinforcementPath(m, c, true)
+      const next = r.phase === 'check'
+        ? path.find((a) => reinforcementCheck(m, c, a.id) && !m.firstSeen.has(a.id)) ?? path.find((a) => reinforcementCheck(m, c, a.id))
+        : path.find((a) => !m.passedActivities.has(a.id) && !r.round.attempted.includes(a.id)) ?? path.find((a) => !m.passedActivities.has(a.id)) ?? path[0]
+      const cycle = `cycle ${r.failedCycles + 1} of ${m.thresholds.remediationCycles}`
+      const reason = r.phase === 'check'
+        ? `Check (${cycle}): one activity you have not seen, without hints or other help. Passing it shows “${sk}” is developed and reopens your original challenge.`
+        : `Your recent ${origin} activity indicates a possible weakness in “${sk}”. Practise it with a short round (${cycle}; hints are fine here), then one check on an activity you have not seen, without help.`
+      return { kind: 'reinforce', decision: 'revisit_prerequisite', title: next?.title ?? sk, reason, action: r.phase === 'check' ? 'Start the check' : 'Continue reinforcement', route: next ? `/activity/${next.id}` : `/so/${r.objective}`, activityId: next?.id, objective: r.objective, subSkill: r.subSkill }
     }
     if (r.stage === 'integration') {
       const next = integrationPath(m, c)[0]

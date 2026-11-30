@@ -8,9 +8,9 @@ import { askTutor, getState, noteAssist, openHint, useApp } from '../state/store
 import { Link, Notice } from './primitives'
 import { speak } from './Visualizer'
 
-/** Hint levels by difficulty: Easy 1–3, Medium 1–2, Hard none. */
-export function maxHintLevel(a: Pick<ActivityDTO, 'difficulty'>): 0 | 2 | 3 {
-  return a.difficulty === 'easy' ? 3 : a.difficulty === 'medium' ? 2 : 0
+/** Hint levels by difficulty (Table 15): Easy 1–3, Medium 1–2, Hard practice 1. */
+export function maxHintLevel(a: Pick<ActivityDTO, 'difficulty'>): 1 | 2 | 3 {
+  return a.difficulty === 'easy' ? 3 : a.difficulty === 'medium' ? 2 : 1
 }
 
 const LEVEL_LABEL = ['', 'where to look', 'possible cause and effect', 'guiding question']
@@ -84,7 +84,7 @@ export function Tutor({ a, snap, readOnly, autoHint, verifying }: { a: ActivityD
         <div className="label mb-1.5">Progressive guidance</div>
         {max > 0 && max < maxHintLevel(a) && limit && <p className="mb-2 text-sm text-ink-muted">Hints go up to level {max} for this activity, because {limit.reason}. Guidance fades as you show the skill.</p>}
         {max === 0 ? (
-          <Notice tone="amber">{verifying ? 'Verification: hints, tutor questions, narration and concept references are off, so the result shows independent skill.' : 'Independent application: hints are switched off for Hard activities so your result shows independent skill.'} The visualizer and compiler messages stay available.</Notice>
+          <Notice tone="amber">{'No help on this try (a verification or check try): hints, tutor questions, narration and concept references are off, so the result shows independent skill.'} The visualizer and compiler messages stay available.</Notice>
         ) : (
           <div className="space-y-2">
             {([1, 2, 3] as const).filter((l) => l <= max).map((l) => {
@@ -112,7 +112,7 @@ export function Tutor({ a, snap, readOnly, autoHint, verifying }: { a: ActivityD
       <div>
         <div className="label mb-1.5">Ask the tutor</div>
         {hard ? (
-          <p className="text-sm text-ink-muted">Tutor questions are off while you work on {verifying ? 'a verification activity' : 'a Hard activity'}. After a failed submission you will see which sub-skill to look at.</p>
+          <p className="text-sm text-ink-muted">Tutor questions are off while you work on {verifying ? 'a verification or check try' : 'a Hard activity'}. After a failed submission you will see which sub-skill to look at.</p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {QUESTIONS.map((q) => <button key={q.id} className="btn-outline btn-sm min-h-[44px]" disabled={blocked} onClick={() => ask(q.id)}>{q.label}</button>)}
@@ -124,7 +124,7 @@ export function Tutor({ a, snap, readOnly, autoHint, verifying }: { a: ActivityD
         {busy ? 'The tutor is thinking…' : wait > 0 ? `The tutor is busy. You can ask again in ${wait} s.` : ''}
       </div>
       {err && <Notice tone="rose">{err}</Notice>}
-      {!verifying && <div className="text-sm text-ink-muted">Concept reference: <Link className="text-accent underline" to={`/so/${a.objective}`} onClick={() => noteAssist(a.id, 'reference')}>SO {a.objective} overview</Link></div>}
+      {!hard && <div className="text-sm text-ink-muted">Concept reference: <Link className="text-accent underline" to={`/so/${a.objective}`} onClick={() => noteAssist(a.id, 'reference')}>SO {a.objective} overview</Link></div>}
     </div>
   )
 }

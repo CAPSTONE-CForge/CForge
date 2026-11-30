@@ -409,9 +409,12 @@ export type Thresholds = {
   verificationMaxSubmissions: number
   /** Minimum CAR (%) over the verification activities. */
   verificationCar: number
-  /** R12: reinforcement cycles without the reinforcement being verified, after which the instructor is flagged and the
-   *  challenge is restored. A cycle is as many reinforcement submissions as the path offers (up to 6): the team's reading
-   *  of an undefined term, pending confirmation. */
+  /** Reinforcement cycles (proposal Part E, steps 7–8; pending team confirmation): a round of 1–3 short activities ends
+   *  when `reinforceRoundPasses` are passed (help allowed) or `reinforceRoundMax` are attempted; then one check on an
+   *  activity the student has not seen, with no help. A failed check ends the cycle. */
+  reinforceRoundPasses: number
+  reinforceRoundMax: number
+  /** R12: failed cycles after which the instructor is flagged and the interrupted challenge is restored. */
   remediationCycles: number
   failsToStepDown: number
   successesToStepUp: number
@@ -437,6 +440,8 @@ export const THRESHOLDS: Readonly<Thresholds> = {
   verificationActivities: 2,
   verificationMaxSubmissions: 3,
   verificationCar: 70,
+  reinforceRoundPasses: 1,
+  reinforceRoundMax: 3,
   remediationCycles: 2,
   failsToStepDown: 2,
   successesToStepUp: 2,

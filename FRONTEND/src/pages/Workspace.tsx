@@ -6,7 +6,7 @@ import type { ActivityDTO, EvaluationDTO, Submission } from '../services/api/typ
 import type { RunResult } from '../engine/c/interpreter'
 import { runC } from '../engine/c/interpreter'
 import { assembleProgram, firstMismatch } from '../engine/grading/harness'
-import { STATUS_LABEL, activityAccess, hintCap, recommend, verificationTries, type Decision } from '../adaptive'
+import { STATUS_LABEL, activityAccess, hintCap, recommend, reinforcementCheck, verificationTries, type Decision } from '../adaptive'
 import { appendEvents, getState, markVisualizerUsed, noteAssist, saveDraft, submitOrQueue, svc, useApp } from '../state/store'
 import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
@@ -14,14 +14,14 @@ import { Icon, Mark } from '../components/icons'
 import { CodeBlock, DiffBadge, Link, Notice, Pill, Tabs, navigate } from '../components/primitives'
 import { StatusPill } from '../components/ui'
 import { Transcript, Visualizer } from '../components/Visualizer'
-import { Tutor, maxHintLevel } from '../components/Tutor'
+import { Tutor } from '../components/Tutor'
 import { MemoryBoxes, TokenBuilder } from '../components/DiagItems'
 
 const KIND_LABEL: Record<ActivityDTO['kind'], string> = { code: 'Write code', fix: 'Debug and repair', trace: 'Trace and predict', build: 'Build a construction', memory: 'Predict memory' }
 const ASSIST: Record<ActivityDTO['difficulty'], string> = {
   easy: 'Full: interactive demos, step-by-step visualization, voiceover, concept references, hints 1–3, immediate explanatory feedback.',
   medium: 'Reduced: visualizer, compiler diagnostics, hints 1–2, independent debugging.',
-  hard: 'Independent: visualizer and compiler messages only — no hints, no voiceover, hidden tests.',
+  hard: 'Independent: visualizer and compiler messages, a Level 1 hint only (using it makes the try guided), no voiceover or concept references, hidden tests.',
 }
 /** Decisions of the adaptive engine that deserve a short, non-blocking toast. */
 const TOAST: Partial<Record<Decision['kind'], string>> = {
@@ -111,7 +111,7 @@ function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string;
       {isCode && <p className="mt-1 text-ink-muted">{a.tests.length} test case{a.tests.length === 1 ? '' : 's'}{a.tests.some((t) => t.hidden) ? `, ${a.tests.filter((t) => t.hidden).length} hidden` : ''}.</p>}
       <Section title="Target competencies"><ul className="list-disc space-y-1 pl-5">{a.competencies.map((c) => <li key={c}>{c}</li>)}</ul></Section>
       <Section title="Prerequisite skills">
-        <div className="flex flex-wrap gap-1">{prereqs.length ? prereqs.map((p) => <Link key={p.id} to={`/so/${p.id}`} onClick={() => noteAssist(a.id, 'reference')}><Pill tone="sky">SO {p.id} · {p.label}</Pill></Link>) : <span className="text-ink-muted">None — starting skill</span>}</div>
+        <div className="flex flex-wrap gap-1">{prereqs.length ? prereqs.map((p) => (a.difficulty === 'hard' ? <Pill key={p.id} tone="sky">SO {p.id} · {p.label}</Pill> : <Link key={p.id} to={`/so/${p.id}`} onClick={() => noteAssist(a.id, 'reference')}><Pill tone="sky">SO {p.id} · {p.label}</Pill></Link>)) : <span className="text-ink-muted">None — starting skill</span>}</div>
       </Section>
       <Section title="Assistance at this level"><p className="text-ink-muted">{ASSIST[a.difficulty]}</p></Section>
       <Section title="Evaluation criteria"><ul className="list-disc space-y-1 pl-5">{a.evaluationCriteria.map((c, i) => <li key={i}>{c}</li>)}</ul></Section>
@@ -210,7 +210,8 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const openDrawer = (tab: typeof drawer) => { setDrawer(tab); setSnapPoint(OPEN) }
   const o = catalog.objectives.find((x) => x.id === a.objective)!
   const rec = model.objectives[a.objective]
-  const verifying = access.context === 'verification'
+  const checking = reinforcementCheck(model, content, a.id)
+  const verifying = access.context === 'verification' || checking
   const hintMax = hintCap(model, content, a.id)
   const opened = model.pendingAssist[a.id]?.hintMax ?? 0
   const passedHere = model.passedActivities.has(a.id)
@@ -457,9 +458,9 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted lg:justify-end">
           <DiffBadge d={a.difficulty} />
           <span>{KIND_LABEL[a.kind]}</span>
-          {access.context && access.context !== 'practice' && <Pill tone="amber">{access.context === 'remediation' ? 'Reinforcement' : access.context === 'resume' ? 'Resumed challenge' : access.context === 'integration' ? 'Integration practice' : `Verification · try ${verificationTries(model, a.id) + 1} of ${model.thresholds.verificationMaxSubmissions}`}</Pill>}
+          {access.context && access.context !== 'practice' && <Pill tone="amber">{access.context === 'remediation' ? (checking ? 'Reinforcement check · no help' : 'Reinforcement') : access.context === 'resume' ? 'Resumed challenge' : access.context === 'integration' ? 'Integration practice' : `Verification · try ${verificationTries(model, a.id) + 1} of ${model.thresholds.verificationMaxSubmissions}`}</Pill>}
           <StatusPill status={rec.status} />
-          <span data-testid="hints-remaining">Hints left: {hintMax === 0 ? (verifying ? 'none (verification)' : 'none (Hard)') : Math.max(0, hintMax - opened)}</span>
+          <span data-testid="hints-remaining">Hints left: {hintMax === 0 ? 'none (verification)' : Math.max(0, hintMax - opened)}</span>
           <span className="inline-flex items-center gap-1">
             <span className="cf-try" data-try={independentNow ? 'independent' : 'guided'}>This try counts as {independentNow ? 'independent' : 'guided'}</span>
             <Popover.Root>
@@ -479,7 +480,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         </div>
       </div>
       {readOnly && <Notice tone="amber" title={rem?.originActivityId === a.id ? 'Saved challenge (read-only)' : 'Read-only'}>{access.reason}</Notice>}
-      {slipHere && <Notice tone="emerald" title="The quick check says it was a slip">You handled “{content.subSkills[lastRem!.subSkill]?.label}” on its own, so keep working here. {a.difficulty === 'hard' ? 'Hard activities give no hints.' : 'The tutor’s Level 1 hint (where to look) is open; this try counts as guided.'}</Notice>}
+      {slipHere && <Notice tone="emerald" title="The quick check says it was a slip">You handled “{content.subSkills[lastRem!.subSkill]?.label}” on its own, so keep working here. {model.pendingAssist[a.id]?.hintMax ? 'The tutor’s Level 1 hint (where to look) is open; this try counts as guided.' : 'No hint is given on a verification try.'}</Notice>}
       {access.context === 'resume' && <Notice tone="violet" title="Welcome back to your original challenge">Your saved code is restored. Show that you can apply “{rem ? skillLabel(rem.subSkill) : ''}” in this context.</Notice>}
 
       {desk ? (

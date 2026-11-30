@@ -200,6 +200,15 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
     return [...p.own, ...p.contextual].some((a) => a.id === activityId)
   }
 
+  /** The check of a reinforcement cycle counts only on an activity first seen after the check became due (unless every
+   *  activity in the pool had been seen by then). */
+  const isCheckTry = (activityId: string, rem: Remediation) => {
+    if (rem.phase !== 'check' || !rem.checkSince) return false
+    if (firstSeen.get(activityId)! >= rem.checkSince) return true
+    const p = practicePool(content, rem.subSkill, rem.originObjective, rem.originActivityId)
+    return [...p.own, ...p.contextual].every((x) => (firstSeen.get(x.id) ?? '9') < rem.checkSince!)
+  }
+
   const pickQuickCheck = (s: SubSkillId): string[] => {
     const answered = new Set(diagResponses.keys())
     const used = new Set(remediations.flatMap((r) => r.quickCheck.items))
@@ -253,12 +262,14 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
       stage: items.length ? 'confirm' : 'reinforce',
       quickCheck: { items, responses: [] },
       contextual: objectives[o].reachedApplying,
-      needed: T.reinforceSuccesses,
+      needed: T.reinforceRoundPasses,
       achieved: 0,
       integrationNeeded: T.integrationSuccesses,
       integrationAchieved: 0,
       resumeAttempts: 0,
-      cycleSubmissions: 0,
+      phase: 'practice',
+      round: { attempted: [], passed: [] },
+      failedCycles: 0,
       startedAt: ts,
     }
     remediations.push(rem)
@@ -368,13 +379,13 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
           rem.endedAt = ts
           rem.outcome = 'Quick check passed — treated as a slip.'
           R.active = null
-          // Hard activities give no hints, so a slip there gets no hint and the next try can stay independent.
-          const hard = content.activities[rem.originActivityId]?.difficulty === 'hard'
+          // a verification try allows no help (Table 15), so a slip there gets no hint and the next try can stay independent
+          const hard = attempts.find((x) => x.eventId === rem.originAttemptId)?.context === 'verification'
           if (!hard) {
             const cur = (pendingAssist[rem.originActivityId] ??= { hintMax: 0, visualizer: false, help: [] })
             cur.hintMax = Math.max(cur.hintMax, 1) as 0 | 1 | 2 | 3
           }
-          log({ ts, kind: 'quick_check', objective: rem.originObjective, subSkill: rem.subSkill, activityId: rem.originActivityId, remediationId: rem.id, reason: `Quick check on “${label(rem.subSkill)}” passed, so the error looks like a slip in the ${title(rem.originObjective)} challenge, not a gap in ${title(rem.objective)}. ${hard ? 'You stay on the original challenge (Hard: no hints).' : 'You stay on the original challenge with a targeted Level 1 hint (this try now counts as guided).'}` })
+          log({ ts, kind: 'quick_check', objective: rem.originObjective, subSkill: rem.subSkill, activityId: rem.originActivityId, remediationId: rem.id, reason: `Quick check on “${label(rem.subSkill)}” passed, so the error looks like a slip in the ${title(rem.originObjective)} challenge, not a gap in ${title(rem.objective)}. ${hard ? 'You stay on the original challenge (a verification try: no hints).' : 'You stay on the original challenge with a targeted Level 1 hint (this try now counts as guided).'}` })
         }
         refreshStatuses(ts, () => undefined)
         break
@@ -447,15 +458,35 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
 
         // ---- remediation progress
         const rem = R.active as Remediation | null
-        if (rem && (rem.stage === 'reinforce' || rem.stage === 'integration') && (p.context === 'remediation' || p.context === 'integration')) rem.cycleSubmissions++
         if (rem) {
-          if (rem.stage === 'reinforce' && p.context === 'remediation' && independent && exercises(act.id, rem)) {
-            rem.achieved++
+          if (rem.stage === 'reinforce' && p.context === 'remediation' && exercises(act.id, rem) && rem.phase === 'practice') {
+            // a round of 1–3 short activities; help is allowed here
+            if (!rem.round.attempted.includes(act.id)) rem.round.attempted.push(act.id)
+            if (p.passed && !rem.round.passed.includes(act.id)) rem.round.passed.push(act.id)
+            rem.achieved = rem.round.passed.length
             objectives[rem.objective].reinforcement.achieved = rem.achieved
-            if (rem.achieved >= rem.needed) {
+            if (rem.round.passed.length >= T.reinforceRoundPasses || rem.round.attempted.length >= T.reinforceRoundMax) {
+              rem.phase = 'check'
+              rem.checkSince = ts
+              log({ ts, kind: 'verification', objective: rem.objective, subSkill: rem.subSkill, remediationId: rem.id, reason: `Reinforcement check for “${label(rem.subSkill)}”: one activity you have not seen, with no help. Passing it reopens your original challenge.` })
+            }
+          } else if (rem.stage === 'reinforce' && p.context === 'remediation' && exercises(act.id, rem) && isCheckTry(act.id, rem)) {
+            if (independent) {
               rem.stage = 'resume'
-              finishReinforcement(rem, ts, `developed after ${rem.achieved} independent successes`)
-              log({ ts, kind: 'resume_challenge', objective: rem.originObjective, subSkill: rem.subSkill, activityId: rem.originActivityId, remediationId: rem.id, reason: `“${label(rem.subSkill)}” developed (${rem.achieved} independent successes). Resume your original ${title(rem.originObjective)} challenge — your saved code is restored — to show you can apply it in context.` })
+              finishReinforcement(rem, ts, `verified by an unseen check after ${rem.failedCycles + 1} cycle${rem.failedCycles ? 's' : ''}`)
+              log({ ts, kind: 'resume_challenge', objective: rem.originObjective, subSkill: rem.subSkill, activityId: rem.originActivityId, remediationId: rem.id, reason: `“${label(rem.subSkill)}” verified: you passed an activity you had not seen, without help. Resume your original ${title(rem.originObjective)} challenge — your saved code is restored — to show you can apply it in context.` })
+            } else if (++rem.failedCycles >= T.remediationCycles) {
+              // R12: limit remediation cycles
+              rem.cycleLimit = true
+              finishReinforcement(rem, ts, `not verified after ${T.remediationCycles} cycles (R12)`)
+              rem.stage = 'resume'
+              log({ ts, kind: 'instructor_consultation', objective: rem.objective, subSkill: rem.subSkill, remediationId: rem.id, reason: `“${label(rem.subSkill)}” was not verified after ${T.remediationCycles} reinforcement cycles. CForge suggests talking with your instructor about it, and your original ${title(rem.originObjective)} challenge is open again.` })
+            } else {
+              rem.phase = 'practice'
+              rem.round = { attempted: [], passed: [] }
+              rem.achieved = 0
+              objectives[rem.objective].reinforcement.achieved = 0
+              log({ ts, kind: 'continue_practice', objective: rem.objective, subSkill: rem.subSkill, remediationId: rem.id, reason: `The check on “${label(rem.subSkill)}” was not passed${p.passed ? ' without help' : ''}. Another short round, then a new check (cycle ${rem.failedCycles + 1} of ${T.remediationCycles}).` })
             }
           } else if (rem.stage === 'integration' && p.context === 'integration' && independent && exercises(act.id, rem)) {
             rem.integrationAchieved++
@@ -496,19 +527,6 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
             }
           }
         }
-        // ---- R12: limit remediation cycles (a cycle = as many submissions as the reinforcement path offers, up to 6)
-        const cur = R.active as Remediation | null
-        if (cur && (cur.stage === 'reinforce' || cur.stage === 'integration') && !cur.cycleLimit) {
-          const pool = practicePool(content, cur.subSkill, cur.originObjective, cur.originActivityId)
-          const cycle = Math.max(1, Math.min(6, new Set([...pool.own, ...pool.contextual].map((x) => x.id)).size))
-          if (cur.cycleSubmissions >= T.remediationCycles * cycle) {
-            cur.cycleLimit = true
-            if (cur.stage === 'reinforce') finishReinforcement(cur, ts, `not verified after ${T.remediationCycles} cycles (R12)`)
-            cur.stage = 'resume'
-            log({ ts, kind: 'instructor_consultation', objective: cur.objective, subSkill: cur.subSkill, remediationId: cur.id, reason: `“${label(cur.subSkill)}” was not verified after ${T.remediationCycles} reinforcement cycles. CForge suggests talking with your instructor about it, and your original ${title(cur.originObjective)} challenge is open again.` })
-          }
-        }
-
         // ---- R4 / R14: fading guidance (Table 12)
         if (p.passed) {
           if (rec.assistanceLimit && act.id !== rec.assistanceLimit.fromActivity) rec.assistanceLimit = undefined // the next activity is done
@@ -569,7 +587,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
             rec.recommendedDifficulty = DIFFS[di + 1]
             levelRun[o] = []
             log({ ts, kind: 'increase_difficulty', objective: o, reason: `${T.successesToStepUp} independent successes in a row at ${DIFFS[di]} level on ${title(o)} → increasing difficulty to ${rec.recommendedDifficulty}.` })
-            log({ ts, kind: 'reduce_assistance', objective: o, reason: `Assistance is reduced at ${rec.recommendedDifficulty} level${rec.recommendedDifficulty === 'hard' ? ' (no hints or voiceover)' : ' (hint levels 1–2)'}.` })
+            log({ ts, kind: 'reduce_assistance', objective: o, reason: `Assistance is reduced at ${rec.recommendedDifficulty} level${rec.recommendedDifficulty === 'hard' ? ' (Level 1 hint only, no voiceover)' : ' (hint levels 1–2)'}.` })
           }
         }
 

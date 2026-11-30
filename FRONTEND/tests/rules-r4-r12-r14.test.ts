@@ -1,8 +1,7 @@
 // Adaptive rules R4, R14 and R12 (item 6; proposal Table 12).
 import { describe, expect, it } from 'vitest'
 import { ACT } from '../src/content/bank'
-import { activityAccess, hintCap, recommend, reinforcementPath } from '../src/adaptive'
-import { practicePool } from '../src/adaptive/content'
+import { activityAccess, hintCap, recommend, reinforcementCheck } from '../src/adaptive'
 import type { Submission } from '../src/services/api/types'
 import { applyObjective, item, newStudent, secondTry, submit, submitTwice, wrongItemResponse } from './helpers'
 
@@ -47,29 +46,48 @@ describe('R14: excessive hint dependency', () => {
   })
 })
 
-describe('R12: limit remediation cycles', () => {
+describe('R12: limit remediation cycles (a cycle = a short round, then one unseen check without help)', () => {
   const wrong = (id: string, n: number): Submission => {
     const k = ACT[id].kind
-    return k === 'trace' ? { kind: 'trace', lines: [`nope ${n}`] } : k === 'memory' ? { kind: 'memory', cells: { x: `${n}` } } : k === 'build' ? { kind: 'build', tokens: [`t${n}`] } : { kind: 'code', code: `${ACT[id].starter}\n// try ${n}` }
+    return k === 'trace' ? { kind: 'trace', lines: [`nope ${n}`] } : k === 'memory' ? { kind: 'memory', cells: { x: `${n}` } } : k === 'build' ? { kind: 'build', tokens: [`t${n}`] } : { kind: 'code', code: `${ACT[id].starter}
+// try ${n}` }
   }
-  it('two cycles without verification: the instructor is flagged, the challenge reopens, and a further failure releases it', async () => {
+  const mistake: Submission = { kind: 'code', code: ACT['2.2-E1'].starter.replace('// Write the function call and store the previous score in a variable named old\n', '// Write the function call and store the previous score in a variable named old\n    int old = update(score);\n') }
+  async function confirmed() {
     const st = await newStudent()
     for (const so of ['1.1', '1.2', '1.3', '1.4', '1.5', '3.1', '2.1']) await applyObjective(st, so)
-    const mistake: Submission = { kind: 'code', code: ACT['2.2-E1'].starter.replace('// Write the function call and store the previous score in a variable named old\n', '// Write the function call and store the previous score in a variable named old\n    int old = update(score);\n') }
     await submitTwice(st, '2.2-E1', mistake)
     const rem = (await st.model()).remediation!
     await st.s.evaluation.evaluateItem({ itemId: rem.quickCheck.items[0], response: wrongItemResponse(item(rem.quickCheck.items[0])), remediationId: rem.id })
-    const pool = practicePool(st.content, rem.subSkill, rem.originObjective, rem.originActivityId)
-    const cycle = Math.min(6, new Set([...pool.own, ...pool.contextual].map((a) => a.id)).size)
-    let n = 0
-    while ((await st.model()).remediation!.stage === 'reinforce' && n < 40) {
-      const path = reinforcementPath(await st.model(), st.content).filter((a) => !a.id.startsWith('2.2-E1'))
-      const target = path[n % path.length]
-      await submit(st, target.id, wrong(target.id, n++))
-    }
-    expect(n).toBe(2 * cycle)
+    return st
+  }
+  const next = async (st: St) => recommend(await st.model(), st.content).activityId!
+  /** One cycle: pass the round's practice activity, then fail (or pass) the check. */
+  async function cycle(st: St, passCheck: boolean, n: number) {
+    await submit(st, await next(st)) // the round: one passed activity (hints would be fine)
+    const m = await st.model()
+    expect(m.remediation).toMatchObject({ stage: 'reinforce', phase: 'check' })
+    const check = await next(st)
+    expect(reinforcementCheck(m, st.content, check)).toBe(true)
+    expect(m.firstSeen.has(check)).toBe(false) // unseen
+    expect(await cap(st, check)).toBe(0) // no help on the check
+    await expect(st.s.tutor.ask({ activityId: check, question: 'now' })).rejects.toMatchObject({ status: 403 })
+    await submit(st, check, passCheck ? undefined : wrong(check, n))
+  }
+  it('a passed check verifies the reinforcement and reopens the challenge (R11)', async () => {
+    const st = await confirmed()
+    await cycle(st, false, 1)
+    expect((await st.model()).remediation).toMatchObject({ stage: 'reinforce', phase: 'practice', failedCycles: 1 })
+    await cycle(st, true, 2)
+    expect((await st.model()).remediation).toMatchObject({ stage: 'resume', failedCycles: 1 })
+    expect((await st.model()).remediation!.cycleLimit).toBeUndefined()
+  })
+  it('two failed cycles: the instructor is flagged, the challenge reopens, and a further failure releases it', async () => {
+    const st = await confirmed()
+    await cycle(st, false, 1)
+    await cycle(st, false, 2)
     let m = await st.model()
-    expect(m.remediation).toMatchObject({ stage: 'resume', cycleLimit: true })
+    expect(m.remediation).toMatchObject({ stage: 'resume', cycleLimit: true, failedCycles: 2 })
     expect(m.decisions.filter((d) => d.kind === 'instructor_consultation')).toHaveLength(1)
     expect(recommend(m, st.content).reason).toMatch(/talking with your instructor/)
     await submit(st, '2.2-E1', secondTry(secondTry(mistake))) // a new try that fails again on the same sub-skill

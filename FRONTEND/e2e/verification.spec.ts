@@ -15,6 +15,6 @@ test('after Applying Independently, an unseen Hard activity is a verification tr
   await expect(bar).toContainText('Verification · try 1 of 3')
   await expect(page.getByTestId('hints-remaining')).toHaveText('Hints left: none (verification)')
   await page.getByRole('tab', { name: 'AI tutor (simulated)' }).click()
-  await expect(page.getByText(/Verification: hints, tutor questions, narration and concept references are off/)).toBeVisible()
+  await expect(page.getByText(/No help on this try \(a verification or check try\): hints, tutor questions, narration and concept references are off/)).toBeVisible()
   await expect(page.getByText('Concept reference:')).toHaveCount(0)
 })

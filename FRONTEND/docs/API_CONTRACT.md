@@ -10,7 +10,7 @@
 > - **Independent (after item 7):** new `assist` kinds `tutor` (written by T2, returned as `event`), `narration` and `reference` (posted by the client); `AttemptPayload.assistance.help`; the visualizer counts only on predict activities (§4).
 > - **Item 11:** evidence records: response time (`activeMs` on E1), identical resubmissions (`submissionHash`, `duplicateOf`), opening and leaving an activity (P2), and a reset record that P5 keeps.
 > - **Item 4b:** the verification rule (§6) changes how Demonstrated Competency is reached; new fixed thresholds `verificationActivities`, `verificationMaxSubmissions`, `verificationCar`; `hardForDemonstrated` stays only for compatibility. No new endpoint and no refusal.
-> - **Item 6:** rules R4, R14 and R12 (§6); T1 refuses levels above the engine's `hintCap`; T2 refuses during verification; new fixed threshold `remediationCycles`.
+> - **Item 6:** rules R4, R14 and R12 (§6); T1 refuses levels above the engine's `hintCap`; T2 refuses during verification; new fixed thresholds `reinforceRoundPasses`, `reinforceRoundMax`, `remediationCycles`; Hard practice allows a Level 1 hint (Table 15).
 > - **Items 8 and 1:** outlined in §8; their details follow the proposal and are added before each item is built.
 
 For the backend team (Spring Boot + Supabase PostgreSQL). The frontend already runs fully against a **mock** implementation of exactly this contract (`VITE_API_MODE=mock`). Switching to your server is one line in `FRONTEND/.env`:
@@ -303,7 +303,7 @@ The lock check (step 0) runs when the request arrives. If the activity is locked
 | T2 | `POST /tutor/ask` | `TutorAskRequest` | `200 TutorAnswerDTO` | 401, 403, 404 | Workspace → AI tutor quick questions |
 
 **T1 rules:**
-- Allowed levels: up to `hintCap(model, content, activityId)` in `src/adaptive/queries.ts`, computed from the student's log with the fixed thresholds: Easy 1–3, Medium 1–2, Hard none; **none during a verification try**; **one level fewer after R4**; **Level 1 only after R14** (§6). Anything above it is `403`.
+- Allowed levels: up to `hintCap(model, content, activityId)` in `src/adaptive/queries.ts`, computed from the student's log with the fixed thresholds: Easy 1–3, Medium 1–2, Hard practice 1 (Table 15); **none during a verification try**; **one level fewer after R4**; **Level 1 only after R14** (§6). Anything above it is `403`.
 - T1 appends an `assist` event `{ activityId, kind: "hint", level, source: "student" }`, so hint use is always recorded server-side.
 - The hint text never contains corrected code, a reference solution or an expected output. It can name the line number of the first mismatch, never that line's expected content.
 
@@ -417,10 +417,12 @@ The call is `buildModel(events, indexContent(catalog), THRESHOLDS)`.
 | `verificationActivities` | 2 | unseen activities completed independently for Independent Competency Verification |
 | `verificationMaxSubmissions` | 3 | evaluated submissions allowed on each verification activity (identical resubmissions counted once) |
 | `verificationCar` | 70 | minimum CAR (%) over the verification activities |
-| `remediationCycles` | 2 | R12: reinforcement cycles without verification before the instructor is flagged and the challenge is restored |
+| `reinforceRoundPasses` | 1 | a reinforcement round's practice ends after this many passed activities (help allowed) … |
+| `reinforceRoundMax` | 3 | … or this many attempted activities; then one unseen check without help |
+| `remediationCycles` | 2 | R12: failed checks (cycles) before the instructor is flagged and the challenge is restored |
 | `failsToStepDown` | 2 | consecutive failures before the recommended difficulty goes down |
 | `successesToStepUp` | 2 | consecutive independent successes before it goes up |
-| `reinforceSuccesses` | 2 | independent successes on the affected sub-skill that finish reinforcement |
+| `reinforceSuccesses` | 2 | independent successes that end a *regression* reinforcement, and that mark a sub-skill developed (remediation uses the cycle above) |
 | `integrationSuccesses` | 1 | independent successes in integration practice before the original challenge reopens |
 | `quickCheckItems` | 2 | items in a remediation quick check |
 
@@ -442,7 +444,7 @@ The backend **does not need** to compute any of this for v1. Server-side reporti
 **Rules R4, R14 and R12 (item 6; proposal Table 12)**, computed by the engine from the log:
 - **R4, reduce instructional assistance:** a guided success that used a level 2 or 3 hint keeps the recommended difficulty and lowers the next activity's maximum hint level by one (Easy 3 → 2, Medium 2 → 1), until the next activity of that objective is completed. (Reading chosen: one below the activity's usual maximum. The other reading, one below the level used, differs only for Easy after a level 2 hint.)
 - **R14, excessive hint dependency:** when three of the last four successes in an objective are guided, the Concept Playground experiment for that objective is recommended (until it is run or the next submission there) and the next activity allows Level 1 hints only. Integrated objectives have no playground, so only the cap applies.
-- **R12, limit remediation cycles:** after `remediationCycles` reinforcement cycles without the reinforcement being verified, the decision log flags the instructor (`instructor_consultation`), the reinforcement ends, and the interrupted challenge reopens. If it then fails again on the same sub-skill, the remediation is released (stage `released`) instead of starting another cycle, and the challenge becomes ordinary practice. **A cycle is not defined in the proposal:** CForge counts one cycle as as many reinforcement or integration submissions as the reinforcement path offers (up to 6). This is the team's reading, pending confirmation.
+- **Reinforcement cycle and R12 (proposal Part E, steps 7–8):** a cycle is a short **round** of 1–3 reinforcement activities (it ends after `reinforceRoundPasses` passed, help allowed, or `reinforceRoundMax` attempted) followed by **one check** on an activity of the reinforcement path the student has **not seen** before the check became due, with **no help** (no hints, tutor, narration or references; T1 and T2 refuse). Passing the check verifies the reinforcement and reopens the interrupted challenge (R11). A failed check ends the cycle and a new round starts. After `remediationCycles` failed cycles (**R12**) the decision log flags the instructor (`instructor_consultation`), the reinforcement ends and the challenge reopens; if it then fails again on the same sub-skill, the remediation is released (stage `released`) instead of starting another cycle, and the challenge becomes ordinary practice. The round sizes and the cycle count are configurable and **pending team confirmation**. Only seen practice activities stay open during a check; they do not count toward it.
 
 **Primary indicators (item 7)** are computed from the same log by `primaryIndicators` in `src/adaptive/queries.ts`, exactly as the proposal's Table 22 defines them (SCR per module, independent and guided; CAR per objective; HLCR; ARC; RTA), with the provisional benchmarks of Table 23. Server-side reporting (an instructor or researcher view) should reuse that function rather than re-derive the formulas. RTA counts, as the near-transfer task, the interrupted challenge resumed after reinforcement, because CForge has no variant families yet.
 

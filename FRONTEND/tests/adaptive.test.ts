@@ -40,9 +40,10 @@ describe('competency status rules', () => {
     expect(m.objectives['1.1'].status).toBe('developing')
     expect(m.decisions.some((d) => d.kind === 'guided_success')).toBe(true)
   })
-  it('Hard activities refuse hints and tutor questions', async () => {
+  it('Hard practice allows the Level 1 hint only (Table 15), and no tutor questions', async () => {
     const st = await newStudent()
-    await expect(st.s.tutor.hint({ activityId: '1.1-H1', level: 1 })).rejects.toThrow(/Hard/)
+    expect((await st.s.tutor.hint({ activityId: '1.1-H1', level: 1 })).hint.level).toBe(1)
+    await expect(st.s.tutor.hint({ activityId: '1.1-H1', level: 2 })).rejects.toThrow(/Level 1/)
     await expect(st.s.tutor.ask({ activityId: '1.1-H1', question: 'now' })).rejects.toThrow(/Hard/)
     await expect(st.s.tutor.hint({ activityId: '1.1-M1', level: 3 })).rejects.toThrow(/not available/)
   })

@@ -145,8 +145,12 @@ export type Remediation = {
   integrationNeeded: number
   integrationAchieved: number
   resumeAttempts: number
-  /** R12: reinforcement and integration submissions so far, and whether the cycle limit restored the challenge. */
-  cycleSubmissions: number
+  /** Reinforcement cycle (Part E, steps 7–8): a practice round, then one unseen, unassisted check (`checkSince` = when the
+   *  check became due). `failedCycles`: checks not passed; R12 at `remediationCycles` sets `cycleLimit`. */
+  phase: 'practice' | 'check'
+  round: { attempted: string[]; passed: string[] }
+  checkSince?: string
+  failedCycles: number
   cycleLimit?: boolean
   startedAt: string
   endedAt?: string

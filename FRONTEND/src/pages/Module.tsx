@@ -130,7 +130,7 @@ export function ObjectivePage({ so }: { so: ObjectiveId }) {
         <section className="cf-panel space-y-3 p-5 shadow-[inset_4px_0_0_var(--warn),var(--shadow-rest)]" aria-label="Targeted reinforcement">
           <h2 className="text-lg font-semibold">Targeted reinforcement: “{content.subSkills[rem.subSkill]?.label}”</h2>
           <p className="text-[15px] text-ink-muted">{catalog.subSkills.find((s) => s.id === rem.subSkill)?.explanation}</p>
-          <p className="text-[15px]">Strengthen only this sub-skill, not the whole module: {rem.achieved} of {rem.needed} independent successes. Then you resume your saved challenge.</p>
+          <p className="text-[15px]">Strengthen only this sub-skill, not the whole module: a short round (hints are fine), then one check on an activity you have not seen, without help{rem.failedCycles ? ` (cycle ${rem.failedCycles + 1})` : ''}. Then you resume your saved challenge.</p>
           <div className="flex flex-wrap gap-2">
             {path.map((a, i) => <Link key={a.id} to={`/activity/${a.id}`} className={`btn btn-sm ${i === 0 ? 'btn-primary' : 'btn-outline'}`}>{a.title}</Link>)}
             {content.subSkills[rem.subSkill]?.demo && <Link to={`/labs/${content.subSkills[rem.subSkill]!.demo}`} className="btn btn-outline btn-sm">Interactive demonstration (lab)</Link>}

@@ -48,7 +48,7 @@ function criteria(a: Activity): string[] {
     `All ${a.tests.length} test case${a.tests.length === 1 ? '' : 's'} pass${hidden ? ` (${hidden} hidden)` : ''}.`,
     ...a.checks.map((c) => c.msg),
     'A program that only compiles is not counted as correct.',
-    a.diff === 'hard' ? 'Hard: no hints — an independent pass verifies the skill.' : 'Passing after opening hints counts as guided, not independent.',
+    a.diff === 'hard' ? 'Hard: a Level 1 hint only; using it makes the try guided.' : 'Passing after opening hints counts as guided, not independent.',
   ]
 }
 
