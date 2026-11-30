@@ -10,6 +10,6 @@ From the repository root, after pulling ALVARADO_BRANCH:
 4. Open http://localhost:5173 and create a test account and verify its email. In DevTools > Network, requests should target localhost:8080/api/v1.
 5. In another terminal run `powershell -NoProfile -ExecutionPolicy Bypass -File .\BACKEND\Test-FrontendApi.ps1`. This imports the actual frontend API client from the untouched worktree. It checks CORS, authentication, startup data, activity privacy, drafts, settings, grading, tutor, events and reset. It creates a separate account using a new email address you control that remains in Supabase. It does not execute the React UI itself.
 
-Keep all shared secrets server-side. No external AI service is required for the rule-based tutor; keep that tutor for the initial integration. Add an external AI provider only after the core contract works and agree on answer-visibility rules and a budget.
+Keep all shared secrets server-side. Gemini is optional; the rule-based tutor remains the fallback. See AI-INTEGRATION.md for setup, limits and validation.
 
 The scripts and readiness endpoint are provided for local verification. Runtime execution has not been verified in the development environment (network access and Maven unavailable). Do not treat a pushed commit as a passing test.

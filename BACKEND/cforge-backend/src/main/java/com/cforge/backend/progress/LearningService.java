@@ -1,6 +1,9 @@
 package com.cforge.backend.progress;
 
 import com.cforge.backend.api.ApiFailure;
+import com.cforge.backend.ai.AiTutorService;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.cforge.backend.api.RequestValues;
 import com.cforge.backend.grading.GradingClient;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -28,10 +31,16 @@ public class LearningService {
     private final ObjectMapper json;
     private final GradingClient grading;
 
-    public LearningService(JdbcTemplate db, ObjectMapper json, GradingClient grading) {
+    private final AiTutorService ai;
+    private final TransactionTemplate transaction;
+
+    public LearningService(JdbcTemplate db, ObjectMapper json, GradingClient grading,
+                           AiTutorService ai, PlatformTransactionManager manager) {
         this.db = db;
         this.json = json;
         this.grading = grading;
+        this.ai = ai;
+        this.transaction = new TransactionTemplate(manager);
     }
 
     private JsonNode parse(String value) {
@@ -247,17 +256,24 @@ public class LearningService {
         return body;
     }
 
-    @Transactional
     public ObjectNode hint(UUID student, JsonNode request) {
-        lock(student);
-        JsonNode hint = grading.call("/hint", tutorRequest(student, request));
+        // Validate and record assistance before contacting Gemini; no DB lock during provider I/O.
+        JsonNode graded = grading.call("/hint", tutorRequest(student, request));
+        ai.admit(student);
+        ObjectNode event = transaction.execute(status -> {
+            lock(student);
+            return append(student, "assist", graded.path("payload"));
+        });
         ObjectNode result = json.createObjectNode();
-        result.set("hint", hint.path("hint"));
-        result.set("event", append(student, "assist", hint.path("payload")));
+        result.set("hint", ai.enrich(graded.path("hint"), graded.path("aiContext"), true));
+        result.set("event", event);
         return result;
     }
 
     public JsonNode ask(UUID student, JsonNode request) {
-        return grading.call("/ask", tutorRequest(student, request));
+        JsonNode graded = grading.call("/ask", tutorRequest(student, request));
+        ai.admit(student);
+        ObjectNode rules = json.createObjectNode().put("text", graded.path("text").asText());
+        return ai.enrich(rules, graded.path("aiContext"), false);
     }
 }

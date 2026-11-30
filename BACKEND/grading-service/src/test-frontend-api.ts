@@ -100,7 +100,10 @@ try {
   assert.equal(hint.event.type, 'assist')
   assert.equal(hint.hint.level, 1)
   const answer = await api.tutor.ask({ activityId: activity.id, question: 'connect', evaluationId: result.evaluation.id })
-  assert.equal(answer.simulated, true)
+  assert.ok(answer.source === 'ai' || answer.source === 'rules')
+  assert.equal(answer.simulated, answer.source === 'rules')
+  assert.ok(hint.hint.source === 'ai' || hint.hint.source === 'rules')
+  console.log('Tutor sources:', hint.hint.source, answer.source)
   assert.ok(answer.text)
   console.log('PASS: tutor hints and questions')
 

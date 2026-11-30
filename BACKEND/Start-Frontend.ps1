@@ -1,16 +1,19 @@
 [CmdletBinding()]
 param(
-    [string]$WorktreePath
+    [string]$WorktreePath,
+    [switch]$TutorPreview
 )
 
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($WorktreePath)) {
     $repoRoot = Split-Path -Path $PSScriptRoot -Parent
-    $WorktreePath = Join-Path (Split-Path -Path $repoRoot -Parent) 'CForge-frontend-auto-verification'
+    $folder = if ($TutorPreview) { 'CForge-frontend-tutor-preview' } else { 'CForge-frontend-auto-verification' }
+    $WorktreePath = Join-Path (Split-Path -Path $repoRoot -Parent) $folder
 }
 $root = Split-Path $PSScriptRoot -Parent
 $WorktreePath = [IO.Path]::GetFullPath($WorktreePath)
-$pinned = 'da19d29784ad0bf450232f82aae469aefb113c74'
+$pinned = if ($TutorPreview) { 'dc7cc15ab2d12c664364c5917f25b72ed660e1c1' } else { 'da19d29784ad0bf450232f82aae469aefb113c74' }
+if ($TutorPreview) { Write-Warning 'Tutor UI preview: newer account and other features are not yet fully aligned with this backend.' }
 
 $health = Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/health' -TimeoutSec 45
 if ($health.status -ne 'UP') { throw 'Start both backend services first.' }
