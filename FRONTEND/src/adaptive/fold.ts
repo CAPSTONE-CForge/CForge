@@ -258,6 +258,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
       integrationNeeded: T.integrationSuccesses,
       integrationAchieved: 0,
       resumeAttempts: 0,
+      cycleSubmissions: 0,
       startedAt: ts,
     }
     remediations.push(rem)
@@ -290,6 +291,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
     switch (ev.type) {
       case 'lab_run':
         labRuns++
+        for (const rec of Object.values(objectives)) if (rec.playground?.experiment === ev.payload.experimentId && rec.playground.module === ev.payload.module) rec.playground = undefined
         break
       case 'activity_opened':
         seen(ev.payload.activityId, ts)
@@ -445,6 +447,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
 
         // ---- remediation progress
         const rem = R.active as Remediation | null
+        if (rem && (rem.stage === 'reinforce' || rem.stage === 'integration') && (p.context === 'remediation' || p.context === 'integration')) rem.cycleSubmissions++
         if (rem) {
           if (rem.stage === 'reinforce' && p.context === 'remediation' && independent && exercises(act.id, rem)) {
             rem.achieved++
@@ -478,6 +481,13 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
                 rem.outcome = `The resumed challenge failed on a different sub-skill (“${label(other)}”).`
                 R.active = null
                 openRemediation({ ...a, code: a.code ?? rem.originCode }, other, ts)
+              } else if (rem.cycleLimit) {
+                // R12: after the cycle limit the challenge is returned without another cycle
+                rem.stage = 'released'
+                rem.endedAt = ts
+                rem.outcome = `Returned to the challenge after ${T.remediationCycles} reinforcement cycles; instructor consultation suggested for “${label(rem.subSkill)}”.`
+                R.active = null
+                log({ ts, kind: 'instructor_consultation', objective: rem.objective, subSkill: rem.subSkill, activityId: act.id, remediationId: rem.id, reason: `${rem.outcome} The challenge is open as ordinary practice.` })
               } else {
                 rem.stage = 'integration'
                 rem.integrationAchieved = 0
@@ -486,6 +496,39 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
             }
           }
         }
+        // ---- R12: limit remediation cycles (a cycle = as many submissions as the reinforcement path offers, up to 6)
+        const cur = R.active as Remediation | null
+        if (cur && (cur.stage === 'reinforce' || cur.stage === 'integration') && !cur.cycleLimit) {
+          const pool = practicePool(content, cur.subSkill, cur.originObjective, cur.originActivityId)
+          const cycle = Math.max(1, Math.min(6, new Set([...pool.own, ...pool.contextual].map((x) => x.id)).size))
+          if (cur.cycleSubmissions >= T.remediationCycles * cycle) {
+            cur.cycleLimit = true
+            if (cur.stage === 'reinforce') finishReinforcement(cur, ts, `not verified after ${T.remediationCycles} cycles (R12)`)
+            cur.stage = 'resume'
+            log({ ts, kind: 'instructor_consultation', objective: cur.objective, subSkill: cur.subSkill, remediationId: cur.id, reason: `“${label(cur.subSkill)}” was not verified after ${T.remediationCycles} reinforcement cycles. CForge suggests talking with your instructor about it, and your original ${title(cur.originObjective)} challenge is open again.` })
+          }
+        }
+
+        // ---- R4 / R14: fading guidance (Table 12)
+        if (p.passed) {
+          if (rec.assistanceLimit && act.id !== rec.assistanceLimit.fromActivity) rec.assistanceLimit = undefined // the next activity is done
+          const r4 = !independent && hintMax >= 2
+          const recent = byObjective[o].filter((x) => x.passed).slice(-4)
+          const r14 = !independent && recent.filter((x) => !x.independent).length >= 3
+          if (r4 || r14) {
+            const prev = rec.assistanceLimit
+            const reason = r14 ? 'three of your last four successes here used help' : `you needed a level ${hintMax} hint`
+            rec.assistanceLimit = { lower: r4 || !!prev?.lower, levelOne: r14 || !!prev?.levelOne, fromActivity: act.id, since: ts, reason }
+            if (r4) log({ ts, kind: 'reduce_assistance', objective: o, activityId: act.id, reason: `Passed “${act.title}” with a level ${hintMax} hint, so you stay at ${act.difficulty} level and the next ${title(o)} activity allows one hint level fewer.` })
+            if (r14) {
+              const demo = Object.values(content.subSkills).find((s) => s.objective === o && s.demo)?.demo
+              if (demo) { const [module, experiment] = demo.split('/'); rec.playground = { module, experiment, since: ts } }
+              log({ ts, kind: 'interactive_demo', objective: o, activityId: act.id, reason: `Three of your last four successes in ${title(o)} used help. ${demo ? 'Try the Concept Playground experiment for it, then' : 'There is no playground for an integrated objective, so'} the next activity allows Level 1 hints only.` })
+            }
+          }
+        }
+        if (rec.playground && rec.playground.since < ts) rec.playground = undefined // the next submission after the suggestion
+
         // ---- cross-module remediation trigger
         const canTrigger = !R.active && !p.passed && (p.context === 'practice' || p.context === 'verification') && p.diagnosis.status === 'identified'
         const suspect = canTrigger ? suspectFor(o, p.diagnosis.subSkill) : null

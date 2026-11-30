@@ -490,3 +490,14 @@ The demos have no guided activities, so guided SCR is “none yet” everywhere;
 - **Tests:** `tests/verification-rule.test.ts` (5: offer and pass, seen-before, too many tries and help, identical repeats, integrated both Hard); updated fast-track and Student A tests; `e2e/verification.spec.ts`.
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 156/156 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 31/31 ✔
+
+### Item 6 — adaptive rules R4, R14 and R12 (Table 12)
+- **R4, reduce instructional assistance:** a guided success that used a level 2 or 3 hint keeps the difficulty and lowers the next activity's hint maximum by one (Easy 3 → 2, Medium 2 → 1) until the next activity of that objective is completed. Reading chosen: one below the activity's usual maximum (the other reading, one below the level used, differs only for Easy after a level 2 hint; a one-line change).
+- **R14, excessive hint dependency:** three guided successes among the last four in an objective → the Concept Playground experiment for it is recommended (until it is run or the next submission there) and the next activity allows Level 1 only. Integrated objectives have no playground: cap only.
+- **R12, limit remediation cycles:** after `remediationCycles` (2) cycles without the reinforcement being verified → `instructor_consultation` in the decision log, the reinforcement ends and the challenge reopens; a further failure on the same sub-skill releases the remediation (stage `released`) instead of another cycle. **“Cycle” is undefined in the proposal:** one cycle = as many reinforcement or integration submissions as the reinforcement path offers (up to 6) — the team's reading, pending confirmation, like the misconception rules.
+- **One cap for hints:** `hintCap()` in `queries.ts` (Hard none, verification none, R4, R14) drives the tutor, the Workspace's “Hints left”, and the demo services' T1, which refuses higher levels with 403; T2 refuses during verification. The tutor says why hints are limited.
+- **Demos re-replayed:** no change (none uses hints, so R4, R14 and R12 never fire).
+- **Not changed (open decision):** Table 15 allows Level 1 AI guidance on Hard practice and no concept references on Hard; CForge still gives Hard no hints and shows the concept reference (counted as guided).
+- **Tests:** `tests/rules-r4-r12-r14.test.ts` (4: R4 with the T1 refusal and its end, level 1 not triggering, R14 with the playground and its end, R12 after exactly two cycles then release); `e2e/rules.spec.ts` (R4 in the tutor).
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 160/160 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 32/32 ✔

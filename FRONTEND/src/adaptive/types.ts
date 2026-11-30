@@ -103,6 +103,11 @@ export type CompetencyRecord = {
   /** Independent Competency Verification (R8, Table 17). `offeredAt`: reached Applying Independently, or a strong skill
    *  check set the fast-track flag. `passedAt`: verification passed, so the status is Demonstrated Competency. */
   verification: { offeredAt?: string; fastTrack: boolean; passedAt?: string; activities: string[] }
+  /** R4 / R14: guidance limited until the next activity of this objective is completed. `lower`: one level below the
+   *  activity's usual maximum (R4); `levelOne`: at most Level 1 (R14). */
+  assistanceLimit?: { lower: boolean; levelOne: boolean; fromActivity: string; since: string; reason: string }
+  /** R14: the Concept Playground experiment recommended for this objective, until it is run or the next submission. */
+  playground?: { module: string; experiment: string; since: string }
   diagnostic?: DiagnosticObjective
   /** Set while the objective needs reinforcement, with the reason shown to the student. */
   reinforcement: { active: boolean; reason?: string; since?: string; source?: 'remediation' | 'regression'; needed: number; achieved: number }
@@ -118,7 +123,7 @@ export type SubSkillRecord = {
   status: 'not_seen' | 'shown' | 'weak' | 'reinforcing' | 'developed'
 }
 
-export type RemediationStage = 'confirm' | 'reinforce' | 'integration' | 'resume' | 'done' | 'slip' | 'superseded'
+export type RemediationStage = 'confirm' | 'reinforce' | 'integration' | 'resume' | 'done' | 'slip' | 'superseded' | 'released'
 
 export type Remediation = {
   id: string
@@ -140,6 +145,9 @@ export type Remediation = {
   integrationNeeded: number
   integrationAchieved: number
   resumeAttempts: number
+  /** R12: reinforcement and integration submissions so far, and whether the cycle limit restored the challenge. */
+  cycleSubmissions: number
+  cycleLimit?: boolean
   startedAt: string
   endedAt?: string
   outcome?: string
@@ -162,6 +170,7 @@ export type DecisionKind =
   | 'guided_success'
   | 'verification'
   | 'integration_confirmed'
+  | 'instructor_consultation'
 
 export type Decision = { ts: string; kind: DecisionKind; reason: string; objective?: ObjectiveId; subSkill?: SubSkillId; activityId?: string; remediationId?: string }
 
@@ -194,7 +203,7 @@ export type LearnerModel = {
 }
 
 export type Recommendation = {
-  kind: 'diagnostic' | 'quick_check' | 'reinforce' | 'integration' | 'resume' | 'practice' | 'verification' | 'integrated' | 'done'
+  kind: 'diagnostic' | 'quick_check' | 'reinforce' | 'integration' | 'resume' | 'playground' | 'practice' | 'verification' | 'integrated' | 'done'
   decision: DecisionKind
   title: string
   reason: string

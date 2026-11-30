@@ -6,7 +6,7 @@ import type { ActivityDTO, EvaluationDTO, Submission } from '../services/api/typ
 import type { RunResult } from '../engine/c/interpreter'
 import { runC } from '../engine/c/interpreter'
 import { assembleProgram, firstMismatch } from '../engine/grading/harness'
-import { STATUS_LABEL, activityAccess, recommend, verificationTries, type Decision } from '../adaptive'
+import { STATUS_LABEL, activityAccess, hintCap, recommend, verificationTries, type Decision } from '../adaptive'
 import { appendEvents, getState, markVisualizerUsed, noteAssist, saveDraft, submitOrQueue, svc, useApp } from '../state/store'
 import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
@@ -211,7 +211,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const o = catalog.objectives.find((x) => x.id === a.objective)!
   const rec = model.objectives[a.objective]
   const verifying = access.context === 'verification'
-  const hintMax = verifying ? 0 : maxHintLevel(a)
+  const hintMax = hintCap(model, content, a.id)
   const opened = model.pendingAssist[a.id]?.hintMax ?? 0
   const passedHere = model.passedActivities.has(a.id)
   const revealed = model.revealed.has(a.id)

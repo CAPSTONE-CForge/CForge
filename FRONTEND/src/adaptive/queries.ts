@@ -121,6 +121,18 @@ export function verificationActivity(m: LearnerModel, c: EngineContent, activity
   if (seen && seen <= m.objectives[a.objective].verification.offeredAt!) return false
   return !m.passedActivities.has(activityId) && verificationTries(m, activityId) < m.thresholds.verificationMaxSubmissions
 }
+/** The highest hint level open on an activity now: Easy 3, Medium 2, Hard none; none during verification (Table 15);
+ *  one level lower after R4; at most Level 1 after R14. The server's T1 must refuse anything above it. */
+export function hintCap(m: LearnerModel, c: EngineContent, activityId: string): 0 | 1 | 2 | 3 {
+  const a = c.activities[activityId]
+  if (!a || a.difficulty === 'hard' || verificationActivity(m, c, activityId)) return 0
+  let cap = a.difficulty === 'easy' ? 3 : 2
+  const limit = m.objectives[a.objective]?.assistanceLimit
+  if (limit?.lower) cap = Math.max(1, cap - 1)
+  if (limit?.levelOne) cap = 1
+  return cap as 1 | 2 | 3
+}
+
 /** Evaluated submissions on an activity (identical resubmissions counted once). */
 export const verificationTries = (m: LearnerModel, activityId: string) => m.attempts.filter((x) => x.activityId === activityId && !x.duplicate).length
 
@@ -168,7 +180,13 @@ export function recommend(m: LearnerModel, c: EngineContent): Recommendation {
       const next = integrationPath(m, c)[0]
       return { kind: 'integration', decision: 'continue_practice', title: next?.title ?? 'Integration practice', reason: `You developed “${sk}” on its own, but the original challenge still failed. This practice combines it with ${title(c, r.originObjective)} before the challenge reopens.`, action: 'Start integration practice', route: next ? `/activity/${next.id}` : `/so/${r.originObjective}`, activityId: next?.id, objective: r.originObjective, subSkill: r.subSkill }
     }
-    return { kind: 'resume', decision: 'resume_challenge', title: c.activities[r.originActivityId]?.title ?? 'Original challenge', reason: `You developed “${sk}”. Your original code is saved — resume the challenge to show you can integrate the skill.`, action: 'Resume original challenge', route: `/activity/${r.originActivityId}`, activityId: r.originActivityId, objective: r.originObjective, subSkill: r.subSkill }
+    return { kind: 'resume', decision: 'resume_challenge', title: c.activities[r.originActivityId]?.title ?? 'Original challenge', reason: r.cycleLimit ? `“${sk}” was not verified after ${m.thresholds.remediationCycles} reinforcement cycles, so CForge suggests talking with your instructor about it. Your original challenge is open again, with your saved code.` : `You developed “${sk}”. Your original code is saved — resume the challenge to show you can integrate the skill.`, action: 'Resume original challenge', route: `/activity/${r.originActivityId}`, activityId: r.originActivityId, objective: r.originObjective, subSkill: r.subSkill }
+  }
+  // R14: a Concept Playground experiment after too much help, until it is run or the next submission in that objective
+  const pg = c.sequence.filter((o) => m.objectives[o].playground).sort((x, y) => (m.objectives[y].playground!.since > m.objectives[x].playground!.since ? 1 : -1))[0]
+  if (pg) {
+    const { module, experiment } = m.objectives[pg].playground!
+    return { kind: 'playground', decision: 'interactive_demo', title: 'Concept Playground', reason: `Three of your last four successes in ${title(c, pg)} used help. A playground experiment shows the idea step by step; your next activity allows Level 1 hints only.`, action: 'Open the experiment', route: `/labs/${module}/${experiment}`, objective: pg }
   }
   if (!m.diagnostic.done && m.attempts.length === 0) {
     return { kind: 'diagnostic', decision: 'continue_practice', title: 'Interactive skill check', reason: 'CForge has no information about your current skills yet. A short hands-on check (no multiple-choice questions) finds what you already know, so you do not repeat it.', action: 'Start skill check', route: '/diagnostic' }

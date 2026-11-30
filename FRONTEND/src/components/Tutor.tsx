@@ -2,6 +2,7 @@ import { Icon } from './icons'
 import { useEffect, useState } from 'react'
 import type { ActivityDTO, HintDTO, TutorQuestion, TutorSource } from '../services/api/types'
 import { isServiceError } from '../services/errors'
+import { hintCap } from '../adaptive'
 import type { Snapshot } from '../engine/c/interpreter'
 import { askTutor, getState, noteAssist, openHint, useApp } from '../state/store'
 import { Link, Notice } from './primitives'
@@ -29,6 +30,8 @@ function AiLabel({ source }: { source?: TutorSource }) {
 export function Tutor({ a, snap, readOnly, autoHint, verifying }: { a: ActivityDTO; snap?: Snapshot; readOnly?: boolean; autoHint?: boolean; verifying?: boolean }) {
   const mode = useApp((s) => s.mode)
   const opened = useApp((s) => s.model?.pendingAssist[a.id]?.hintMax ?? 0)
+  const cap = useApp((s) => (s.model && s.content ? hintCap(s.model, s.content, a.id) : maxHintLevel(a)))
+  const limit = useApp((s) => s.model?.objectives[a.objective]?.assistanceLimit)
   const [hints, setHints] = useState<HintDTO[]>([])
   const [answer, setAnswer] = useState<{ text: string; source?: TutorSource } | null>(null)
   const [err, setErr] = useState('')
@@ -43,7 +46,7 @@ export function Tutor({ a, snap, readOnly, autoHint, verifying }: { a: ActivityD
     if (isServiceError(e) && e.status === 429) { setWait(Number(e.details?.retryAfterSec ?? 60)); return }
     setErr(isServiceError(e) && e.details?.timeout ? 'The tutor did not answer in time. Try again.' : e instanceof Error ? e.message : String(e))
   }
-  const max = verifying ? 0 : maxHintLevel(a)
+  const max = verifying ? 0 : cap
   const hard = a.difficulty === 'hard' || !!verifying
   const open = async (level: 1 | 2 | 3) => {
     if (busy) return
@@ -79,6 +82,7 @@ export function Tutor({ a, snap, readOnly, autoHint, verifying }: { a: ActivityD
       </Notice>
       <div>
         <div className="label mb-1.5">Progressive guidance</div>
+        {max > 0 && max < maxHintLevel(a) && limit && <p className="mb-2 text-sm text-ink-muted">Hints go up to level {max} for this activity, because {limit.reason}. Guidance fades as you show the skill.</p>}
         {max === 0 ? (
           <Notice tone="amber">{verifying ? 'Verification: hints, tutor questions, narration and concept references are off, so the result shows independent skill.' : 'Independent application: hints are switched off for Hard activities so your result shows independent skill.'} The visualizer and compiler messages stay available.</Notice>
         ) : (

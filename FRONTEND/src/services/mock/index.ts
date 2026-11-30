@@ -29,7 +29,7 @@ import type { AuthService, ContentService, EvaluationService, ProgressService, S
 import { computeAssistance } from '../assistance'
 import { MockDb, browserStore, hashPassword, toStudent, uuid, type KeyValueStore } from './db'
 import { hintFor, answerFor } from './tutorRules'
-import { activityAccess, buildModel, indexContent, type EngineContent } from '../../adaptive'
+import { activityAccess, buildModel, hintCap, indexContent, verificationActivity, type EngineContent } from '../../adaptive'
 import { LABS } from '../../content/labs'
 import { submissionHash } from '../submissions'
 
@@ -222,14 +222,21 @@ class MockEvaluation implements EvaluationService {
 
 class MockTutor implements TutorService {
   db: MockDb
+  private index?: EngineContent
   constructor(db: MockDb) { this.db = db }
+  /** What the engine allows on this activity now (contract T1/T2: hint cap, no help during verification). */
+  private async allowed(studentId: string, activityId: string) {
+    this.index ??= indexContent((await server()).buildCatalog())
+    const m = buildModel(this.db.events(studentId), this.index, THRESHOLDS)
+    return { cap: hintCap(m, this.index, activityId), verifying: verificationActivity(m, this.index, activityId) }
+  }
   async hint(req: HintRequest): Promise<HintResponse> {
     const student = this.db.requireStudent()
     const s = await server()
     const a = s.ACT[req.activityId]
     if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
-    const max = a.diff === 'easy' ? 3 : a.diff === 'medium' ? 2 : 0
-    if (req.level > max) this.db.fail('FORBIDDEN', a.diff === 'hard' ? 'Hints are switched off for Hard activities so the result shows independent skill.' : `Hint level ${req.level} is not available at ${a.diff} level.`, 403)
+    const { cap, verifying } = await this.allowed(student.id, a.id)
+    if (req.level > cap) this.db.fail('FORBIDDEN', verifying ? 'Hints are off during verification.' : a.diff === 'hard' ? 'Hints are switched off for Hard activities so the result shows independent skill.' : `Hint level ${req.level} is not available for this activity now.`, 403)
     const ev = req.evaluationId ? this.db.evaluations(student.id).find((e) => e.id === req.evaluationId) : undefined
     const hint = { ...hintFor(s, a, req.level, ev, req.line), source: 'rules' as const }
     const event = this.db.append(student.id, 'assist', { activityId: a.id, kind: 'hint', level: req.level, source: 'student' })
@@ -241,6 +248,7 @@ class MockTutor implements TutorService {
     const a = s.ACT[req.activityId]
     if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
     if (a.diff === 'hard') this.db.fail('FORBIDDEN', 'Tutor questions are switched off while you work on a Hard activity.', 403)
+    if ((await this.allowed(student.id, a.id)).verifying) this.db.fail('FORBIDDEN', 'Tutor questions are off during verification.', 403)
     const ev = req.evaluationId ? this.db.evaluations(student.id).find((e) => e.id === req.evaluationId) : undefined
     // a tutor question makes the try guided (proposal, Evaluation B), so it is recorded like a hint
     const event = this.db.append(student.id, 'assist', { activityId: a.id, kind: 'tutor', source: 'student' })

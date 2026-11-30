@@ -10,6 +10,7 @@
 > - **Independent (after item 7):** new `assist` kinds `tutor` (written by T2, returned as `event`), `narration` and `reference` (posted by the client); `AttemptPayload.assistance.help`; the visualizer counts only on predict activities (§4).
 > - **Item 11:** evidence records: response time (`activeMs` on E1), identical resubmissions (`submissionHash`, `duplicateOf`), opening and leaving an activity (P2), and a reset record that P5 keeps.
 > - **Item 4b:** the verification rule (§6) changes how Demonstrated Competency is reached; new fixed thresholds `verificationActivities`, `verificationMaxSubmissions`, `verificationCar`; `hardForDemonstrated` stays only for compatibility. No new endpoint and no refusal.
+> - **Item 6:** rules R4, R14 and R12 (§6); T1 refuses levels above the engine's `hintCap`; T2 refuses during verification; new fixed threshold `remediationCycles`.
 > - **Items 8 and 1:** outlined in §8; their details follow the proposal and are added before each item is built.
 
 For the backend team (Spring Boot + Supabase PostgreSQL). The frontend already runs fully against a **mock** implementation of exactly this contract (`VITE_API_MODE=mock`). Switching to your server is one line in `FRONTEND/.env`:
@@ -302,11 +303,11 @@ The lock check (step 0) runs when the request arrives. If the activity is locked
 | T2 | `POST /tutor/ask` | `TutorAskRequest` | `200 TutorAnswerDTO` | 401, 403, 404 | Workspace → AI tutor quick questions |
 
 **T1 rules:**
-- Allowed levels: Easy 1–3, Medium 1–2, Hard none. Anything else is `403`.
+- Allowed levels: up to `hintCap(model, content, activityId)` in `src/adaptive/queries.ts`, computed from the student's log with the fixed thresholds: Easy 1–3, Medium 1–2, Hard none; **none during a verification try**; **one level fewer after R4**; **Level 1 only after R14** (§6). Anything above it is `403`.
 - T1 appends an `assist` event `{ activityId, kind: "hint", level, source: "student" }`, so hint use is always recorded server-side.
 - The hint text never contains corrected code, a reference solution or an expected output. It can name the line number of the first mismatch, never that line's expected content.
 
-**T2:** answers `403` for Hard activities, because tutor questions are off while working on Hard. Like T1, it appends an `assist` event `{ activityId, kind: "tutor", source: "student" }` and returns it in `TutorAnswerDTO.event`, so a tutor question makes the try guided.
+**T2:** answers `403` for Hard activities, because tutor questions are off while working on Hard, and during a verification try (`verificationActivity()` in `queries.ts`; Table 15). Like T1, it appends an `assist` event `{ activityId, kind: "tutor", source: "student" }` and returns it in `TutorAnswerDTO.event`, so a tutor question makes the try guided.
 
 The mock tutor is rule-based (`src/services/mock/tutorRules.ts`). A future server-side AI may replace the text, but it must keep the same no-reveal rules.
 
@@ -416,6 +417,7 @@ The call is `buildModel(events, indexContent(catalog), THRESHOLDS)`.
 | `verificationActivities` | 2 | unseen activities completed independently for Independent Competency Verification |
 | `verificationMaxSubmissions` | 3 | evaluated submissions allowed on each verification activity (identical resubmissions counted once) |
 | `verificationCar` | 70 | minimum CAR (%) over the verification activities |
+| `remediationCycles` | 2 | R12: reinforcement cycles without verification before the instructor is flagged and the challenge is restored |
 | `failsToStepDown` | 2 | consecutive failures before the recommended difficulty goes down |
 | `successesToStepUp` | 2 | consecutive independent successes before it goes up |
 | `reinforceSuccesses` | 2 | independent successes on the affected sub-skill that finish reinforcement |
@@ -436,6 +438,11 @@ The backend **does not need** to compute any of this for v1. Server-side reporti
 - it is **passed** by `verificationActivities` activities of the objective that were **unseen** when it was offered (first opened or attempted after that moment), Medium or Hard with at least one Hard (**all Hard** for an integrated objective), each completed **independently** (§4) within its first `verificationMaxSubmissions` evaluated submissions, with CAR over them of at least `verificationCar` (with today's content every criterion is mandatory, so a pass already meets it);
 - an activity with more submissions, or any help, simply does not count, and another unseen activity can be used. E1 refuses nothing; the client marks tries that can still count as `context: "verification"` and turns help off for them (Table 15).
 - In API mode "unseen" relies on `activity_opened` (P2). A server that does not accept it yet makes "unseen" mean "not attempted before".
+
+**Rules R4, R14 and R12 (item 6; proposal Table 12)**, computed by the engine from the log:
+- **R4, reduce instructional assistance:** a guided success that used a level 2 or 3 hint keeps the recommended difficulty and lowers the next activity's maximum hint level by one (Easy 3 → 2, Medium 2 → 1), until the next activity of that objective is completed. (Reading chosen: one below the activity's usual maximum. The other reading, one below the level used, differs only for Easy after a level 2 hint.)
+- **R14, excessive hint dependency:** when three of the last four successes in an objective are guided, the Concept Playground experiment for that objective is recommended (until it is run or the next submission there) and the next activity allows Level 1 hints only. Integrated objectives have no playground, so only the cap applies.
+- **R12, limit remediation cycles:** after `remediationCycles` reinforcement cycles without the reinforcement being verified, the decision log flags the instructor (`instructor_consultation`), the reinforcement ends, and the interrupted challenge reopens. If it then fails again on the same sub-skill, the remediation is released (stage `released`) instead of starting another cycle, and the challenge becomes ordinary practice. **A cycle is not defined in the proposal:** CForge counts one cycle as as many reinforcement or integration submissions as the reinforcement path offers (up to 6). This is the team's reading, pending confirmation.
 
 **Primary indicators (item 7)** are computed from the same log by `primaryIndicators` in `src/adaptive/queries.ts`, exactly as the proposal's Table 22 defines them (SCR per module, independent and guided; CAR per objective; HLCR; ARC; RTA), with the provisional benchmarks of Table 23. Server-side reporting (an instructor or researcher view) should reuse that function rather than re-derive the formulas. RTA counts, as the near-transfer task, the interrupted challenge resumed after reinforcement, because CForge has no variant families yet.
 
