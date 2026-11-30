@@ -1,16 +1,19 @@
 [CmdletBinding()]
 param(
-    [string]$WorktreePath
+    [string]$WorktreePath,
+    [switch]$TutorPreview
 )
 
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($WorktreePath)) {
     $repoRoot = Split-Path -Path $PSScriptRoot -Parent
-    $WorktreePath = Join-Path (Split-Path -Path $repoRoot -Parent) 'CForge-frontend-verification'
+    $folder = 'CForge-frontend-research-aligned'
+    $WorktreePath = Join-Path (Split-Path -Path $repoRoot -Parent) $folder
 }
 $root = Split-Path $PSScriptRoot -Parent
 $WorktreePath = [IO.Path]::GetFullPath($WorktreePath)
-$pinned = '07cf0b45977706c99bd6a3b79066bcc8199cae06'
+$pinned = '72ade573bd2b11e07ff47d4ab86f582c761eed2f'
+Write-Warning 'Research-aligned frontend: formal assessment is not yet implemented; account endpoints require runtime tests.'
 
 $health = Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/health' -TimeoutSec 45
 if ($health.status -ne 'UP') { throw 'Start both backend services first.' }
@@ -55,9 +58,14 @@ Push-Location $frontend
 try {
     & npm.cmd ci
     if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
-    Write-Host 'Starting the unchanged frontend in API mode at http://localhost:5173'
-    & npm.cmd run dev -- --host localhost --port 5173 --strictPort
-    if ($LASTEXITCODE -ne 0) { throw 'Vite failed to start.' }
+    # Dev servers expose source files; only serve the checked API-mode production bundle.
+    & npm.cmd run check:bundle
+    if ($LASTEXITCODE -ne 0) { throw 'API bundle answer-leak check failed.' }
+    & npm.cmd run build
+    if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
+    Write-Host 'Starting the checked API-mode bundle at http://localhost:5173'
+    & npm.cmd run preview -- --host localhost --port 5173 --strictPort
+    if ($LASTEXITCODE -ne 0) { throw 'Vite preview failed to start.' }
 } finally {
     Pop-Location
 }

@@ -30,7 +30,7 @@ export type ISODate = string
 // ---------------------------------------------------------------- errors
 export type ApiErrorCode =
   | 'BAD_REQUEST' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'VALIDATION' | 'INTERNAL'
-  | 'EMAIL_NOT_VERIFIED' | 'EMAIL_IN_USE' | 'ALREADY_VERIFIED' | 'RATE_LIMITED'
+  | 'EMAIL_NOT_VERIFIED' | 'EMAIL_IN_USE' | 'ALREADY_VERIFIED' | 'RATE_LIMITED' | 'WRONG_PASSWORD'
 export type ApiErrorBody = { error: { code: ApiErrorCode; message: string; details?: Record<string, unknown> } }
 
 // ---------------------------------------------------------------- auth
@@ -44,7 +44,11 @@ export type SessionDTO = { token: string; expiresAt: ISODate; student: StudentDT
 // email verification (A1, A5–A8 in docs/API_CONTRACT.md)
 export type RegisterResult = { status: 'pending_verification' | 'verified'; email: string; session: SessionDTO }
 export type ResendResult = { status: 'ok' } | { status: 'rate_limited'; retryAfterSec: number }
-export type VerifyResult = { status: 'verified' | 'already_verified' | 'expired' | 'invalid' }
+/** A6. `session` (when the server sends it) signs the student in on any device; without it the student signs in. */
+/** A10: the reset link's state. */
+export type ResetResult = { status: 'ok' | 'invalid' | 'expired' }
+
+export type VerifyResult = { status: 'verified'; session?: SessionDTO } | { status: 'already_verified' | 'expired' | 'invalid' }
 
 // ---------------------------------------------------------------- content (public — never contains reference solutions or hidden test code)
 export type ModuleDTO = { id: ModuleId; title: string; stage: 1 | 2 | 3; summary: string; why: string; next: string }
@@ -111,7 +115,16 @@ export type ActivitySummaryDTO = {
   /** Sub-skill tags per test, in test order (lets the adaptive engine count sub-skill evidence). */
   testSkills: SubSkillId[][]
   checkSkills: SubSkillId[][]
+  /** Set only on the cross-module integrated challenges (Table 18). */
+  challenge?: ChallengeMeta
 }
+
+export type ChallengeCategory = 'IC-1' | 'IC-2' | 'IC-3' | 'IC-4' | 'IC-5'
+/** `requires`: objectives that must be at Applying Independently or better (R10). `recommended`: shown, not required.
+ *  `transfer`: distance from the practice items (near or far), pending instructor review. */
+export type ChallengeMeta = { category: ChallengeCategory; transfer: 'near' | 'far'; requires: ObjectiveId[]; recommended: ObjectiveId[] }
+/** Table 18. `heapRequires`: extra eligibility for the heap variants. */
+export type ChallengeCategoryDTO = { id: ChallengeCategory; title: string; requires: ObjectiveId[]; heapRequires?: ObjectiveId[]; recommended?: ObjectiveId[]; example: string }
 
 export type ActivityDTO = ActivitySummaryDTO & {
   task: string
@@ -166,6 +179,9 @@ export type CatalogDTO = {
   errorPatterns: ErrorPatternDTO[]
   activities: ActivitySummaryDTO[]
   items: ItemDTO[]
+  /** Cross-module integrated challenges IC-1 to IC-5 (Table 18), apart from the 345 activities. Optional for older servers. */
+  challenges?: ActivitySummaryDTO[]
+  challengeCategories?: ChallengeCategoryDTO[]
 }
 
 // ---------------------------------------------------------------- evaluation
@@ -180,6 +196,12 @@ export type EvaluationRequest = {
   submission: Submission
   context: AttemptContext
   remediationId?: string
+  /** Made by the browser when the student pressed the button: a repeat with the same id returns the stored result (E1 idempotency). */
+  clientRequestId?: string
+  /** When the student pressed the button, by the browser's clock (the attempt's `ts` stays the server's time). */
+  clientSubmittedAt?: ISODate
+  /** Time the activity was visible to the student since it was opened or last submitted, measured by the browser (ms). */
+  activeMs?: number
 }
 
 export type DiagnosticDTO = {
@@ -278,7 +300,9 @@ export type ItemEvaluationResponse = {
 
 // ---------------------------------------------------------------- tutor
 export type HintRequest = { activityId: string; level: 1 | 2 | 3; evaluationId?: string; line?: number }
-export type HintDTO = { level: 1 | 2 | 3; title: string; text: string }
+/** Who wrote a tutor text: the server's language model or the rule-based tutor. Missing (older servers) means rules. */
+export type TutorSource = 'ai' | 'rules'
+export type HintDTO = { level: 1 | 2 | 3; title: string; text: string; source?: TutorSource }
 export type HintResponse = { hint: HintDTO; event: ProgressEventDTO }
 export type TutorQuestion = 'now' | 'why' | 'revisit' | 'connect'
 export type TutorAskRequest = {
@@ -288,10 +312,14 @@ export type TutorAskRequest = {
   /** Current visualizer step, if any. */
   step?: { line: number; fn: string; narration: string[]; frames: number; liveHeapBlocks: number }
 }
-export type TutorAnswerDTO = { text: string; simulated: boolean }
+/** `event`: the `assist` event T2 recorded (a tutor question makes the try guided). */
+export type TutorAnswerDTO = { text: string; simulated: boolean; source?: TutorSource; event?: ProgressEventDTO }
 
 // ---------------------------------------------------------------- progress (append-only event log)
-export type AssistancePayload = { hintMax: 0 | 1 | 2 | 3; visualizerBeforePass: boolean; revealed: boolean }
+/** Help other than hints that makes a try guided (proposal, Evaluation B): a tutor question, narration, a concept reference. */
+export type AssistHelp = 'tutor' | 'narration' | 'reference'
+/** `visualizerBeforePass` is set only on predict activities (trace, memory), where the visualizer shows the answer. */
+export type AssistancePayload = { hintMax: 0 | 1 | 2 | 3; visualizerBeforePass: boolean; revealed: boolean; help?: AssistHelp[] }
 
 export type AttemptPayload = {
   evaluationId: string
@@ -316,11 +344,21 @@ export type AttemptPayload = {
   code?: string
   /** Assistance used since the previous attempt on this activity (computed from `assist` events). */
   assistance: AssistancePayload
+  /** Copied from the request (E1 idempotency; a submission queued offline keeps the time it was made). */
+  clientRequestId?: string
+  clientSubmittedAt?: ISODate
+  /** Response time: the request's `activeMs`, as measured by the browser. */
+  responseMs?: number
+  /** Normalized submission fingerprint (`submissionHash`), used to spot identical resubmissions. */
+  submissionHash?: string
+  /** Set when this submission is identical to an earlier one on the same activity: the id of that attempt event.
+   *  Identical resubmissions are counted once (proposal, Evaluation B), so the engine ignores this attempt. */
+  duplicateOf?: string
 }
 
 export type AssistPayload = {
   activityId: string
-  kind: 'hint' | 'visualizer' | 'reveal'
+  kind: 'hint' | 'visualizer' | 'reveal' | AssistHelp
   level?: 1 | 2 | 3
   source: 'student' | 'system'
 }
@@ -350,6 +388,12 @@ export type ProgressEventPayloads = {
   diagnostic_reset: Record<string, never>
   quickcheck_response: QuickCheckResponsePayload
   lab_run: { module: ModuleId; experimentId: string }
+  /** The student opened an activity (Workspace). Used for "unseen" activities and abandonment. */
+  activity_opened: { activityId: string }
+  /** The student left an activity (another page, closed tab, ended session); `activeMs` = visible time on this visit. */
+  activity_left: { activityId: string; activeMs: number }
+  /** Written by the server on Reset progress (P5): the earlier events are archived, not shown; this record stays. */
+  progress_reset: { archivedEvents: number }
 }
 export type ProgressEventType = keyof ProgressEventPayloads
 
@@ -359,7 +403,7 @@ export type ProgressEventDTO<T extends ProgressEventType = ProgressEventType> = 
 
 /** Event types a client may POST directly. `attempt`, `diagnostic_response`, `quickcheck_response` and hint
  *  `assist` events are written by the server as a side effect of /evaluations and /tutor/hints. */
-export type ClientEventType = 'assist' | 'diagnostic_completed' | 'diagnostic_reset' | 'lab_run'
+export type ClientEventType = 'assist' | 'diagnostic_completed' | 'diagnostic_reset' | 'lab_run' | 'activity_opened' | 'activity_left'
 export type ClientEventInput = { [K in ClientEventType]: { type: K; payload: ProgressEventPayloads[K] } }[ClientEventType]
 
 export type DraftDTO = { activityId: string; code: string; updatedAt: ISODate }
@@ -367,8 +411,23 @@ export type DraftDTO = { activityId: string; code: string; updatedAt: ISODate }
 export type Thresholds = {
   /** Independent passes on different Medium/Hard activities for Applying Independently. */
   indepForApplying: number
-  /** Different independent Hard passes, in addition, for Demonstrated Competency. */
+  /** Compatibility only: no longer used by the engine (the verification rule below replaced it). Servers built before
+   *  item 4b still require the key when settings are saved (P7). */
   hardForDemonstrated: number
+  /** Independent Competency Verification (Table 17, Evaluation D): unseen activities completed independently
+   *  (at least one Hard; all Hard for integrated objectives). */
+  verificationActivities: number
+  /** Evaluated submissions allowed on each verification activity (identical resubmissions counted once). */
+  verificationMaxSubmissions: number
+  /** Minimum CAR (%) over the verification activities. */
+  verificationCar: number
+  /** Reinforcement cycles (proposal Part E, steps 7–8; pending team confirmation): a round of 1–3 short activities ends
+   *  when `reinforceRoundPasses` are passed (help allowed) or `reinforceRoundMax` are attempted; then one check on an
+   *  activity the student has not seen, with no help. A failed check ends the cycle. */
+  reinforceRoundPasses: number
+  reinforceRoundMax: number
+  /** R12: failed cycles after which the instructor is flagged and the interrupted challenge is restored. */
+  remediationCycles: number
   failsToStepDown: number
   successesToStepUp: number
   /** Independent successes on the affected sub-skill that complete reinforcement. */
@@ -383,12 +442,19 @@ export type SettingsDTO = {
   theme: 'light' | 'dark'
   voice: { enabled: boolean; rate: number }
   sidebarCollapsed: boolean
-  thresholds: Thresholds
 }
 
-export const DEFAULT_THRESHOLDS: Thresholds = {
+/** The adaptive engine's thresholds: the same for every student and not editable. The server's lock check must use
+ *  exactly these values (API_CONTRACT §6). Provisional, subject to research and instructor validation. */
+export const THRESHOLDS: Readonly<Thresholds> = {
   indepForApplying: 2,
   hardForDemonstrated: 2,
+  verificationActivities: 2,
+  verificationMaxSubmissions: 3,
+  verificationCar: 70,
+  reinforceRoundPasses: 1,
+  reinforceRoundMax: 3,
+  remediationCycles: 2,
   failsToStepDown: 2,
   successesToStepUp: 2,
   reinforceSuccesses: 2,
@@ -400,5 +466,4 @@ export const DEFAULT_SETTINGS: SettingsDTO = {
   theme: 'light',
   voice: { enabled: false, rate: 1 },
   sidebarCollapsed: false,
-  thresholds: { ...DEFAULT_THRESHOLDS },
 }

@@ -17,6 +17,27 @@ export const LABS: Record<ModuleId, { title: string; intro: string; experiments:
     intro: 'Change arguments, switch between return and printf, toggle the base case — then step through and watch frames appear and disappear.',
     experiments: [
       {
+        id: 'proto', title: 'Declare before you call', so: ['1.1'], intro: 'main() calls area(). Choose how area() is announced to the compiler, and how many arguments the call passes.', observe: 'The compiler reads the file from top to bottom. A call needs a declaration above it, either the prototype or the whole definition, and it must pass the arguments that declaration lists.', predict: { q: 'The body of area() is below main, and a prototype above main announces it. Does the program compile, and what does it print?', a: 'It compiles and prints 12. The prototype tells the compiler, before main, that area takes two ints and returns an int. Choose “no prototype” to see the compiler stop at the call, or pass one argument to see it reject the call.' },
+        controls: [
+          { key: 'place', label: 'area() is announced by', type: 'select', options: [{ value: 'proto', label: 'a prototype above main (body below)' }, { value: 'above', label: 'its whole definition above main' }, { value: 'none', label: 'nothing (no prototype, body below)' }], def: 'proto' },
+          { key: 'call', label: 'the call in main', type: 'select', options: [{ value: 'two', label: 'area(3, 4)' }, { value: 'one', label: 'area(3)' }], def: 'two' },
+        ],
+        code: (v) => {
+          const body = `int area(int w, int h) {
+    return w * h;
+}
+`
+          const main = `int main(void) {
+    int a = ${v.call === 'one' ? 'area(3)' : 'area(3, 4)'};
+    printf("%d\\n", a);
+    return 0;
+}
+`
+          if (v.place === 'above') return `${H}${body}\n${main}`
+          return `${H}${v.place === 'proto' ? 'int area(int w, int h);\n\n' : ''}${main}\n${body}`
+        },
+      },
+      {
         id: 'args', title: 'Arguments in, value out', so: ['1.2', '1.3'], intro: 'Change the arguments and watch them get copied into the parameters of add().', observe: 'A new frame for add() appears with its own a and b. When it returns, the frame disappears and r receives the value.', predict: { q: 'Before you run: which variables does add() get, and what happens to them when add() returns?', a: 'add() gets its own copies a and b (and its own s). When it returns, that frame disappears and main\'s r receives the returned value.' },
         controls: [{ key: 'x', label: 'first argument', type: 'number', min: -20, max: 20, def: 4 }, { key: 'y', label: 'second argument', type: 'number', min: -20, max: 20, def: 5 }],
         code: (v) => `${H}int add(int a, int b) {
@@ -221,7 +242,40 @@ int main(void) {
     intro: 'Compare copies with addresses, pass arrays, structs and callbacks, and see exactly which box a function can change.',
     experiments: [
       {
-        id: 'copy', title: 'Copy or address?', so: ['2.1', '2.2'], intro: 'Switch addTen between receiving a copy (int) and an address (int *).', observe: 'With int, the parameter is a separate box: score in main stays the same. With int *, the arrow reaches main’s box and *p changes it.', predict: { q: 'addTen receives a copy of score. What does main print?', a: '50. The parameter x is a separate box, so changing it does not change score. With int *p the arrow reaches main\'s box and main prints 60.' },
+        id: 'value', title: 'Copies stay in the function', so: ['2.1'], intro: 'doubleIt() doubles its parameter. Choose whether it only changes its copy or returns the new value, and whether the parameter has the same name as main’s variable.', observe: 'The call copies main’s value into a new box in doubleIt’s frame. Changing that box never reaches main, even when the names match. To give main a new value, return it and store it.', predict: { q: 'doubleIt() doubles its parameter, which even has the same name as main’s score, and prints “inside: 14”. What does main print after the call?', a: 'main: 7. The parameter is a separate box in doubleIt’s frame, a copy of main’s score, even with the same name. Doubling it changes only the copy, which disappears when doubleIt returns. Choose “returns the new value” to see main store 14.' },
+        controls: [
+          { key: 'mode', label: 'doubleIt()', type: 'select', options: [{ value: 'copy', label: 'changes its copy' }, { value: 'return', label: 'returns the new value' }], def: 'copy' },
+          { key: 'same', label: 'parameter named score, like main’s variable', type: 'toggle', def: true },
+          { key: 'v', label: 'starting score', type: 'number', min: 0, max: 100, def: 7 },
+        ],
+        code: (v) => {
+          const p = v.same ? 'score' : 'x'
+          return v.mode === 'return' ? `${H}int doubleIt(int ${p}) {
+    ${p} = ${p} * 2;
+    printf("inside: %d\\n", ${p});
+    return ${p};
+}
+
+int main(void) {
+    int score = ${v.v};
+    score = doubleIt(score);
+    printf("main: %d\\n", score);
+    return 0;
+}` : `${H}void doubleIt(int ${p}) {
+    ${p} = ${p} * 2;
+    printf("inside: %d\\n", ${p});
+}
+
+int main(void) {
+    int score = ${v.v};
+    doubleIt(score);
+    printf("main: %d\\n", score);
+    return 0;
+}`
+        },
+      },
+      {
+        id: 'copy', title: 'Copy or address?', so: ['2.2'], intro: 'Switch addTen between receiving a copy (int) and an address (int *).', observe: 'With int, the parameter is a separate box: score in main stays the same. With int *, the arrow reaches main’s box and *p changes it.', predict: { q: 'addTen receives a copy of score. What does main print?', a: '50. The parameter x is a separate box, so changing it does not change score. With int *p the arrow reaches main\'s box and main prints 60.' },
         controls: [{ key: 'mode', label: 'parameter', type: 'select', options: [{ value: 'value', label: 'int x (copy)' }, { value: 'addr', label: 'int *p (address)' }], def: 'value' }, { key: 'v', label: 'starting score', type: 'number', min: 0, max: 100, def: 50 }],
         code: (v) => v.mode === 'addr' ? `${H}void addTen(int *p) {
     *p = *p + 10;

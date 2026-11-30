@@ -10,6 +10,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailSendException;
+import org.springframework.mail.SimpleMailMessage;
 import jakarta.mail.MessagingException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -177,6 +178,19 @@ public class VerificationService {
                 + "\n\nIf you did not create a CForge account, you can ignore this email.";
     }
 
+    // Callers catch MailException; never log the token.
+    void sendResetEmail(String email, String token) {
+        if (from.isBlank()) throw new MailSendException("Email delivery is not configured.");
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(FROM_NAME + " <" + from + ">");
+        message.setTo(email);
+        message.setSubject("Reset your CForge password");
+        message.setText("Reset your CForge password within one hour:\n" + frontend
+                + "/#/reset-password?token=" + token
+                + "\n\nIf you did not request this, ignore this message.");
+        mail.send(message);
+    }
+
     static String mailFailureSummary(Throwable error) {
         var pending = new java.util.ArrayDeque<Throwable>();
         var visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Throwable, Boolean>());
@@ -239,7 +253,7 @@ public class VerificationService {
     }
 
     @Transactional
-    public ObjectNode verify(JsonNode input) {
+    public UUID verify(JsonNode input) {
         JsonNode value = input.path("token");
         if (!value.isTextual() || !value.asText().matches("^[A-Za-z0-9_-]{43}$")) throw invalid();
         String hash = digest(value.asText());
@@ -260,6 +274,6 @@ public class VerificationService {
         if (!link.expires().toInstant().isAfter(Instant.now())) throw new ApiFailure(410, "BAD_REQUEST", "This verification link has expired.");
         db.update("update app.students set email_verified=true where id=?", student);
         db.update("update app.email_verifications set used_at=now() where token_hash=?", hash);
-        return json.createObjectNode().put("status", "verified");
+        return student;
     }
 }

@@ -1,7 +1,9 @@
 import { createServer } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import * as s from './content/server'
-import { activityAccess, buildModel, indexContent } from './adaptive'
+import { activityAccess, buildModel, hintCap, reinforcementCheck, verificationActivity, indexContent } from './adaptive'
+import { THRESHOLDS } from './services/api/types'
+import { submissionHash } from './services/submissions'
 import { computeAssistance } from './services/assistance'
 import { hintFor, answerFor } from './services/mock/tutorRules'
 
@@ -20,6 +22,30 @@ const contexts = ['practice', 'verification', 'remediation', 'integration', 'res
 const submissions: Record<string,string> = { code: 'code', fix: 'code', trace: 'trace', build: 'build', memory: 'memory' }
 function strings(v: unknown): boolean { return Array.isArray(v) && v.every(x => typeof x === 'string') }
 function stringMap(v: unknown): boolean { return !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(x => typeof x === 'string') }
+// Send only curated curriculum text and bounded categories, not raw code or narration.
+function safeEvaluation(ev: any): any {
+  if (!ev) return undefined
+  const d = ev.diagnosis
+  const skill = typeof d?.subSkill === 'string' && Object.prototype.hasOwnProperty.call(s.SUBSKILL, d.subSkill) ? d.subSkill : undefined
+  const pattern = typeof d?.errorPattern === 'string' && Object.prototype.hasOwnProperty.call(s.PATTERN, d.errorPattern) ? d.errorPattern : undefined
+  const line = Number.isInteger(d?.evidence?.line) && d.evidence.line > 0 && d.evidence.line < 100000 ? d.evidence.line : undefined
+  return { tests: [], diagnostics: [], diagnosis: { status: d?.status === 'none' ? 'none' : skill ? 'identified' : 'unidentified', subSkill: skill, errorPattern: pattern, evidence: { line } } }
+}
+function safeStep(step: any): string {
+  if (!step) return 'The learner has not run the visualizer. Ask them to run it and inspect a step.'
+  const line = Number.isInteger(step.line) && step.line > 0 && step.line < 100000 ? step.line : undefined
+  const n = Array.isArray(step.narration) ? step.narration.filter((v: unknown) => typeof v === 'string').slice(0, 30).join(' ') : ''
+  const categories = [
+    [/through a pointer/i, 'A write through a pointer can affect the original memory location.'],
+    [/receive copies/i, 'C parameters receive copies of arguments.'],
+    [/returns/i, 'A return value must be used or stored by the caller to affect later work.'],
+    [/reserved/i, 'The visualizer reports a memory reservation.'],
+    [/released/i, 'The visualizer reports released memory.'],
+    [/changed|wrote/i, 'The visualizer reports a memory change.'],
+  ] as const
+  return [line ? 'Current line ' + line + '.' : '', ...categories.filter(([r]) => r.test(n)).map(([, text]) => text),
+    'Ask the learner to inspect memory and compare the previous step. Do not infer a specific value or variable.'].filter(Boolean).join(' ')
+}
 function dispatch(path: string, body: any): any {
   if (path === '/catalog') return catalog
   if (path === '/activity') return s.toActivityDTO(getActivity(body.id))
@@ -34,11 +60,17 @@ function dispatch(path: string, body: any): any {
         (sub.kind === 'build' && !strings(sub.tokens)) ||
         (sub.kind === 'memory' && !stringMap(sub.cells))) invalid('Invalid submission.')
     const events = body.events
-    const access = activityAccess(buildModel(events, index, body.settings.thresholds), index, a.id)
+    const access = activityAccess(buildModel(events, index, THRESHOLDS), index, a.id)
     if (!access.allowed || access.readOnly) fail(403, 'FORBIDDEN', access.reason || 'This activity is locked.', { reason: 'ACTIVITY_LOCKED', activityId: a.id })
     const submissionNo = events.filter((e: any) => e.type === 'attempt' && e.payload.activityId === a.id).length + 1
     const evaluation = s.grade({ activity: a, submission: sub, context: req.context, submissionNo, id: randomUUID(), now: new Date().toISOString() })
+    const hash = submissionHash(sub)
+    const same = events.find((e: any) => e.type === 'attempt' && e.payload.activityId === a.id && e.payload.submissionHash === hash)
     const payload = {
+      submissionHash: hash, ...(same ? { duplicateOf: same.id } : {}),
+      ...(req.clientRequestId ? { clientRequestId: req.clientRequestId } : {}),
+      ...(req.clientSubmittedAt ? { clientSubmittedAt: req.clientSubmittedAt } : {}),
+      ...(typeof req.activeMs === 'number' && Number.isFinite(req.activeMs) && req.activeMs >= 0 ? { responseMs: Math.min(Math.round(req.activeMs), 864e5) } : {}),
       evaluationId: evaluation.id, activityId: a.id, objective: a.so, difficulty: a.diff, kind: a.kind,
       context: req.context, ...(req.remediationId ? { remediationId: req.remediationId } : {}),
       submissionNo, passed: evaluation.passed, compiled: evaluation.compiled,
@@ -69,15 +101,24 @@ function dispatch(path: string, body: any): any {
   if (path === '/hint' || path === '/ask') {
     const a = getActivity(req.activityId)
     const ev = body.evaluation
+    const model = buildModel(body.events, index, THRESHOLDS)
+    const access = activityAccess(model, index, a.id)
+    if (!access.allowed || access.readOnly) fail(403, 'FORBIDDEN', access.reason || 'This activity is locked.', { reason: 'ACTIVITY_LOCKED', activityId: a.id })
+    const verifying = verificationActivity(model, index, a.id) || reinforcementCheck(model, index, a.id)
     if (path === '/hint') {
-      const max = a.diff === 'easy' ? 3 : a.diff === 'medium' ? 2 : 0
+      const max = hintCap(model, index, a.id)
       if (!Number.isInteger(req.level) || req.level < 1 || req.level > max) fail(403, 'FORBIDDEN', 'This hint level is not available.')
-      return { hint: hintFor(s, a, req.level, ev, req.line), type: 'assist', payload: { activityId: a.id, kind: 'hint', level: req.level, source: 'student' } }
+      const line = Number.isInteger(req.line) && req.line > 0 && req.line < 100000 ? req.line : undefined
+      const safe = hintFor(s, a, req.level, safeEvaluation(ev), line)
+      return { hint: hintFor(s, a, req.level, ev, req.line), aiContext: 'Hint level ' + req.level + ': ' + safe.text, type: 'assist', payload: { activityId: a.id, kind: 'hint', level: req.level, source: 'student' } }
     }
-    if (a.diff === 'hard') fail(403, 'FORBIDDEN', 'Tutor questions are switched off for Hard activities.')
+    if (verifying || a.diff === 'hard') fail(403, 'FORBIDDEN', 'Tutor questions are off during verification, reinforcement checks and Hard activities.')
     if (!['now', 'why', 'revisit', 'connect'].includes(req.question)) invalid('Unknown tutor question.')
     if (req.step && (!strings(req.step.narration) || typeof req.step.fn !== 'string')) invalid('Invalid visualizer step.')
-    return { text: answerFor(s, a, req, ev), simulated: true }
+    const aiContext = req.question === 'now' || req.question === 'why'
+      ? (req.question === 'now' ? 'Explain the current visualizer step. ' : 'Explain the possible cause of a change. ') + safeStep(req.step)
+      : answerFor(s, a, { activityId: a.id, question: req.question }, safeEvaluation(ev))
+    return { text: answerFor(s, a, req, ev), simulated: true, aiContext, payload: { activityId: a.id, kind: 'tutor', source: 'student' } }
   }
   return fail(404, 'NOT_FOUND', 'Unknown internal endpoint.')
 }
