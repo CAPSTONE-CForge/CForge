@@ -68,7 +68,7 @@ cd FRONTEND && npm run export:content
 | Errors | Every non-2xx response has the body `ApiErrorBody`: `{ "error": { "code": "VALIDATION", "message": "Readable text shown to the student", "details": {} } }` |
 | On 401 | The client drops the token and shows the sign-in screen. |
 | On 403 `EMAIL_NOT_VERIFIED` | The client shows the Verify page and loads nothing else. |
-| CORS | Allow the frontend origin, the `Authorization` header and methods GET/POST/PUT/DELETE. Expose `Retry-After` (`Access-Control-Expose-Headers: Retry-After`) so the browser can read it on 429; the client falls back to `error.details.retryAfterSec`, then 60. |
+| CORS | Allow the frontend origin, the `Authorization` header and methods GET/POST/PUT/PATCH/DELETE (PATCH is new, for A11). Expose `Retry-After` (`Access-Control-Expose-Headers: Retry-After`) so the browser can read it on 429; the client falls back to `error.details.retryAfterSec`, then 60. |
 
 **Error codes** (`ApiErrorCode`):
 
@@ -216,7 +216,7 @@ Laboratory experiments are **bundled with the frontend** (their code is generate
 - **P2 accepts only** `assist`, `diagnostic_completed`, `diagnostic_reset` and `lab_run`. It answers `422` for `attempt`, `diagnostic_response` and `quickcheck_response`, which only the server writes, as a side effect of E1/E2.
 - **P4 (draft, item 12):** `updatedAt` is when the student last typed, by the browser's clock; drafts typed offline are sent when the browser is back online. **The newer draft wins:** if the stored draft has a later `updatedAt`, keep it and return it unchanged; the client then shows the returned code. Without `updatedAt` (older clients), the request always wins.
 - **P5** restores the new-student state: it deletes the student's events, drafts and stored evaluations, and **keeps** settings.
-- **P7:** `DEFAULT_SETTINGS` in `types.ts` is the default (theme, voice, sidebar). `SettingsDTO` has **no `thresholds`**: students cannot change the adaptive thresholds. Ignore a `thresholds` field if a client sends one, and drop any value stored earlier.
+- **P7:** `DEFAULT_SETTINGS` in `types.ts` is the default (theme, voice, sidebar). `SettingsDTO` has **no `thresholds`**: students cannot change the adaptive thresholds. For compatibility with servers that still require the field, the frontend sends `thresholds` equal to the fixed values (§6); the server must **ignore** it, never store or use it, and drop any value stored earlier.
 
 **Event envelope** (`ProgressEventDTO`):
 

@@ -23,6 +23,7 @@ import type {
   TutorAnswerDTO,
   TutorAskRequest,
 } from './types'
+import { THRESHOLDS } from './types'
 import type { AuthService, ContentService, EvaluationService, ProgressService, Services, TutorService } from '../interfaces'
 import { ApiClient, type TokenStore } from './client'
 import { isServiceError } from '../errors'
@@ -91,7 +92,8 @@ class ApiProgress implements ProgressService {
   drafts() { return this.c.request<DraftDTO[]>('GET', '/progress/drafts') }
   saveDraft(activityId: string, code: string, updatedAt?: string) { return this.c.request<DraftDTO>('PUT', `/progress/drafts/${encodeURIComponent(activityId)}`, { code, updatedAt }) }
   settings() { return this.c.request<SettingsDTO>('GET', '/me/settings') }
-  saveSettings(s: SettingsDTO) { return this.c.request<SettingsDTO>('PUT', '/me/settings', s) }
+  // servers built before thresholds were fixed still require the field: send the fixed values, which the server ignores (contract P7)
+  saveSettings(s: SettingsDTO) { return this.c.request<SettingsDTO>('PUT', '/me/settings', { ...s, thresholds: THRESHOLDS }) }
   reset() { return this.c.request<void>('DELETE', '/progress') }
 }
 

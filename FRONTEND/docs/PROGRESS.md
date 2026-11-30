@@ -413,3 +413,10 @@ All pages are on the tokens: Workspace and Visualizer, Dashboard, Learning Path,
 - **Tests:** `tests/connectivity.test.ts` (offline draft, queue and resend with the same id, refusal, server error not queued, demo idempotency and newest-wins); `e2e/connectivity.spec.ts` (browser offline → queued → back online → checked once). The stand-in backend now grades with the real grader and answers drafts.
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 128/128 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 28/28 ✔
+
+### Compatibility fixes after item 12
+- **P7 against today's backend:** the teammate's `PUT /me/settings` still requires a `thresholds` object (422 without it), so after item 4a every theme or voice change would have failed there. The API client now always sends the fixed `THRESHOLDS`; the contract says the server must ignore the field. This cannot loosen a lock, because the values are fixed. Test in `tests/thresholds.test.ts`.
+- **CORS:** A11 is `PATCH /me`, so the contract's CORS rule now includes PATCH (the teammate's config allows GET, POST, PUT, DELETE and OPTIONS today).
+- Checked read-only: the teammate's E1 and P4 handlers ignore the new extra fields (`clientRequestId`, `clientSubmittedAt`, `updatedAt`), so nothing breaks before the backend adopts them.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 129/129 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 28/28 ✔
