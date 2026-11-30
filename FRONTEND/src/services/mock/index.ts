@@ -242,7 +242,9 @@ class MockTutor implements TutorService {
     if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
     if (a.diff === 'hard') this.db.fail('FORBIDDEN', 'Tutor questions are switched off while you work on a Hard activity.', 403)
     const ev = req.evaluationId ? this.db.evaluations(student.id).find((e) => e.id === req.evaluationId) : undefined
-    return { text: answerFor(s, a, req, ev), simulated: true, source: 'rules' }
+    // a tutor question makes the try guided (proposal, Evaluation B), so it is recorded like a hint
+    const event = this.db.append(student.id, 'assist', { activityId: a.id, kind: 'tutor', source: 'student' })
+    return { text: answerFor(s, a, req, ev), simulated: true, source: 'rules', event }
   }
 }
 

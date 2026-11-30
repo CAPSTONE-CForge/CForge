@@ -7,6 +7,7 @@
 > - **Item 3:** password reset, change password and edit name: new endpoints A9–A12 (“Password and profile”), new error code `WRONG_PASSWORD`.
 > - **Item 12:** idempotent evaluation (`clientRequestId`, `clientSubmittedAt` on E1) and newest-wins drafts (`updatedAt` on P4).
 > - **Item 13:** AI tutor: `source` on tutor answers and hints, 429 on T1/T2.
+> - **Independent (after item 7):** new `assist` kinds `tutor` (written by T2, returned as `event`), `narration` and `reference` (posted by the client); `AttemptPayload.assistance.help`; the visualizer counts only on predict activities (§4).
 > - **Item 11:** evidence records: response time (`activeMs` on E1), identical resubmissions (`submissionHash`, `duplicateOf`), opening and leaving an activity (P2), and a reset record that P5 keeps.
 > - **Items 4b, 8 and 1:** outlined in §8; their details follow the proposal and are added before each item is built.
 
@@ -304,7 +305,7 @@ The lock check (step 0) runs when the request arrives. If the activity is locked
 - T1 appends an `assist` event `{ activityId, kind: "hint", level, source: "student" }`, so hint use is always recorded server-side.
 - The hint text never contains corrected code, a reference solution or an expected output. It can name the line number of the first mismatch, never that line's expected content.
 
-**T2:** answers `403` for Hard activities, because tutor questions are off while working on Hard.
+**T2:** answers `403` for Hard activities, because tutor questions are off while working on Hard. Like T1, it appends an `assist` event `{ activityId, kind: "tutor", source: "student" }` and returns it in `TutorAnswerDTO.event`, so a tutor question makes the try guided.
 
 The mock tutor is rule-based (`src/services/mock/tutorRules.ts`). A future server-side AI may replace the text, but it must keep the same no-reveal rules.
 
@@ -355,14 +356,27 @@ The server computes `AttemptPayload.assistance` from the student's events for th
 | Field | Meaning |
 |---|---|
 | `hintMax` | the highest hint level in `assist` events since the previous `attempt` on this activity |
-| `visualizerBeforePass` | an `assist` event with `kind: "visualizer"` since the previous attempt |
+| `visualizerBeforePass` | an `assist` event with `kind: "visualizer"` since the previous attempt, **on predict activities only** (`trace`, `memory`), where the visualizer shows the answer. On `code`, `fix` and `build` activities it stays `false`: the visualizer is allowed there (proposal Table 15) |
+| `help` | the distinct kinds among `tutor`, `narration` and `reference` in `assist` events since the previous attempt; leave the field out when there are none |
 | `revealed` | an `assist` event with `kind: "reveal"` at any time, **or**, for trace activities, two or more earlier failed attempts (the visualizer unlocks after two wrong tries) |
 
 The adaptive engine then treats an attempt as **independent** only if all of these hold:
 - it passed;
 - `hintMax` is 0;
 - `visualizerBeforePass` is false;
-- `revealed` is false.
+- `revealed` is false;
+- `help` is empty.
+
+This follows the proposal (Evaluation B): an independent attempt uses no hints, AI explanations, narration or concept references. The `assist` kinds:
+
+| `kind` | Written by | When |
+|---|---|---|
+| `hint` | the server, on T1 | a hint was shown |
+| `tutor` | the server, on T2 | a tutor question was answered (T2 returns the event as `event`) |
+| `narration` | the client, via P2 | voice-over or "read aloud" played on the activity (once per try) |
+| `reference` | the client, via P2 | a concept reference was opened from the activity (once per try) |
+| `visualizer` | the client, via P2 | the visualizer was opened before a correct prediction |
+| `reveal` | the client or the server | the answer was shown |
 
 Passing with hints is always **guided**.
 

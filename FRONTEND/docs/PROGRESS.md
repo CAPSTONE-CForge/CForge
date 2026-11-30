@@ -462,3 +462,17 @@ The demos have no guided activities, so guided SCR is “none yet” everywhere;
 - No demo changed; no status rule changed.
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 144/144 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 29/29 ✔
+
+### “Independent” aligned with the proposal (before item 4b)
+- **Rule (Evaluation B):** a try is independent only without hints, AI explanations, narration or concept references. New `assist` kinds, recorded on the activity and counted as guided:
+  - `tutor`: a tutor question (T2) — recorded by the server and returned with the answer, like a hint (T1);
+  - `narration`: voice-over while stepping the visualizer, or “read aloud” in the tutor — recorded once per try through the single `speak()` function;
+  - `reference`: the tutor’s “Concept reference” link or a prerequisite link in the Workspace — recorded once per try.
+  `computeAssistance` (shared with the server) adds `assistance.help`; the engine’s independence check and the indicators use it; the decision log names what was used.
+- **Visualizer (Table 15):** opening it early makes a try guided only on prediction tasks (trace, memory), where it shows the answer; on write and fix activities it is allowed. The engine and `computeAssistance` both apply this.
+- **Demos A–E re-replayed:** no change at all in statuses, recommended difficulty, verification, remediation stage, guided counts or any indicator (the demos use no help).
+- **Texts:** Workspace “What counts as independent or guided?”, the tutor panel, the voice-over tooltip, Analytics, and the disclosures (`SIMULATED_FEATURES.md`, in-app “What is simulated”). Contract §4 lists every `assist` kind and who writes it; T2 returns its `event`.
+- **Tests:** `tests/independence.test.ts` (7); a browser test that a tutor question turns the try guided.
+- **Not changed (noted for item 6):** Table 15 allows Level 1 AI guidance on Hard practice and no concept references on Hard; CForge still gives Hard no hints and shows the concept reference link (now counted as guided).
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 151/151 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 30/30 ✔

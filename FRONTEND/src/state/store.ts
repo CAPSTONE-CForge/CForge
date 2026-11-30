@@ -13,6 +13,7 @@ import type {
   SettingsDTO,
   StudentDTO,
   Submission,
+  TutorAskRequest,
   VerifyResult,
 } from '../services/api/types'
 import { DEFAULT_SETTINGS, THRESHOLDS } from '../services/api/types'
@@ -283,6 +284,22 @@ export async function openHint(activityId: string, level: 1 | 2 | 3, line?: numb
   const r = await svc().tutor.hint({ activityId, level, evaluationId: state.evaluations[activityId]?.id, line })
   pushEvents([r.event])
   return r.hint
+}
+
+/** A tutor question (T2); the server records it as assistance and returns the event. */
+export async function askTutor(req: TutorAskRequest) {
+  const r = await svc().tutor.ask(req)
+  if (r.event) pushEvents([r.event])
+  return r
+}
+
+const noting = new Set<string>()
+/** Narration or a concept reference used on an activity: recorded once per try, and it makes the try guided. */
+export function noteAssist(activityId: string, kind: 'narration' | 'reference') {
+  const key = `${activityId}|${kind}`
+  if (state.phase !== 'ready' || noting.has(key) || state.model?.pendingAssist[activityId]?.help.includes(kind)) return
+  noting.add(key)
+  void appendEvents([{ type: 'assist', payload: { activityId, kind, source: 'student' } }]).catch(() => undefined).finally(() => noting.delete(key))
 }
 
 export async function markVisualizerUsed(activityId: string) {

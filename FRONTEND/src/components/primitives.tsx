@@ -18,8 +18,8 @@ export function useRoute() {
   }, [])
   return h
 }
-export function Link({ to, children, className, title, 'data-testid': testId }: { to: string; children: ReactNode; className?: string; title?: string; 'data-testid'?: string }) {
-  return <a href={'#' + to} className={className} title={title} data-testid={testId}>{children}</a>
+export function Link({ to, children, className, title, onClick, 'data-testid': testId }: { to: string; children: ReactNode; className?: string; title?: string; onClick?: () => void; 'data-testid'?: string }) {
+  return <a href={'#' + to} className={className} title={title} onClick={onClick} data-testid={testId}>{children}</a>
 }
 
 /** Solid colour per status, for bars and dots that always sit next to a text label. */

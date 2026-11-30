@@ -300,10 +300,14 @@ export type TutorAskRequest = {
   /** Current visualizer step, if any. */
   step?: { line: number; fn: string; narration: string[]; frames: number; liveHeapBlocks: number }
 }
-export type TutorAnswerDTO = { text: string; simulated: boolean; source?: TutorSource }
+/** `event`: the `assist` event T2 recorded (a tutor question makes the try guided). */
+export type TutorAnswerDTO = { text: string; simulated: boolean; source?: TutorSource; event?: ProgressEventDTO }
 
 // ---------------------------------------------------------------- progress (append-only event log)
-export type AssistancePayload = { hintMax: 0 | 1 | 2 | 3; visualizerBeforePass: boolean; revealed: boolean }
+/** Help other than hints that makes a try guided (proposal, Evaluation B): a tutor question, narration, a concept reference. */
+export type AssistHelp = 'tutor' | 'narration' | 'reference'
+/** `visualizerBeforePass` is set only on predict activities (trace, memory), where the visualizer shows the answer. */
+export type AssistancePayload = { hintMax: 0 | 1 | 2 | 3; visualizerBeforePass: boolean; revealed: boolean; help?: AssistHelp[] }
 
 export type AttemptPayload = {
   evaluationId: string
@@ -342,7 +346,7 @@ export type AttemptPayload = {
 
 export type AssistPayload = {
   activityId: string
-  kind: 'hint' | 'visualizer' | 'reveal'
+  kind: 'hint' | 'visualizer' | 'reveal' | AssistHelp
   level?: 1 | 2 | 3
   source: 'student' | 'system'
 }

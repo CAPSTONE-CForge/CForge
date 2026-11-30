@@ -177,8 +177,9 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
     }
     if (key === 'POST /tutor/hints' || key === 'POST /tutor/ask') {
       if (tutor.busy) return fail(429, 'RATE_LIMITED', 'Too many tutor requests.', { retryAfterSec: tutor.retryAfterSec }, { 'Retry-After': String(tutor.retryAfterSec) })
-      if (key === 'POST /tutor/ask') return send(200, { text: 'Look at the frame of the function that is running now.', simulated: false, source: 'ai' })
-      const event = { id: `ev${++n}`, studentId: me.id, ts: new Date().toISOString(), schemaVersion: 1, type: 'assist', payload: { activityId: body.activityId, kind: 'hint', level: body.level, source: 'student' } }
+      const kind = key === 'POST /tutor/ask' ? 'tutor' : 'hint'
+      const event = { id: `ev${++n}`, studentId: me.id, ts: new Date().toISOString(), schemaVersion: 1, type: 'assist', payload: { activityId: body.activityId, kind, ...(kind === 'hint' ? { level: body.level } : {}), source: 'student' } }
+      if (key === 'POST /tutor/ask') return send(200, { text: 'Look at the frame of the function that is running now.', simulated: false, source: 'ai', event })
       return send(200, { hint: { level: body.level, title: 'Where to look', text: 'Read the line where the function is called.', source: 'ai' }, event })
     }
     if (key === 'GET /me/settings') return send(200, { ...DEFAULT_SETTINGS, theme: 'dark' })

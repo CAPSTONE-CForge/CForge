@@ -6,6 +6,7 @@
 import type {
   CompetencyStatus,
   Difficulty,
+  AssistHelp,
   ObjectiveId,
   ProgressEventDTO,
   SubSkillId,
@@ -26,6 +27,8 @@ import type {
 } from './types'
 
 /** Proposed by the team, NOT from the proposal: pending team confirmation (docs/PROPOSAL_EXCERPTS.md, "Proposed transitions"). */
+const HELP_LABEL: Record<AssistHelp, string> = { tutor: 'a tutor question', narration: 'narration', reference: 'a concept reference' }
+
 export const MISCONCEPTION_RULES: MisconceptionRules = { occurrencesForProbable: 2, resolveNeedsReinforcement: true }
 
 export const STATUS_RANK: Record<CompetencyStatus, number> = {
@@ -273,9 +276,10 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
       case 'assist': {
         const p = ev.payload
         if (p.kind === 'reveal') { revealed.add(p.activityId); break }
-        const cur = (pendingAssist[p.activityId] ??= { hintMax: 0, visualizer: false })
+        const cur = (pendingAssist[p.activityId] ??= { hintMax: 0, visualizer: false, help: [] })
         if (p.kind === 'hint' && p.level) cur.hintMax = Math.max(cur.hintMax, p.level) as 0 | 1 | 2 | 3
         if (p.kind === 'visualizer') cur.visualizer = true
+        if ((p.kind === 'tutor' || p.kind === 'narration' || p.kind === 'reference') && !cur.help.includes(p.kind)) cur.help.push(p.kind)
         break
       }
       case 'diagnostic_reset':
@@ -332,7 +336,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
           // Hard activities give no hints, so a slip there gets no hint and the next try can stay independent.
           const hard = content.activities[rem.originActivityId]?.difficulty === 'hard'
           if (!hard) {
-            const cur = (pendingAssist[rem.originActivityId] ??= { hintMax: 0, visualizer: false })
+            const cur = (pendingAssist[rem.originActivityId] ??= { hintMax: 0, visualizer: false, help: [] })
             cur.hintMax = Math.max(cur.hintMax, 1) as 0 | 1 | 2 | 3
           }
           log({ ts, kind: 'quick_check', objective: rem.originObjective, subSkill: rem.subSkill, activityId: rem.originActivityId, remediationId: rem.id, reason: `Quick check on “${label(rem.subSkill)}” passed, so the error looks like a slip in the ${title(rem.originObjective)} challenge, not a gap in ${title(rem.objective)}. ${hard ? 'You stay on the original challenge (Hard: no hints).' : 'You stay on the original challenge with a targeted Level 1 hint (this try now counts as guided).'}` })
@@ -349,8 +353,11 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
         seen(act.id, ts)
         const isRevealed = revealed.has(p.activityId) || p.assistance.revealed
         const hintMax = Math.max(p.assistance.hintMax, pendingAssist[p.activityId]?.hintMax ?? 0)
-        const visualizer = p.assistance.visualizerBeforePass || !!pendingAssist[p.activityId]?.visualizer
-        const independent = p.passed && hintMax === 0 && !visualizer && !isRevealed
+        // proposal, Evaluation B: independent = no hints, AI explanations, narration or concept references; the visualizer
+        // counts only on predict activities (trace, memory), where it shows the answer (Table 15 allows it elsewhere)
+        const visualizer = (act.kind === 'trace' || act.kind === 'memory') && (p.assistance.visualizerBeforePass || !!pendingAssist[p.activityId]?.visualizer)
+        const help = [...new Set([...(p.assistance.help ?? []), ...(pendingAssist[p.activityId]?.help ?? [])])]
+        const independent = p.passed && hintMax === 0 && !visualizer && !isRevealed && help.length === 0
         const a: AttemptView = { ...p, eventId: ev.id, ts, independent, guided: p.passed && !independent, duplicate: !!p.duplicateOf }
         // identical resubmissions are counted once: listed, but no new evidence (assistance opened stays pending)
         if (a.duplicate) { attempts.push(a); break }
@@ -399,7 +406,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
           if (n >= 2) revealed.add(act.id)
         }
         if (p.passed && !independent) {
-          const why = hintMax ? `hints up to level ${hintMax}` : visualizer ? 'the visualizer was used before a correct prediction' : 'the answer had been revealed'
+          const why = hintMax ? `hints up to level ${hintMax}` : visualizer ? 'the visualizer was used before a correct prediction' : help.length ? help.map((h) => HELP_LABEL[h]).join(', ') : 'the answer had been revealed'
           log({ ts, kind: 'guided_success', objective: o, activityId: act.id, reason: `Passed “${act.title}” with guidance (${why}). It counts as a guided success, not as independent competency.` })
         }
         if (independent && p.context === 'verification' && act.difficulty === 'hard') {

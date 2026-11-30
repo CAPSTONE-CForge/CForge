@@ -242,12 +242,12 @@ const rate = (n: number, d: number) => ({ n, d, pct: pct(n, d) })
 /** The five primary indicators, exactly as Table 22 of the proposal (Evaluation B) defines them.
  *  - Attempted activity: at least one evaluated submission; identical resubmissions are counted once.
  *  - Successfully completed: a submission passed every test and every mandatory concept check.
- *  - Independent: no assistance was used on the activity at all (hints, the visualizer before passing, a revealed
- *    answer); otherwise the activity is guided. Tutor questions and narration are not recorded yet, so they cannot count.
+ *  - Independent: no assistance was used on the activity at all (hints, tutor questions, narration, concept references,
+ *    and on predict activities the visualizer before passing or a revealed answer); otherwise the activity is guided.
  *  - Measurement window: everything after the last reset. */
 export function primaryIndicators(m: LearnerModel, c: EngineContent) {
   const real = m.attempts.filter((a) => !a.duplicate)
-  const assisted = (a: (typeof real)[number]) => (a.passed ? !a.independent : a.assistance.hintMax > 0 || a.assistance.visualizerBeforePass || a.assistance.revealed)
+  const assisted = (a: (typeof real)[number]) => (a.passed ? !a.independent : a.assistance.hintMax > 0 || a.assistance.visualizerBeforePass || a.assistance.revealed || !!a.assistance.help?.length)
   const acts = new Map<string, typeof real>()
   for (const a of real) (acts.get(a.activityId) ?? acts.set(a.activityId, []).get(a.activityId)!).push(a)
   const stats = [...acts].map(([id, list]) => {

@@ -39,3 +39,13 @@ test('trace task: a wrong prediction never shows the expected output', async ({ 
   await expect(page.getByTestId('feedback')).not.toContainText('21')
   await expect(page.getByTestId('viz-locked')).toContainText('unlocks after a correct prediction or two wrong tries')
 })
+
+test('a tutor question makes the try guided (proposal: independent means no AI explanations)', async ({ page }) => {
+  await registerNewStudent(page, 'Asking Student')
+  await page.goto('/#/activity/1.1-E2')
+  const bar = page.getByTestId('skill-bar')
+  await expect(bar).toContainText('This try counts as independent')
+  await page.getByRole('tab', { name: 'AI tutor (simulated)' }).click()
+  await page.getByRole('button', { name: 'What is happening now?' }).click()
+  await expect(bar).toContainText('This try counts as guided')
+})

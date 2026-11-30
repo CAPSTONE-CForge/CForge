@@ -111,7 +111,7 @@ export default function Analytics() {
             ) : <EmptyState>No attempted activities yet.</EmptyState>}
           </div>
         </div>
-        <p className="border-t border-line px-4 py-3 text-sm text-ink-muted">Independent means no hint, visualizer before passing or revealed answer on the activity. Attempts to correctness equal ARC + 1 on average. These are indicators from real counts, not grades or validated measures.</p>
+        <p className="border-t border-line px-4 py-3 text-sm text-ink-muted">Independent means no hint, tutor question, narration or concept reference on the activity, and on prediction tasks no visualizer before passing and no revealed answer. Attempts to correctness equal ARC + 1 on average. These are indicators from real counts, not grades or validated measures.</p>
       </Panel>
 
       <Panel title="Other skill indicators" aside={<span className="text-sm text-ink-muted">Observable performance, not lesson completion</span>}>

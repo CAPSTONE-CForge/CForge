@@ -7,7 +7,7 @@ import type { RunResult } from '../engine/c/interpreter'
 import { runC } from '../engine/c/interpreter'
 import { assembleProgram, firstMismatch } from '../engine/grading/harness'
 import { STATUS_LABEL, activityAccess, recommend, type Decision } from '../adaptive'
-import { appendEvents, getState, markVisualizerUsed, saveDraft, submitOrQueue, svc, useApp } from '../state/store'
+import { appendEvents, getState, markVisualizerUsed, noteAssist, saveDraft, submitOrQueue, svc, useApp } from '../state/store'
 import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
 import { Icon, Mark } from '../components/icons'
@@ -111,7 +111,7 @@ function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string;
       {isCode && <p className="mt-1 text-ink-muted">{a.tests.length} test case{a.tests.length === 1 ? '' : 's'}{a.tests.some((t) => t.hidden) ? `, ${a.tests.filter((t) => t.hidden).length} hidden` : ''}.</p>}
       <Section title="Target competencies"><ul className="list-disc space-y-1 pl-5">{a.competencies.map((c) => <li key={c}>{c}</li>)}</ul></Section>
       <Section title="Prerequisite skills">
-        <div className="flex flex-wrap gap-1">{prereqs.length ? prereqs.map((p) => <Link key={p.id} to={`/so/${p.id}`}><Pill tone="sky">SO {p.id} · {p.label}</Pill></Link>) : <span className="text-ink-muted">None — starting skill</span>}</div>
+        <div className="flex flex-wrap gap-1">{prereqs.length ? prereqs.map((p) => <Link key={p.id} to={`/so/${p.id}`} onClick={() => noteAssist(a.id, 'reference')}><Pill tone="sky">SO {p.id} · {p.label}</Pill></Link>) : <span className="text-ink-muted">None — starting skill</span>}</div>
       </Section>
       <Section title="Assistance at this level"><p className="text-ink-muted">{ASSIST[a.difficulty]}</p></Section>
       <Section title="Evaluation criteria"><ul className="list-disc space-y-1 pl-5">{a.evaluationCriteria.map((c, i) => <li key={i}>{c}</li>)}</ul></Section>
@@ -218,7 +218,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const isPredict = isTrace || a.kind === 'memory'
   const predictProgram = a.kind === 'memory' ? a.memory?.program ?? a.program ?? '' : a.program ?? ''
   const vizOpen = !isPredict || passedHere || revealed || !!ev?.passed
-  const independentNow = opened === 0 && !model.pendingAssist[a.id]?.visualizer && !revealed
+  const independentNow = opened === 0 && !(isPredict && model.pendingAssist[a.id]?.visualizer) && !revealed && !model.pendingAssist[a.id]?.help.length
   const hard = a.difficulty === 'hard'
   const readOnly = access.readOnly
   const snap = run?.snapshots[Math.min(step, (run?.snapshots.length ?? 1) - 1)]
@@ -387,7 +387,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       )}
       <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3">
         {tabNow === 'viz' && (
-          run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard} />
+          run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard} activityId={a.id} />
             : run && run.compileErrors.length ? <Notice tone="rose" title="Did not compile">Fix the compile error to visualize execution. The Compiler diagnostics tab explains where.</Notice>
             : <Notice tone="slate">Select <b>Run &amp; Visualize</b> to step through your program: call stack and frames, parameters, returned values, simulated addresses, pointer arrows, arrays, structs, heap blocks and console output. Execution is real, by CForge’s built-in C interpreter for a teaching subset of C.</Notice>
         )}
@@ -465,7 +465,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
               <Popover.Trigger asChild><button className="btn btn-ghost btn-sm w-8 px-0" aria-label="What counts as independent or guided?"><Icon name="info" size={16} /></button></Popover.Trigger>
               <Popover.Portal>
                 <Popover.Content sideOffset={6} className="z-[60] w-72 rounded-md border border-line-strong bg-surface p-3 text-sm text-ink shadow-[var(--shadow-overlay)]">
-                  <p><b>Independent:</b> you pass without hints, without opening the visualizer early and without a revealed answer.</p>
+                  <p><b>Independent:</b> you pass without hints, tutor questions, narration (voice-over or read aloud) or concept references, without opening the visualizer early on a prediction task, and without a revealed answer.</p>
                   <p className="mt-2"><b>Guided:</b> you used any of those. It is still progress, but it does not count as independent skill.</p>
                   <Popover.Arrow style={{ fill: 'var(--surface)' }} />
                 </Popover.Content>

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { ActivityDTO, HintDTO, TutorQuestion, TutorSource } from '../services/api/types'
 import { isServiceError } from '../services/errors'
 import type { Snapshot } from '../engine/c/interpreter'
-import { getState, openHint, svc, useApp } from '../state/store'
+import { askTutor, getState, noteAssist, openHint, useApp } from '../state/store'
 import { Link, Notice } from './primitives'
 import { speak } from './Visualizer'
 
@@ -60,21 +60,21 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
     if (busy) return
     setErr(''); setBusy(true)
     try {
-      const r = await svc().tutor.ask({
+      const r = await askTutor({
         activityId: a.id,
         question: q,
         evaluationId: getState().evaluations[a.id]?.id,
         step: snap ? { line: snap.line, fn: snap.fn, narration: snap.narration, frames: snap.frames.length, liveHeapBlocks: snap.heap.filter((h) => h.alive).length } : undefined,
       })
       setAnswer({ text: r.text, source: r.source })
-      speak(r.text)
+      speak(r.text, a.id)
     } catch (e) { fail(e) } finally { setBusy(false) }
   }
   const blocked = busy || wait > 0
   return (
     <div className="space-y-3 text-sm">
       <Notice tone="sky" title={mode === 'mock' ? 'AI tutor (simulated, rule-based)' : 'AI tutor'}>
-        {mode === 'mock' ? 'Explanations come from rules applied to your code, the compiler messages and the execution steps — no AI model is connected. ' : 'Text marked AI-generated comes from a language model and can be wrong. '}It never writes corrected code or shows the expected answer.
+        {mode === 'mock' ? 'Explanations come from rules applied to your code, the compiler messages and the execution steps — no AI model is connected. ' : 'Text marked AI-generated comes from a language model and can be wrong. '}It never writes corrected code or shows the expected answer. Hints, questions, read-aloud and the concept reference all make this try guided.
       </Notice>
       <div>
         <div className="label mb-1.5">Progressive guidance</div>
@@ -91,7 +91,7 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
                       <div className="mb-0.5 text-sm font-semibold">{h.title}</div>
                       <div>{h.text}</div>
                       <AiLabel source={h.source} />
-                      <button className="btn-ghost btn-sm mt-1 px-1" onClick={() => speak(h.text)}><Icon name="volume" size={14} /> Read aloud</button>
+                      <button className="btn-ghost btn-sm mt-1 px-1" onClick={() => speak(h.text, a.id)}><Icon name="volume" size={14} /> Read aloud</button>
                     </div>
                   ) : (
                     <button disabled={readOnly || blocked || (l > 1 && !hints.some((x) => x.level === l - 1) && opened < l - 1)} className="min-h-[44px] w-full p-2.5 text-left text-sm font-medium text-ink-muted disabled:opacity-40" onClick={() => open(l)}>
@@ -119,7 +119,7 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
         {busy ? 'The tutor is thinking…' : wait > 0 ? `The tutor is busy. You can ask again in ${wait} s.` : ''}
       </div>
       {err && <Notice tone="rose">{err}</Notice>}
-      <div className="text-sm text-ink-muted">Concept reference: <Link className="text-accent underline" to={`/so/${a.objective}`}>SO {a.objective} overview</Link></div>
+      <div className="text-sm text-ink-muted">Concept reference: <Link className="text-accent underline" to={`/so/${a.objective}`} onClick={() => noteAssist(a.id, 'reference')}>SO {a.objective} overview</Link></div>
     </div>
   )
 }

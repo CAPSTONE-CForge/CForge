@@ -4,6 +4,7 @@
 import type {
   ActivityKind,
   AttemptContext,
+  AssistHelp,
   AttemptPayload,
   CompetencyStatus,
   Difficulty,
@@ -176,7 +177,7 @@ export type LearnerModel = {
   /** Trace activities whose answer has been revealed (visualizer unlocked after repeated wrong tries). */
   revealed: Set<string>
   /** Assistance opened since the last attempt, per activity. */
-  pendingAssist: Record<string, { hintMax: 0 | 1 | 2 | 3; visualizer: boolean }>
+  pendingAssist: Record<string, { hintMax: 0 | 1 | 2 | 3; visualizer: boolean; help: AssistHelp[] }>
   quickCheckAnswers: { correct: number; total: number }
   labRuns: number
   misconceptions: MisconceptionRecord[]
