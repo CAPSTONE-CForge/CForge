@@ -3,6 +3,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import { buildCatalog, toActivityDTO } from '../src/content/catalog'
 import { ACT } from '../src/content/bank'
+import { grade } from '../src/engine/grading/evaluate'
 import { DEFAULT_SETTINGS } from '../src/services/api/types'
 
 type Account = { id: string; displayName: string; email: string; password: string; verified: boolean; createdAt: string }
@@ -12,6 +13,11 @@ type Link = { accountId: string; email: string; used: boolean; replaced: boolean
 export async function fakeApi(context: BrowserContext, base: string, opts: { sessionOnVerify?: boolean } = {}) {
   /** The AI tutor's state: `busy` answers 429 with Retry-After. */
   const tutor = { busy: false, retryAfterSec: 30 }
+  /** `down`: the server cannot be reached (every request fails like a dropped connection). */
+  const net = { down: false }
+  const drafts = new Map<string, { activityId: string; code: string; updatedAt: string }>()
+  const events: Record<string, unknown>[] = []
+  const graded = new Map<string, unknown>() // clientRequestId → response (E1 idempotency)
   const accounts: Account[] = []
   const links = new Map<string, Link>()
   const sessions = new Map<string, string>()
@@ -50,6 +56,7 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
   const byEmail = (email: string) => accounts.find((a) => a.email === email.toLowerCase())!
 
   await context.route(`${base}/api/v1/**`, async (route: Route) => {
+    if (net.down) return route.abort('internetdisconnected')
     const req = route.request()
     const path = new URL(req.url()).pathname.replace(/^\/api\/v1/, '')
     const key = `${req.method()} ${path}`
@@ -133,7 +140,37 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
       return send(204)
     }
     if (key === 'GET /content/catalog') return send(200, (catalog ??= buildCatalog()))
-    if (key === 'GET /progress/events' || key === 'GET /progress/drafts') return send(200, [])
+    if (key === 'GET /progress/events') return send(200, events.filter((e) => e.studentId === me.id))
+    if (key === 'GET /progress/drafts') return send(200, [...drafts.values()])
+    if (req.method() === 'PUT' && path.startsWith('/progress/drafts/')) {
+      const activityId = decodeURIComponent(path.slice('/progress/drafts/'.length))
+      const kept = drafts.get(activityId)
+      if (kept && body.updatedAt && kept.updatedAt > body.updatedAt) return send(200, kept) // the newer draft wins
+      const d = { activityId, code: body.code, updatedAt: body.updatedAt ?? new Date().toISOString() }
+      drafts.set(activityId, d)
+      return send(200, d)
+    }
+    if (key === 'POST /evaluations') {
+      const r = body as unknown as { activityId: string; submission: never; context: string; clientRequestId?: string; clientSubmittedAt?: string }
+      if (r.clientRequestId && graded.has(r.clientRequestId)) return send(200, graded.get(r.clientRequestId))
+      const a = ACT[r.activityId]
+      const submissionNo = events.filter((e) => e.type === 'attempt' && (e.payload as { activityId: string }).activityId === a.id).length + 1
+      const evaluation = grade({ activity: a, submission: r.submission, context: r.context as never, submissionNo, id: `eval${++n}`, now: new Date().toISOString() })
+      const event = {
+        id: `ev${++n}`, studentId: me.id, ts: new Date().toISOString(), schemaVersion: 1, type: 'attempt',
+        payload: {
+          evaluationId: evaluation.id, activityId: a.id, objective: a.so, difficulty: a.diff, kind: a.kind, context: r.context, submissionNo,
+          passed: evaluation.passed, compiled: evaluation.compiled, testsPassed: evaluation.tests.filter((t) => t.passed).length, testsTotal: evaluation.tests.length,
+          checksPassed: evaluation.checks.filter((c) => c.passed).length, checksTotal: evaluation.checks.length,
+          passedSkills: [], failedSkills: [], diagnosis: evaluation.diagnosis, assistance: { hintMax: 0, visualizerBeforePass: false, revealed: false },
+          clientRequestId: r.clientRequestId, clientSubmittedAt: r.clientSubmittedAt,
+        },
+      }
+      events.push(event)
+      const res = { evaluation, event }
+      if (r.clientRequestId) graded.set(r.clientRequestId, res)
+      return send(201, res)
+    }
     if (req.method() === 'GET' && path.startsWith('/content/activities/')) {
       const a = ACT[decodeURIComponent(path.slice('/content/activities/'.length))]
       return a ? send(200, toActivityDTO(a)) : fail(404, 'NOT_FOUND', 'Unknown activity.')
@@ -151,6 +188,8 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
   return {
     calls,
     tutor,
+    net,
+    drafts,
     /** An account created outside this browser (e.g. signed up on another device). */
     add,
     /** The newest unused link of this email, as the email would carry it. */

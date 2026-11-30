@@ -65,7 +65,8 @@ export interface ProgressService {
   /** Append client-originated events (assist, lab_run, diagnostic_completed, diagnostic_reset). */
   append(events: ClientEventInput[]): Promise<ProgressEventDTO[]>
   drafts(): Promise<DraftDTO[]>
-  saveDraft(activityId: string, code: string): Promise<DraftDTO>
+  /** `updatedAt`: when the student typed it (a draft typed offline is sent later). The newer draft wins; the answer is the one kept. */
+  saveDraft(activityId: string, code: string, updatedAt?: string): Promise<DraftDTO>
   settings(): Promise<SettingsDTO>
   saveSettings(s: SettingsDTO): Promise<SettingsDTO>
   /** Restore the new-student state: deletes all events and drafts. Settings are kept. */

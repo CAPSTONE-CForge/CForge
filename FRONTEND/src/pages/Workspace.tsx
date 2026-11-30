@@ -7,7 +7,7 @@ import type { RunResult } from '../engine/c/interpreter'
 import { runC } from '../engine/c/interpreter'
 import { assembleProgram, firstMismatch } from '../engine/grading/harness'
 import { STATUS_LABEL, activityAccess, recommend, type Decision } from '../adaptive'
-import { getState, markVisualizerUsed, saveDraft, submit, svc, useApp } from '../state/store'
+import { getState, markVisualizerUsed, saveDraft, submitOrQueue, svc, useApp } from '../state/store'
 import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
 import { Icon, Mark } from '../components/icons'
@@ -239,7 +239,11 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const send = async (submission: Submission) => {
     setBusy(true)
     try {
-      const out = await submit(a.id, submission)
+      const out = await submitOrQueue(a.id, submission)
+      if ('queued' in out) {
+        toast('Saved on this device', { description: 'The server cannot be reached right now. Your work will be checked as soon as the connection is back.' })
+        return
+      }
       setEv(out.evaluation)
       setDecisions(out.decisions)
       setRemOpened(out.remediationOpened)

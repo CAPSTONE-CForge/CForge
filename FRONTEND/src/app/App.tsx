@@ -2,11 +2,11 @@ import { Suspense, lazy, useEffect, useState, type CSSProperties } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import * as Toggle from '@radix-ui/react-toggle'
-import { Toaster } from 'sonner'
+import { Toaster, toast } from 'sonner'
 import { ConfirmHost } from '../components/confirm'
 import { Icon, type IconName } from '../components/icons'
 import { Link, Notice, Tip, navigate, useRoute } from '../components/primitives'
-import { boot, logout, saveSettings, useApp } from '../state/store'
+import { boot, logout, saveSettings, syncOutbox, useApp } from '../state/store'
 import { recommend } from '../adaptive'
 import Dashboard from '../pages/Dashboard'
 import LearningPathPage from '../pages/LearningPath'
@@ -113,6 +113,44 @@ function Crumbs({ parts }: { parts: string[] }) {
         ))}
       </ol>
     </nav>
+  )
+}
+
+function useOnline() {
+  const [on, setOn] = useState(() => globalThis.navigator?.onLine ?? true)
+  useEffect(() => {
+    const f = () => setOn(navigator.onLine)
+    addEventListener('online', f)
+    addEventListener('offline', f)
+    return () => { removeEventListener('online', f); removeEventListener('offline', f) }
+  }, [])
+  return on
+}
+
+/** API mode: send the work kept on this device, and say what happened to queued submissions. */
+function sync() {
+  void syncOutbox().then((r) => {
+    if (r.checked) toast.success(r.checked === 1 ? 'Your saved submission was checked' : `${r.checked} saved submissions were checked`, { description: `${r.passed} of ${r.checked} passed. Open the activity to see the feedback.` })
+    for (const x of r.refused) toast.error('A saved submission was not checked', { description: x.reason })
+  }).catch(() => undefined)
+}
+
+/** API mode: shown while the device is offline or still holds work the server does not have yet. */
+function ConnectionBar() {
+  const online = useOnline()
+  const kept = useApp((s) => s.outbox)
+  useEffect(() => {
+    sync() // leftovers from an earlier visit
+    addEventListener('online', sync)
+    return () => removeEventListener('online', sync)
+  }, [])
+  if (online && !kept.drafts && !kept.submissions) return null
+  const queued = kept.submissions ? ` ${kept.submissions} submission${kept.submissions === 1 ? '' : 's'} will be checked when the connection is back.` : ''
+  return (
+    <div role="status" data-testid="connection-bar" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-sunken px-4 py-1.5 text-sm text-ink-muted">
+      <span>{online ? 'Some of your work is saved only on this device.' : 'You are offline. Your code is saved on this device.'}{queued}</span>
+      {online && <button className="font-medium text-accent hover:underline" onClick={sync}>Send now</button>}
+    </div>
   )
 }
 
@@ -238,6 +276,7 @@ function Shell() {
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         </header>
+        {mode === 'api' && <ConnectionBar />}
         <ConfirmHost />
         <main id="main" className={`mx-auto p-4 ${wide ? 'max-w-[1800px]' : 'max-w-[1200px]'} sm:p-6`} style={wide ? { paddingBottom: 'var(--panel-space, 1.5rem)' } : undefined}>
           {parts.length > 0 && !wide && <Crumbs parts={parts} />}

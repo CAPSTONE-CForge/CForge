@@ -128,9 +128,13 @@ class MockProgress implements ProgressService {
     return list.map((e) => this.db.append(id, e.type, e.payload as never))
   }
   async drafts() { return this.db.drafts(this.db.requireStudent().id) }
-  async saveDraft(activityId: string, code: string): Promise<DraftDTO> {
-    const d = { activityId, code, updatedAt: new Date().toISOString() }
-    this.db.saveDraft(this.db.requireStudent().id, d)
+  async saveDraft(activityId: string, code: string, updatedAt = new Date().toISOString()): Promise<DraftDTO> {
+    const id = this.db.requireStudent().id
+    // contract P4: the newer draft wins
+    const kept = this.db.drafts(id).find((x) => x.activityId === activityId)
+    if (kept && kept.updatedAt > updatedAt) return kept
+    const d = { activityId, code, updatedAt }
+    this.db.saveDraft(id, d)
     return d
   }
   async settings() { return this.db.settings(this.db.requireStudent().id) }
@@ -154,6 +158,12 @@ class MockEvaluation implements EvaluationService {
     if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
     if (SUBMISSION_FOR[a.kind] !== req.submission.kind) this.db.fail('VALIDATION', `A ${a.kind} activity expects a ${SUBMISSION_FOR[a.kind]} submission.`, 422)
     const events = this.db.events(student.id)
+    // contract E1: a repeat of an already graded request (same clientRequestId) returns the stored result and records nothing
+    const repeat = req.clientRequestId ? events.find((e) => e.type === 'attempt' && e.payload.clientRequestId === req.clientRequestId) : undefined
+    if (repeat?.type === 'attempt') {
+      const evaluation = this.db.evaluations(student.id).find((e) => e.id === repeat.payload.evaluationId)
+      if (evaluation) return { evaluation, event: repeat }
+    }
     // Backend requirement (API_CONTRACT §2 E1): refuse grading for an activity that is locked for this student.
     this.index ??= indexContent(s.buildCatalog())
     const access = activityAccess(buildModel(events, this.index, THRESHOLDS), this.index, a.id)
@@ -181,6 +191,8 @@ class MockEvaluation implements EvaluationService {
       ...(evaluation.trace ? { traceAccuracy: evaluation.trace.accuracy } : {}),
       ...(req.submission.kind === 'code' ? { code: req.submission.code } : {}),
       assistance: computeAssistance(events, a.id, a.kind),
+      ...(req.clientRequestId ? { clientRequestId: req.clientRequestId } : {}),
+      ...(req.clientSubmittedAt ? { clientSubmittedAt: req.clientSubmittedAt } : {}),
     }
     const event = this.db.append(student.id, 'attempt', payload)
     this.db.saveEvaluation(student.id, evaluation)

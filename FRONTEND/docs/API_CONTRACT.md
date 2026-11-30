@@ -259,6 +259,8 @@ HTTP/1.1 403 Forbidden
 | `clientRequestId` | a UUID made by the browser when the student pressed the button. If the server already graded a request with this id for this student, it returns the stored `{ evaluation, event }` with `200` and records nothing new, so retries after a dropped connection are safe. |
 | `clientSubmittedAt` | when the student pressed the button, by the browser's clock. Store it in the attempt; `ts` stays the server's time. |
 
+Store both in the attempt payload (`AttemptPayload.clientRequestId`, `AttemptPayload.clientSubmittedAt`); the mock does. A queued submission keeps the `context` the engine gave it when the button was pressed.
+
 The lock check (step 0) runs when the request arrives. If the activity is locked by then, the usual `403` applies, and the frontend drops the queued request and shows the reason.
 
 **E1 server steps** (the mock does exactly this, in `src/services/mock/index.ts`):

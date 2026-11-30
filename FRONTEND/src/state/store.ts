@@ -5,6 +5,7 @@ import type {
   CatalogDTO,
   ClientEventInput,
   EvaluationDTO,
+  EvaluationRequest,
   ItemResponse,
   LoginRequest,
   ProgressEventDTO,
@@ -19,6 +20,8 @@ import type { Labs, Services } from '../services/interfaces'
 import { createServices } from '../services'
 import { isServiceError } from '../services/errors'
 import { announceVerified } from './verifyWatch'
+import { outbox, type OutboxData, type QueuedSubmission } from '../services/outbox'
+import { uuid } from '../services/mock/db'
 import { activityAccess, buildModel, indexContent, type Decision, type EngineContent, type LearnerModel } from '../adaptive'
 
 export type AppState = {
@@ -40,10 +43,12 @@ export type AppState = {
   model: LearnerModel | null
   /** Last evaluation per activity in this session (for the tutor and the result view). */
   evaluations: Record<string, EvaluationDTO>
+  /** API mode: work kept on this device until the server has it (drafts typed offline, queued submissions). */
+  outbox: { drafts: number; submissions: number }
 }
 
 let services: Services | undefined
-let state: AppState = { phase: 'booting', mode: 'mock', student: null, catalog: null, content: null, labs: null, events: [], drafts: {}, settings: DEFAULT_SETTINGS, model: null, evaluations: {} }
+let state: AppState = { phase: 'booting', mode: 'mock', student: null, catalog: null, content: null, labs: null, events: [], drafts: {}, settings: DEFAULT_SETTINGS, model: null, evaluations: {}, outbox: { drafts: 0, submissions: 0 } }
 const subs = new Set<() => void>()
 
 function emit() { subs.forEach((f) => f()) }
@@ -93,6 +98,14 @@ async function loadStudent(student: StudentDTO) {
     settings: ownSettings(settings),
     evaluations: {},
   })
+  if (state.mode === 'api') {
+    // drafts typed offline in an earlier visit, newer than the server's, are shown (and sent by syncOutbox)
+    const o = box().read()
+    const kept = Object.fromEntries(drafts.map((d) => [d.activityId, d.updatedAt]))
+    const newer = Object.entries(o.drafts).filter(([id, d]) => !kept[id] || kept[id] < d.updatedAt)
+    if (newer.length) set({ drafts: { ...state.drafts, ...Object.fromEntries(newer.map(([id, d]) => [id, d.code])) } })
+    counted(o)
+  }
 }
 
 export async function register(req: RegisterRequest) {
@@ -177,17 +190,78 @@ const newDecisions = (before: LearnerModel | null): Decision[] => (state.model?.
 
 export type SubmitOutcome = { evaluation: EvaluationDTO; decisions: Decision[]; remediationOpened: boolean }
 
-/** Grade a submission. The context comes from the adaptive engine; the server records the attempt. */
-export async function submit(activityId: string, submission: Submission): Promise<SubmitOutcome> {
+/** The request for a submission. The context comes from the adaptive engine; the ids make a repeat safe (contract E1). */
+function evaluationRequest(activityId: string, submission: Submission): QueuedSubmission {
   const m = state.model!
   const access = activityAccess(m, state.content!, activityId)
   if (!access.allowed || access.readOnly || !access.context) throw new Error(access.reason || 'This activity cannot be submitted right now.')
+  return { activityId, submission, context: access.context, remediationId: m.remediation?.id, clientRequestId: uuid(), clientSubmittedAt: new Date().toISOString() }
+}
+
+async function grade(req: EvaluationRequest): Promise<SubmitOutcome> {
   const before = state.model
-  const hadRemediation = !!m.remediation
-  const { evaluation, event } = await svc().evaluation.evaluate({ activityId, submission, context: access.context, remediationId: m.remediation?.id })
-  set({ evaluations: { ...state.evaluations, [activityId]: evaluation } })
+  const hadRemediation = !!state.model?.remediation
+  const { evaluation, event } = await svc().evaluation.evaluate(req)
+  set({ evaluations: { ...state.evaluations, [req.activityId]: evaluation } })
   pushEvents([event])
   return { evaluation, decisions: newDecisions(before), remediationOpened: !hadRemediation && !!state.model?.remediation }
+}
+
+/** Grade a submission; the server records the attempt. */
+export async function submit(activityId: string, submission: Submission): Promise<SubmitOutcome> {
+  return grade(evaluationRequest(activityId, submission))
+}
+
+/** Like submit, but in API mode a press the server cannot be reached for is kept on this device and sent by syncOutbox. */
+export async function submitOrQueue(activityId: string, submission: Submission): Promise<SubmitOutcome | { queued: true }> {
+  const req = evaluationRequest(activityId, submission)
+  try {
+    return await grade(req)
+  } catch (e) {
+    if (state.mode !== 'api' || !unreachable(e)) throw e
+    // the request may have reached the server before the connection dropped: the same clientRequestId makes the resend safe
+    counted(box().update((o) => { o.submissions.push(req) }))
+    return { queued: true }
+  }
+}
+
+// ---- work kept on this device while the server cannot be reached (API mode)
+const box = () => outbox(state.student!.id)
+const counted = (o: OutboxData) => set({ outbox: { drafts: Object.keys(o.drafts).length, submissions: o.submissions.length } })
+/** No answer at all (offline, connection dropped). An HTTP error is an answer. */
+const unreachable = (e: unknown) => isServiceError(e) && e.status === 0 && !e.details?.timeout
+
+export type SyncResult = { checked: number; passed: number; refused: { activityId: string; reason: string }[] }
+let syncing = false
+/** Sends the kept drafts, then the queued submissions, oldest first. Stops when the server cannot be reached; call again later. */
+export async function syncOutbox(): Promise<SyncResult> {
+  const out: SyncResult = { checked: 0, passed: 0, refused: [] }
+  if (state.mode !== 'api' || state.phase !== 'ready' || !state.student || syncing) return out
+  syncing = true
+  try {
+    for (const [id, d] of Object.entries(box().read().drafts)) {
+      try { await sendDraft(id, d.code, d.updatedAt) } catch (e) {
+        if (unreachable(e)) throw e
+        counted(box().update((o) => { delete o.drafts[id] })) // refused (e.g. an unknown activity): nothing to retry
+      }
+    }
+    for (const q of box().read().submissions) {
+      try {
+        const r = await grade(q)
+        out.checked++
+        if (r.evaluation.passed) out.passed++
+      } catch (e) {
+        if (unreachable(e)) throw e
+        out.refused.push({ activityId: q.activityId, reason: message(e) }) // e.g. the activity is locked by now
+      }
+      counted(box().update((o) => { o.submissions = o.submissions.filter((x) => x.clientRequestId !== q.clientRequestId) }))
+    }
+  } catch (e) {
+    if (!unreachable(e)) throw e
+  } finally {
+    syncing = false
+  }
+  return out
 }
 
 export async function answerItem(itemId: string, response: ItemResponse, remediationId?: string) {
@@ -217,8 +291,16 @@ export async function markVisualizerUsed(activityId: string) {
 const draftTimers = new Map<string, ReturnType<typeof setTimeout>>()
 export function saveDraft(activityId: string, code: string) {
   set({ drafts: { ...state.drafts, [activityId]: code } })
+  const updatedAt = new Date().toISOString()
+  // API mode: kept on this device until the server has it, so nothing typed offline is lost
+  if (state.mode === 'api' && state.student) counted(box().update((o) => { o.drafts[activityId] = { code, updatedAt } }))
   clearTimeout(draftTimers.get(activityId))
-  draftTimers.set(activityId, setTimeout(() => { void svc().progress.saveDraft(activityId, code).catch(() => undefined) }, 400))
+  draftTimers.set(activityId, setTimeout(() => { void sendDraft(activityId, code, updatedAt).catch(() => undefined) }, 400))
+}
+
+async function sendDraft(activityId: string, code: string, updatedAt: string) {
+  await svc().progress.saveDraft(activityId, code, updatedAt)
+  if (state.mode === 'api' && state.student) counted(box().update((o) => { if (o.drafts[activityId]?.updatedAt === updatedAt) delete o.drafts[activityId] }))
 }
 
 /** Settings saved before thresholds were fixed may still carry them: they are ignored and never sent back. */

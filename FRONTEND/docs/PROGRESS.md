@@ -402,3 +402,14 @@ All pages are on the tokens: Workspace and Visualizer, Dashboard, Learning Path,
 - Known: one new React lint *warning* in `Tutor.tsx` (the auto-opened slip hint sets state inside an effect, as before; now flagged because it also sets the busy flag).
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 122/122 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 27/27 ✔
+
+### Item 12 — connectivity
+- **Problem:** a failed draft save was ignored, so code typed while offline was lost, and "Check My Skill" without a connection only showed an error.
+- **Drafts (API mode):** every edit is also kept on this device (`src/services/outbox.ts`, per student) until the server confirms it. Drafts are sent with the time they were typed; the server keeps the newer one (contract P4). After a reload, a kept draft newer than the server's is shown.
+- **Submissions (API mode):** every evaluation carries `clientRequestId` and `clientSubmittedAt`. If the server cannot be reached (no answer at all; an HTTP error is shown as before), the press is queued on the device and the student sees "Saved on this device". When the browser is back online, or the app opens, the queue is sent oldest first; a repeat with the same id is recorded once (contract E1). A queued submission the server refuses by then (for example, now locked) is dropped and its reason shown.
+- **Status bar** under the header (API mode): "You are offline. Your code is saved on this device." plus how many submissions are waiting; while online with work still waiting, a "Send now" link.
+- The demo-mode services follow the same contract (idempotent E1, newest-wins drafts); demo mode itself never needs the queue.
+- **Known limit:** a queued submission keeps the context the engine gave it when the button was pressed.
+- **Tests:** `tests/connectivity.test.ts` (offline draft, queue and resend with the same id, refusal, server error not queued, demo idempotency and newest-wins); `e2e/connectivity.spec.ts` (browser offline → queued → back online → checked once). The stand-in backend now grades with the real grader and answers drafts.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 128/128 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 28/28 ✔

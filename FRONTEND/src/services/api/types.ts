@@ -184,6 +184,10 @@ export type EvaluationRequest = {
   submission: Submission
   context: AttemptContext
   remediationId?: string
+  /** Made by the browser when the student pressed the button: a repeat with the same id returns the stored result (E1 idempotency). */
+  clientRequestId?: string
+  /** When the student pressed the button, by the browser's clock (the attempt's `ts` stays the server's time). */
+  clientSubmittedAt?: ISODate
 }
 
 export type DiagnosticDTO = {
@@ -322,6 +326,9 @@ export type AttemptPayload = {
   code?: string
   /** Assistance used since the previous attempt on this activity (computed from `assist` events). */
   assistance: AssistancePayload
+  /** Copied from the request (E1 idempotency; a submission queued offline keeps the time it was made). */
+  clientRequestId?: string
+  clientSubmittedAt?: ISODate
 }
 
 export type AssistPayload = {
