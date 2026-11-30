@@ -399,8 +399,16 @@ export type DraftDTO = { activityId: string; code: string; updatedAt: ISODate }
 export type Thresholds = {
   /** Independent passes on different Medium/Hard activities for Applying Independently. */
   indepForApplying: number
-  /** Different independent Hard passes, in addition, for Demonstrated Competency. */
+  /** Compatibility only: no longer used by the engine (the verification rule below replaced it). Servers built before
+   *  item 4b still require the key when settings are saved (P7). */
   hardForDemonstrated: number
+  /** Independent Competency Verification (Table 17, Evaluation D): unseen activities completed independently
+   *  (at least one Hard; all Hard for integrated objectives). */
+  verificationActivities: number
+  /** Evaluated submissions allowed on each verification activity (identical resubmissions counted once). */
+  verificationMaxSubmissions: number
+  /** Minimum CAR (%) over the verification activities. */
+  verificationCar: number
   failsToStepDown: number
   successesToStepUp: number
   /** Independent successes on the affected sub-skill that complete reinforcement. */
@@ -422,6 +430,9 @@ export type SettingsDTO = {
 export const THRESHOLDS: Readonly<Thresholds> = {
   indepForApplying: 2,
   hardForDemonstrated: 2,
+  verificationActivities: 2,
+  verificationMaxSubmissions: 3,
+  verificationCar: 70,
   failsToStepDown: 2,
   successesToStepUp: 2,
   reinforceSuccesses: 2,

@@ -8,12 +8,11 @@ import { recommend } from '../src/adaptive'
 beforeAll(() => { vi.stubEnv('VITE_API_MODE', 'mock') })
 
 describe('demo scenarios A, B and E', () => {
-  it('A: strong 1.1/1.2 are verified with one Hard each, and weak 1.4 is prioritized before 1.3', async () => {
+  it('A: strong 1.1/1.2 are fast-tracked to Demonstrated by verification, and weak 1.4 is prioritized before 1.3', async () => {
     await boot()
     expect(await launchDemo('A')).toBe('/')
     const m = getState().model!
-    expect(m.objectives['1.1'].verifiedByHard).toBe(true)
-    expect(m.objectives['1.2'].verifiedByHard).toBe(true)
+    for (const o of ['1.1', '1.2'] as const) expect(m.objectives[o]).toMatchObject({ status: 'demonstrated', verification: { fastTrack: true } })
     expect(m.objectives['1.4'].status).toBe('needs_development')
     expect(recommend(m, getState().content!).objective).toBe('1.4')
   })

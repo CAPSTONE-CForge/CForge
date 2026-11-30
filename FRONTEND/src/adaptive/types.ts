@@ -100,7 +100,9 @@ export type CompetencyRecord = {
   prerequisites: ObjectiveId[]
   integrated: { resumed: number; resumedPassed: number }
   reachedApplying: boolean
-  verifiedByHard: boolean
+  /** Independent Competency Verification (R8, Table 17). `offeredAt`: reached Applying Independently, or a strong skill
+   *  check set the fast-track flag. `passedAt`: verification passed, so the status is Demonstrated Competency. */
+  verification: { offeredAt?: string; fastTrack: boolean; passedAt?: string; activities: string[] }
   diagnostic?: DiagnosticObjective
   /** Set while the objective needs reinforcement, with the reason shown to the student. */
   reinforcement: { active: boolean; reason?: string; since?: string; source?: 'remediation' | 'regression'; needed: number; achieved: number }

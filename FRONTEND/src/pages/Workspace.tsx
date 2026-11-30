@@ -6,7 +6,7 @@ import type { ActivityDTO, EvaluationDTO, Submission } from '../services/api/typ
 import type { RunResult } from '../engine/c/interpreter'
 import { runC } from '../engine/c/interpreter'
 import { assembleProgram, firstMismatch } from '../engine/grading/harness'
-import { STATUS_LABEL, activityAccess, recommend, type Decision } from '../adaptive'
+import { STATUS_LABEL, activityAccess, recommend, verificationTries, type Decision } from '../adaptive'
 import { appendEvents, getState, markVisualizerUsed, noteAssist, saveDraft, submitOrQueue, svc, useApp } from '../state/store'
 import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
@@ -210,7 +210,8 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const openDrawer = (tab: typeof drawer) => { setDrawer(tab); setSnapPoint(OPEN) }
   const o = catalog.objectives.find((x) => x.id === a.objective)!
   const rec = model.objectives[a.objective]
-  const hintMax = maxHintLevel(a)
+  const verifying = access.context === 'verification'
+  const hintMax = verifying ? 0 : maxHintLevel(a)
   const opened = model.pendingAssist[a.id]?.hintMax ?? 0
   const passedHere = model.passedActivities.has(a.id)
   const revealed = model.revealed.has(a.id)
@@ -387,11 +388,11 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       )}
       <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3">
         {tabNow === 'viz' && (
-          run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard} activityId={a.id} />
+          run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard && !verifying} activityId={a.id} />
             : run && run.compileErrors.length ? <Notice tone="rose" title="Did not compile">Fix the compile error to visualize execution. The Compiler diagnostics tab explains where.</Notice>
             : <Notice tone="slate">Select <b>Run &amp; Visualize</b> to step through your program: call stack and frames, parameters, returned values, simulated addresses, pointer arrows, arrays, structs, heap blocks and console output. Execution is real, by CForge’s built-in C interpreter for a teaching subset of C.</Notice>
         )}
-        {tabNow === 'tutor' && <Tutor a={a} snap={snap} readOnly={readOnly} autoHint={slipHere} />}
+        {tabNow === 'tutor' && <Tutor a={a} snap={snap} readOnly={readOnly} autoHint={slipHere} verifying={verifying} />}
         {tabNow === 'transcript' && (run ? <Transcript snaps={run.snapshots} step={step} setStep={(n) => { setStep(n); setRightTab('viz') }} /> : <div className="text-sm text-ink-muted">{locked ? 'The transcript appears once the visualizer is open.' : 'Run the program to generate a transcript.'}</div>)}
       </div>
     </section>
@@ -456,9 +457,9 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted lg:justify-end">
           <DiffBadge d={a.difficulty} />
           <span>{KIND_LABEL[a.kind]}</span>
-          {access.context && access.context !== 'practice' && <Pill tone="amber">{access.context === 'remediation' ? 'Reinforcement' : access.context === 'resume' ? 'Resumed challenge' : access.context === 'integration' ? 'Integration practice' : 'Verification'}</Pill>}
+          {access.context && access.context !== 'practice' && <Pill tone="amber">{access.context === 'remediation' ? 'Reinforcement' : access.context === 'resume' ? 'Resumed challenge' : access.context === 'integration' ? 'Integration practice' : `Verification · try ${verificationTries(model, a.id) + 1} of ${model.thresholds.verificationMaxSubmissions}`}</Pill>}
           <StatusPill status={rec.status} />
-          <span data-testid="hints-remaining">Hints left: {hintMax === 0 ? 'none (Hard)' : Math.max(0, hintMax - opened)}</span>
+          <span data-testid="hints-remaining">Hints left: {hintMax === 0 ? (verifying ? 'none (verification)' : 'none (Hard)') : Math.max(0, hintMax - opened)}</span>
           <span className="inline-flex items-center gap-1">
             <span className="cf-try" data-try={independentNow ? 'independent' : 'guided'}>This try counts as {independentNow ? 'independent' : 'guided'}</span>
             <Popover.Root>

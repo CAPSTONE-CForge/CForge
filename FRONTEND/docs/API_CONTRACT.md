@@ -9,7 +9,8 @@
 > - **Item 13:** AI tutor: `source` on tutor answers and hints, 429 on T1/T2.
 > - **Independent (after item 7):** new `assist` kinds `tutor` (written by T2, returned as `event`), `narration` and `reference` (posted by the client); `AttemptPayload.assistance.help`; the visualizer counts only on predict activities (§4).
 > - **Item 11:** evidence records: response time (`activeMs` on E1), identical resubmissions (`submissionHash`, `duplicateOf`), opening and leaving an activity (P2), and a reset record that P5 keeps.
-> - **Items 4b, 8 and 1:** outlined in §8; their details follow the proposal and are added before each item is built.
+> - **Item 4b:** the verification rule (§6) changes how Demonstrated Competency is reached; new fixed thresholds `verificationActivities`, `verificationMaxSubmissions`, `verificationCar`; `hardForDemonstrated` stays only for compatibility. No new endpoint and no refusal.
+> - **Items 8 and 1:** outlined in §8; their details follow the proposal and are added before each item is built.
 
 For the backend team (Spring Boot + Supabase PostgreSQL). The frontend already runs fully against a **mock** implementation of exactly this contract (`VITE_API_MODE=mock`). Switching to your server is one line in `FRONTEND/.env`:
 
@@ -411,7 +412,10 @@ The call is `buildModel(events, indexContent(catalog), THRESHOLDS)`.
 | Threshold | Value | Meaning |
 |---|---|---|
 | `indepForApplying` | 2 | independent passes on different Medium/Hard activities for Applying Independently |
-| `hardForDemonstrated` | 2 | different independent Hard passes, in addition, for Demonstrated Competency |
+| `hardForDemonstrated` | 2 | **compatibility only**, no longer used by the engine; keep accepting it in P7 until the server drops its check |
+| `verificationActivities` | 2 | unseen activities completed independently for Independent Competency Verification |
+| `verificationMaxSubmissions` | 3 | evaluated submissions allowed on each verification activity (identical resubmissions counted once) |
+| `verificationCar` | 70 | minimum CAR (%) over the verification activities |
 | `failsToStepDown` | 2 | consecutive failures before the recommended difficulty goes down |
 | `successesToStepUp` | 2 | consecutive independent successes before it goes up |
 | `reinforceSuccesses` | 2 | independent successes on the affected sub-skill that finish reinforcement |
@@ -426,6 +430,12 @@ The backend **does not need** to compute any of this for v1. Server-side reporti
 - misconception records per student × objective × signature (an error pattern, or `subskill:<id>` when none applies), with the states suspected, probable, supported and resolved. **The transitions are the team's proposal, not the proposal document's, and are pending team confirmation** (`MISCONCEPTION_RULES` in `src/adaptive/fold.ts`): suspected on a first sign or a wrong skill-check answer; probable when the signature recurs in a new submission within the objective; supported when the remediation quick check for it is failed; resolved after its reinforcement, by an independent success on an activity of that objective first opened after the reinforcement, with no recurrence since. Records never change a competency status;
 - abandonment: an activity attempted, not completed, whose last `activity_opened` / `activity_left` event is a leave after its last submission;
 - first time each activity was seen (opened or attempted), used for "unseen" activities.
+
+**Independent Competency Verification (item 4b; proposal Table 17, Evaluation D, R8).** Demonstrated Competency is reached only by passing verification, decided from facts in the log (never from the `context` a client sends):
+- verification is **offered** when the objective reaches Applying Independently, or at once when the skill check is strong for it (the fast track, which can go straight to Demonstrated);
+- it is **passed** by `verificationActivities` activities of the objective that were **unseen** when it was offered (first opened or attempted after that moment), Medium or Hard with at least one Hard (**all Hard** for an integrated objective), each completed **independently** (§4) within its first `verificationMaxSubmissions` evaluated submissions, with CAR over them of at least `verificationCar` (with today's content every criterion is mandatory, so a pass already meets it);
+- an activity with more submissions, or any help, simply does not count, and another unseen activity can be used. E1 refuses nothing; the client marks tries that can still count as `context: "verification"` and turns help off for them (Table 15).
+- In API mode "unseen" relies on `activity_opened` (P2). A server that does not accept it yet makes "unseen" mean "not attempted before".
 
 **Primary indicators (item 7)** are computed from the same log by `primaryIndicators` in `src/adaptive/queries.ts`, exactly as the proposal's Table 22 defines them (SCR per module, independent and guided; CAR per objective; HLCR; ARC; RTA), with the provisional benchmarks of Table 23. Server-side reporting (an instructor or researcher view) should reuse that function rather than re-derive the formulas. RTA counts, as the near-transfer task, the interrupted challenge resumed after reinforcement, because CForge has no variant families yet.
 
@@ -455,6 +465,6 @@ These shapes are placeholders so the backend team can see what is coming. Each i
 | Item | What changes in the API |
 |---|---|
 | 11 Evidence records | **Specified** above (P1, P2, P5, E1 step 5, §6) |
-| 4b Verification rule | E1 refuses a graded submission beyond the proposal's limit during verification (a new `details.reason`) |
+| 4b Verification rule | **Specified** in §6. No refusal: an activity with too many submissions simply stops counting toward verification |
 | 8 Integrated challenges | The catalog lists IC-1 to IC-5 (3 challenges per category) with their eligibility |
 | 1 Formal assessment | New endpoints to read the test status, start a test (form A or B assigned by the server), save responses and submit; the tutor refuses requests during an open test; researchers open the post-test |

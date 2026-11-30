@@ -476,3 +476,17 @@ The demos have no guided activities, so guided SCR is “none yet” everywhere;
 - **Not changed (noted for item 6):** Table 15 allows Level 1 AI guidance on Hard practice and no concept references on Hard; CForge still gives Hard no hints and shows the concept reference link (now counted as guided).
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 151/151 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 30/30 ✔
+
+### Item 4b — Independent Competency Verification (Table 17, Evaluation D, R8)
+- **Rule:** Demonstrated Competency is reached only by passing verification: `verificationActivities` (2) activities **unseen** when verification was offered (first opened or attempted after it), Medium or Hard with at least one Hard (**both Hard** for integrated objectives), each completed **independently** within its first `verificationMaxSubmissions` (3) evaluated submissions (identical repeats counted once), with CAR ≥ `verificationCar` (70%) over them. Decided from the log in `checkVerification` (`fold.ts`), never from the client's `context`.
+- **Offered (R8):** at Applying Independently, or at once after a strong skill check (**fast track**, which can go straight to Demonstrated as Table 17 allows). The old shortcut (strong skill check + one Hard pass ⇒ Applying, `verifiedByHard`) is gone; `CompetencyRecord.verification` replaces it.
+- **No refusal:** an activity with too many submissions, or any help, stops counting and another unseen one can be used, so no student is locked out. The planned E1 refusal was dropped from the contract.
+- **Path (R1, R15):** Applying objectives stay on the path, last, with “Verification offered…”; only Demonstrated ones are skipped. Recommendations offer verification (Hard first, then Medium; Hard only for integrated).
+- **Workspace (Table 15):** a try that can still count shows “Verification · try n of 3”; hints, tutor questions, narration and the concept reference are off; the visualizer stays (Table 15 lists it as configurable).
+- **Thresholds:** new fixed `verificationActivities`, `verificationMaxSubmissions`, `verificationCar`; `hardForDemonstrated` is kept only because the teammate's P7 validation still requires it.
+- **CAR condition:** with today's content every criterion is mandatory, so a pass already meets it; the check is in place for when supplementary criteria exist.
+- **Demos re-replayed:** **A changed:** its build now takes four recommended activities (two unseen per strong objective, Hard first), and 1.1 and 1.2 end at **Demonstrated** (were Applying); independent passes 2 → 4; 1.4 is still recommended before 1.3; the description says so. **B–E:** no change in statuses or indicators (E's H1 and H2 come after M2, so they verify every technical objective as before).
+- **Known limit:** in API mode, until the server accepts `activity_opened`, “unseen” means “not attempted before”.
+- **Tests:** `tests/verification-rule.test.ts` (5: offer and pass, seen-before, too many tries and help, identical repeats, integrated both Hard); updated fast-track and Student A tests; `e2e/verification.spec.ts`.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 156/156 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 31/31 ✔

@@ -25,7 +25,8 @@ function AiLabel({ source }: { source?: TutorSource }) {
   return source === 'ai' ? <p className="mt-1 text-xs text-ink-muted">AI-generated. It can be wrong: check it against your code and the memory visualizer.</p> : null
 }
 
-export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: Snapshot; readOnly?: boolean; autoHint?: boolean }) {
+/** `verifying`: an Independent Competency Verification try: no hints, questions, narration or references (Table 15). */
+export function Tutor({ a, snap, readOnly, autoHint, verifying }: { a: ActivityDTO; snap?: Snapshot; readOnly?: boolean; autoHint?: boolean; verifying?: boolean }) {
   const mode = useApp((s) => s.mode)
   const opened = useApp((s) => s.model?.pendingAssist[a.id]?.hintMax ?? 0)
   const [hints, setHints] = useState<HintDTO[]>([])
@@ -42,8 +43,8 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
     if (isServiceError(e) && e.status === 429) { setWait(Number(e.details?.retryAfterSec ?? 60)); return }
     setErr(isServiceError(e) && e.details?.timeout ? 'The tutor did not answer in time. Try again.' : e instanceof Error ? e.message : String(e))
   }
-  const max = maxHintLevel(a)
-  const hard = a.difficulty === 'hard'
+  const max = verifying ? 0 : maxHintLevel(a)
+  const hard = a.difficulty === 'hard' || !!verifying
   const open = async (level: 1 | 2 | 3) => {
     if (busy) return
     setErr(''); setBusy(true)
@@ -79,7 +80,7 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
       <div>
         <div className="label mb-1.5">Progressive guidance</div>
         {max === 0 ? (
-          <Notice tone="amber">Independent application: hints are switched off for Hard activities so your result shows independent skill. The visualizer and compiler messages stay available.</Notice>
+          <Notice tone="amber">{verifying ? 'Verification: hints, tutor questions, narration and concept references are off, so the result shows independent skill.' : 'Independent application: hints are switched off for Hard activities so your result shows independent skill.'} The visualizer and compiler messages stay available.</Notice>
         ) : (
           <div className="space-y-2">
             {([1, 2, 3] as const).filter((l) => l <= max).map((l) => {
@@ -107,7 +108,7 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
       <div>
         <div className="label mb-1.5">Ask the tutor</div>
         {hard ? (
-          <p className="text-sm text-ink-muted">Tutor questions are off while you work on a Hard activity. After a failed submission you will see which sub-skill to look at.</p>
+          <p className="text-sm text-ink-muted">Tutor questions are off while you work on {verifying ? 'a verification activity' : 'a Hard activity'}. After a failed submission you will see which sub-skill to look at.</p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {QUESTIONS.map((q) => <button key={q.id} className="btn-outline btn-sm min-h-[44px]" disabled={blocked} onClick={() => ask(q.id)}>{q.label}</button>)}
@@ -119,7 +120,7 @@ export function Tutor({ a, snap, readOnly, autoHint }: { a: ActivityDTO; snap?: 
         {busy ? 'The tutor is thinking…' : wait > 0 ? `The tutor is busy. You can ask again in ${wait} s.` : ''}
       </div>
       {err && <Notice tone="rose">{err}</Notice>}
-      <div className="text-sm text-ink-muted">Concept reference: <Link className="text-accent underline" to={`/so/${a.objective}`} onClick={() => noteAssist(a.id, 'reference')}>SO {a.objective} overview</Link></div>
+      {!verifying && <div className="text-sm text-ink-muted">Concept reference: <Link className="text-accent underline" to={`/so/${a.objective}`} onClick={() => noteAssist(a.id, 'reference')}>SO {a.objective} overview</Link></div>}
     </div>
   )
 }

@@ -67,7 +67,7 @@ function emptyRecord(id: ObjectiveId, prereqs: ObjectiveId[]): CompetencyRecord 
     prerequisites: prereqs,
     integrated: { resumed: 0, resumedPassed: 0 },
     reachedApplying: false,
-    verifiedByHard: false,
+    verification: { fastTrack: false, activities: [] },
     reinforcement: { active: false, needed: 0, achieved: 0 },
     reinforcementHistory: [],
   }
@@ -132,24 +132,52 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
     return { total: rs.length, answered: answered.length, correct, skipped: rs.length - answered.length, strong: answered.length >= 2 && correct === answered.length }
   }
 
-  const computeStatus = (o: ObjectiveId): CompetencyStatus => {
+  /** Independent Competency Verification (Table 17, Evaluation D), decided from facts in the log, never from `context`:
+   *  unseen activities (first opened or attempted after verification was offered), each completed independently within
+   *  the allowed evaluated submissions, at least one Hard (all Hard for integrated objectives), and CAR at the threshold. */
+  const checkVerification = (o: ObjectiveId, ts: string) => {
+    const v = objectives[o].verification
+    if (!v.offeredAt || v.passedAt) return
+    const integrated = content.objectives[o].kind === 'integrated'
+    const per = new Map<string, AttemptView[]>()
+    for (const a of byObjective[o]) (per.get(a.activityId) ?? per.set(a.activityId, []).get(a.activityId)!).push(a)
+    const qualifying: AttemptView[] = []
+    for (const [id, list] of per) {
+      const act = content.activities[id]
+      if (act.difficulty === 'easy' || (integrated && act.difficulty !== 'hard') || !(firstSeen.get(id)! > v.offeredAt)) continue
+      const first = list.findIndex((a) => a.passed)
+      if (first >= 0 && first < T.verificationMaxSubmissions && list[first].independent) qualifying.push(list[first])
+    }
+    const hard = qualifying.filter((a) => a.difficulty === 'hard').length
+    // CAR over the qualifying submissions; with today's content every criterion is mandatory, so a pass already meets it
+    const applicable = qualifying.reduce((t, a) => t + Math.max(content.activities[a.activityId].testSkills.length + content.activities[a.activityId].checkSkills.length, a.testsTotal + a.checksTotal, 1), 0)
+    const car = applicable ? (qualifying.reduce((t, a) => t + a.testsPassed + a.checksPassed, 0) / applicable) * 100 : 0
+    if (qualifying.length < T.verificationActivities || hard < (integrated ? T.verificationActivities : 1) || car < T.verificationCar) return
+    v.passedAt = ts
+    v.activities = qualifying.map((a) => a.activityId)
+    log({ ts, kind: 'verification', objective: o, reason: `Independent Competency Verification passed for ${title(o)}: ${qualifying.length} activities you had not seen before (${hard} Hard), completed without help within ${T.verificationMaxSubmissions} submissions each.` })
+  }
+
+  const computeStatus = (o: ObjectiveId, ts: string): CompetencyStatus => {
     const rec = objectives[o]
     const at = byObjective[o]
     const indepMH = new Set(at.filter((a) => a.independent && a.difficulty !== 'easy').map((a) => a.activityId))
-    const indepH = new Set(at.filter((a) => a.independent && a.difficulty === 'hard').map((a) => a.activityId))
     const diag = rec.diagnostic
+    checkVerification(o, ts)
     let st: CompetencyStatus
-    if (indepH.size >= T.hardForDemonstrated && indepMH.size >= T.indepForApplying) st = 'demonstrated'
-    else if (indepMH.size >= T.indepForApplying || (diag?.strong && indepH.size >= 1)) st = 'applying'
+    if (rec.verification.passedAt) st = 'demonstrated'
+    else if (indepMH.size >= T.indepForApplying) st = 'applying'
     else {
       // No single response changes a status by itself: at least two pieces of evidence are needed.
       const evidence = at.length + (diag?.answered ?? 0)
       const anySuccess = at.some((a) => a.passed) || (diag?.correct ?? 0) > 0
       st = evidence < 2 ? 'not_assessed' : anySuccess ? 'developing' : 'needs_development'
     }
-    if (STATUS_RANK[st] >= 3) {
-      rec.reachedApplying = true
-      if (st === 'applying' && indepMH.size < T.indepForApplying) rec.verifiedByHard = true
+    if (STATUS_RANK[st] >= 3) rec.reachedApplying = true
+    // R8: verification is offered once the objective reaches Applying Independently
+    if (st === 'applying' && !rec.verification.offeredAt) {
+      rec.verification.offeredAt = ts
+      log({ ts, kind: 'verification', objective: o, reason: `${title(o)} reached Applying Independently. Independent Competency Verification is offered: ${T.verificationActivities} activities you have not seen (at least one Hard${content.objectives[o].kind === 'integrated' ? '; both Hard for an integrated objective' : ''}), without any help, within ${T.verificationMaxSubmissions} submissions each.` })
     }
     return rec.reinforcement.active ? 'needs_reinforcement' : st
   }
@@ -158,7 +186,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
     for (const o of content.sequence) {
       const rec = objectives[o]
       rec.diagnostic = diagFor(o)
-      const next = computeStatus(o)
+      const next = computeStatus(o, ts)
       if (next !== rec.status) {
         log({ ts, kind: 'status_change', objective: o, reason: `${title(o)}: ${STATUS_LABEL[rec.status]} → ${STATUS_LABEL[next]}${why(o) ? ` (${why(o)})` : ''}.` })
         rec.status = next
@@ -312,7 +340,12 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
         const pct = n ? c / n : 0
         assistance = pct < 0.4 ? 'full' : pct < 0.75 ? 'moderate' : 'light'
         const strong = content.sequence.filter((o) => diagFor(o)?.strong)
-        log({ ts, kind: 'diagnostic', reason: `Skill check finished: ${c} of ${n} answered items correct. Starting points were set per objective; nothing was marked as mastered.${strong.length ? ` Strong evidence in ${strong.map((o) => `SO ${o}`).join(', ')}: one independent Hard activity can verify each.` : ''}` })
+        log({ ts, kind: 'diagnostic', reason: `Skill check finished: ${c} of ${n} answered items correct. Starting points were set per objective; nothing was marked as mastered.${strong.length ? ` Strong evidence in ${strong.map((o) => `SO ${o}`).join(', ')}: verification is offered at once (fast track), so you do not repeat easier activities.` : ''}` })
+        // R8 fast track: a strong skill check offers verification before Applying Independently; passing it goes straight to Demonstrated
+        for (const o of strong) {
+          const v = objectives[o].verification
+          if (!v.offeredAt) { v.offeredAt = ts; v.fastTrack = true }
+        }
         refreshStatuses(ts, () => 'skill check')
         break
       }
@@ -408,9 +441,6 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
         if (p.passed && !independent) {
           const why = hintMax ? `hints up to level ${hintMax}` : visualizer ? 'the visualizer was used before a correct prediction' : help.length ? help.map((h) => HELP_LABEL[h]).join(', ') : 'the answer had been revealed'
           log({ ts, kind: 'guided_success', objective: o, activityId: act.id, reason: `Passed “${act.title}” with guidance (${why}). It counts as a guided success, not as independent competency.` })
-        }
-        if (independent && p.context === 'verification' && act.difficulty === 'hard') {
-          log({ ts, kind: 'verification', objective: o, activityId: act.id, reason: `Independent Hard success after strong skill-check evidence verifies ${title(o)} without repeating easier activities.` })
         }
 
         // ---- remediation progress

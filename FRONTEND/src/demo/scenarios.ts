@@ -74,10 +74,10 @@ export const DEMOS: Demo[] = [
   {
     id: 'A',
     title: 'Personalized skill development',
-    summary: 'The skill check shows strong 1.1 and 1.2 but a weak 1.4. One independent Hard activity verifies each strong skill (no repeating easy work), and 1.4 is then prioritized before 1.3.',
+    summary: 'The skill check shows strong 1.1 and 1.2 but a weak 1.4. Verification is offered at once (fast track): two activities the student had not seen, one Hard at least, completed without help, take each strong skill straight to Demonstrated Competency (no repeating easy work). 1.4 is then prioritized before 1.3.',
     build: async (s, p) => {
       await diagnostic(s, { '1.1': 'right', '1.2': 'right', '1.4': 'wrong' })
-      for (let i = 0; i < 2; i++) { const r = recommended(); await submit(r.activityId!, correctSubmission(s.ACT[r.activityId!])); p(i + 1, 2) }
+      for (let i = 0; i < 4; i++) { const r = recommended(); await submit(r.activityId!, correctSubmission(s.ACT[r.activityId!])); p(i + 1, 4) }
       return '/'
     },
   },

@@ -93,17 +93,19 @@ describe('diagnostic sets starting points only', () => {
     expect(m.objectives['1.1'].diagnostic?.strong).toBe(true)
     expect(m.objectives['1.1'].recommendedDifficulty).toBe('hard')
   })
-  it('strong evidence lets one independent Hard activity verify a skill (the “already knows addition” case)', async () => {
+  it('strong evidence fast-tracks verification: two unseen activities (one Hard) go straight to Demonstrated (Table 17)', async () => {
     const st = await newStudent()
     await answerDiagnostic(st, { '1.1': 'right' })
     const rec = recommend(await st.model(), st.content)
     expect(rec.kind).toBe('verification')
     expect(st.content.activities[rec.activityId!].difficulty).toBe('hard')
     await submit(st, rec.activityId!)
+    expect(await status(st, '1.1')).not.toBe('demonstrated') // one activity is not enough
+    await submit(st, recommend(await st.model(), st.content).activityId!)
     const m = await st.model()
-    expect(m.objectives['1.1'].status).toBe('applying')
-    expect(m.objectives['1.1'].verifiedByHard).toBe(true)
-    expect(m.decisions.some((d) => d.kind === 'verification')).toBe(true)
+    expect(m.objectives['1.1'].status).toBe('demonstrated')
+    expect(m.objectives['1.1'].verification).toMatchObject({ fastTrack: true, activities: expect.arrayContaining([rec.activityId]) })
+    expect(m.decisions.some((d) => d.kind === 'verification' && /passed/.test(d.reason))).toBe(true)
   })
   it('“I haven’t learned this yet” is not evidence of a weakness', async () => {
     const st = await newStudent()
@@ -116,11 +118,10 @@ describe('paths differ by student', () => {
   it('Student A (knows 1.1/1.2, weak 1.4) works on 1.4 before 1.3; Student B (weak 1.1/1.2) starts with foundations', async () => {
     const A = await newStudent('Student A')
     await answerDiagnostic(A, { '1.1': 'right', '1.2': 'right', '1.4': 'wrong' })
-    await submit(A, recommend(await A.model(), A.content).activityId!) // verifies 1.1
-    await submit(A, recommend(await A.model(), A.content).activityId!) // verifies 1.2
+    for (let i = 0; i < 4; i++) await submit(A, recommend(await A.model(), A.content).activityId!) // verifies 1.1, then 1.2 (two unseen each)
     const mA = await A.model()
-    expect(mA.objectives['1.1'].status).toBe('applying')
-    expect(mA.objectives['1.2'].status).toBe('applying')
+    expect(mA.objectives['1.1'].status).toBe('demonstrated')
+    expect(mA.objectives['1.2'].status).toBe('demonstrated')
     expect(recommend(mA, A.content).objective).toBe('1.4')
     const pathA = learningPath(mA, A.content)
     expect(pathA.find((p) => p.objective === '1.4')!.priority).toBeLessThan(pathA.find((p) => p.objective === '1.3')!.priority!)

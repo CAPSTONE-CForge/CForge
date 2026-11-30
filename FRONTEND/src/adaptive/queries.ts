@@ -101,14 +101,28 @@ export function activityAccess(m: LearnerModel, c: EngineContent, activityId: st
     return { allowed: false, readOnly: true, context: null, reason: r.stage === 'resume' ? 'Resume your original challenge first.' : `Finish the integration practice for ${sk} first.` }
   }
   if (!isUnlocked(m, c, a.objective)) return { allowed: false, readOnly: true, context: null, reason: lockReason(m, c, a.objective) }
-  return { allowed: true, readOnly: false, context: contextFor(m, a), reason: '' }
+  return { allowed: true, readOnly: false, context: contextFor(m, c, a), reason: '' }
 }
 
-function contextFor(m: LearnerModel, a: EngineActivity): AttemptContext {
-  const rec = m.objectives[a.objective]
-  if (a.difficulty === 'hard' && rec?.diagnostic?.strong && STATUS_RANK[rec.status] < 3) return 'verification'
-  return 'practice'
+function contextFor(m: LearnerModel, c: EngineContent, a: EngineActivity): AttemptContext {
+  return verificationActivity(m, c, a.id) ? 'verification' : 'practice'
 }
+
+/** Verification is offered (R8) and not passed yet. */
+export const inVerification = (m: LearnerModel, o: ObjectiveId) => !!m.objectives[o]?.verification.offeredAt && !m.objectives[o].verification.passedAt
+
+/** Can this activity still count toward verification? Unseen when verification was offered, Medium or Hard (Hard only for
+ *  integrated objectives), not passed, and fewer than the allowed evaluated submissions so far. The engine decides
+ *  Demonstrated from the log; this only tells the student which tries count. */
+export function verificationActivity(m: LearnerModel, c: EngineContent, activityId: string): boolean {
+  const a = c.activities[activityId]
+  if (!a || !inVerification(m, a.objective) || a.difficulty === 'easy' || (c.objectives[a.objective].kind === 'integrated' && a.difficulty !== 'hard')) return false
+  const seen = m.firstSeen.get(activityId)
+  if (seen && seen <= m.objectives[a.objective].verification.offeredAt!) return false
+  return !m.passedActivities.has(activityId) && verificationTries(m, activityId) < m.thresholds.verificationMaxSubmissions
+}
+/** Evaluated submissions on an activity (identical resubmissions counted once). */
+export const verificationTries = (m: LearnerModel, activityId: string) => m.attempts.filter((x) => x.activityId === activityId && !x.duplicate).length
 
 /** Next activity for an objective at a difficulty: fresh first, then previously failed, avoiding revealed traces. */
 export function pickActivity(m: LearnerModel, c: EngineContent, o: ObjectiveId, diff?: Difficulty, exclude?: string): EngineActivity | undefined {
@@ -129,12 +143,13 @@ export function pickActivity(m: LearnerModel, c: EngineContent, o: ObjectiveId, 
   return (c.byObjective[o] ?? []).find((a) => a.id !== exclude)
 }
 
-const PRIORITY: Record<string, number> = { needs_reinforcement: 0, needs_development: 1, developing: 2, not_assessed: 3 }
+const PRIORITY: Record<string, number> = { needs_reinforcement: 0, needs_development: 1, developing: 2, not_assessed: 3, applying: 4 }
 
-/** Objectives in the order this student should work on them (weakest unlocked skill first). */
+/** Objectives in the order this student should work on them (R1: weakest unlocked skill first). Demonstrated objectives
+ *  are skipped (R15); Applying Independently comes last, for verification (R8). */
 export function prioritizedObjectives(m: LearnerModel, c: EngineContent): ObjectiveId[] {
   return c.sequence
-    .filter((o) => isUnlocked(m, c, o) && !atLeastApplying(m, o))
+    .filter((o) => isUnlocked(m, c, o) && statusOf(m, o) !== 'demonstrated')
     .sort((x, y) => (PRIORITY[statusOf(m, x)] ?? 9) - (PRIORITY[statusOf(m, y)] ?? 9) || Number(c.objectives[x].kind === 'integrated') - Number(c.objectives[y].kind === 'integrated') || c.sequence.indexOf(x) - c.sequence.indexOf(y))
 }
 
@@ -159,25 +174,35 @@ export function recommend(m: LearnerModel, c: EngineContent): Recommendation {
     return { kind: 'diagnostic', decision: 'continue_practice', title: 'Interactive skill check', reason: 'CForge has no information about your current skills yet. A short hands-on check (no multiple-choice questions) finds what you already know, so you do not repeat it.', action: 'Start skill check', route: '/diagnostic' }
   }
   const [o] = prioritizedObjectives(m, c)
-  if (!o) return { kind: 'done', decision: 'integrated_challenge', title: 'Every unlocked objective is at Applying Independently or higher', reason: 'Keep the skills sharp with Hard integrated challenges; they check transfer to unfamiliar problems.', action: 'Open integrated challenges', route: '/integrated' }
+  if (!o) return { kind: 'done', decision: 'integrated_challenge', title: 'Every unlocked objective is demonstrated', reason: 'Keep the skills sharp with Hard integrated challenges; they check transfer to unfamiliar problems.', action: 'Open integrated challenges', route: '/integrated' }
   const rec = m.objectives[o]
   const obj = c.objectives[o]
-  const verification = !!rec.diagnostic?.strong && !atLeastApplying(m, o) && obj.kind === 'technical'
-  const a = pickActivity(m, c, o, verification ? 'hard' : undefined)
-  const diff = verification ? 'hard' : rec.recommendedDifficulty
+  // R8: verification is offered at Applying Independently, or earlier on the skill-check fast track
+  const verification = inVerification(m, o) && (rec.status === 'applying' || rec.verification.fastTrack)
+  const left = verification ? m.thresholds.verificationActivities - (c.byObjective[o] ?? []).filter((x) => m.passedActivities.has(x.id) && (m.firstSeen.get(x.id) ?? '') > rec.verification.offeredAt!).length : 0
+  const a = verification ? verificationPick(m, c, o) : pickActivity(m, c, o)
+  const diff = verification ? a?.difficulty ?? 'hard' : rec.recommendedDifficulty
   let reason: string
   let kind: Recommendation['kind'] = obj.kind === 'integrated' ? 'integrated' : 'practice'
   let decision: Recommendation['decision'] = obj.kind === 'integrated' ? 'integrated_challenge' : 'continue_practice'
   if (verification) {
     kind = 'verification'
     decision = 'increase_difficulty'
-    reason = `The skill check suggests you already understand ${obj.title.toLowerCase()}. One independent Hard activity can verify it, so you do not repeat easier activities.`
+    reason = `${rec.verification.fastTrack && rec.status !== 'applying' ? `The skill check suggests you already understand ${obj.title.toLowerCase()}.` : `You apply ${obj.title.toLowerCase()} independently.`} Verify it: ${Math.max(1, left)} more ${left === 1 ? 'activity' : 'activities'} you have not seen, at least one Hard${obj.kind === 'integrated' ? ' (all Hard here)' : ''}, with no help and at most ${m.thresholds.verificationMaxSubmissions} submissions each. Passing it marks the objective Demonstrated Competency.`
   } else if (rec.status === 'needs_reinforcement') reason = `${title(c, o)} needs reinforcement: ${rec.reinforcement.reason ?? 'recent attempts were unsuccessful'}. Dependent objectives stay locked until it is reinforced.`
   else if (obj.kind === 'integrated') reason = `You have the prerequisite skills for this integrated objective. It combines ${obj.prereqs.map((p) => `SO ${p}`).join(', ')} in one problem.`
   else if (rec.status === 'needs_development') reason = `${rec.diagnostic && rec.diagnostic.correct < rec.diagnostic.answered ? 'The skill check' : 'Your recent attempts'} showed gaps in ${obj.title.toLowerCase()}, and later skills build on it. It comes first, at ${diff} level with more guidance.`
   else if (rec.status === 'developing') reason = `You have ${rec.successes} successful attempt(s) in ${title(c, o)}, but not yet ${m.thresholds.indepForApplying} independent successes on different Medium or Hard activities. Recommended level: ${diff}.`
   else reason = `This is the next skill in the sequence and its prerequisites are in place. Starting at ${diff} level.`
   return { kind, decision, title: a?.title ?? obj.title, reason, action: verification ? 'Verify this skill' : 'Continue learning', route: a ? `/activity/${a.id}` : `/so/${o}`, activityId: a?.id, objective: o }
+}
+
+/** An unseen verification activity: Hard first while no Hard one has been verified, then Medium (Hard only for integrated). */
+function verificationPick(m: LearnerModel, c: EngineContent, o: ObjectiveId): EngineActivity | undefined {
+  const open = (c.byObjective[o] ?? []).filter((a) => verificationActivity(m, c, a.id))
+  const offered = m.objectives[o].verification.offeredAt!
+  const hardDone = (c.byObjective[o] ?? []).some((a) => a.difficulty === 'hard' && m.passedActivities.has(a.id) && (m.firstSeen.get(a.id) ?? '') > offered)
+  return open.find((a) => a.difficulty === 'hard' && !m.firstSeen.has(a.id)) ?? (hardDone ? open.find((a) => !m.firstSeen.has(a.id)) : undefined) ?? open[0]
 }
 
 export type PathEntry = { objective: ObjectiveId; status: LearnerModel['objectives'][ObjectiveId]['status']; unlocked: boolean; skipped: boolean; difficulty: Difficulty; priority: number | null; reason: string }
@@ -188,12 +213,14 @@ export function learningPath(m: LearnerModel, c: EngineContent): PathEntry[] {
   return c.sequence.map((o) => {
     const rec = m.objectives[o]
     const unlocked = isUnlocked(m, c, o)
-    const skipped = atLeastApplying(m, o)
+    const skipped = rec.status === 'demonstrated' // R15
     const reason = !unlocked
       ? lockReason(m, c, o)
       : skipped
-        ? `${rec.verifiedByHard ? 'Verified by an independent Hard activity' : 'Already applied independently'} — skipped; it is revisited only if later work shows a weakness.`
-        : rec.status === 'needs_reinforcement'
+        ? `Demonstrated: verification passed${rec.verification.fastTrack ? ' on the skill-check fast track' : ''} — skipped; it is revisited only if later work shows a weakness.`
+        : inVerification(m, o) && (rec.status === 'applying' || rec.verification.fastTrack)
+          ? `Verification offered: ${m.thresholds.verificationActivities} activities you have not seen, at least one Hard, with no help.`
+          : rec.status === 'needs_reinforcement'
           ? `Reinforcement needed: ${rec.reinforcement.reason ?? ''}`
           : 'Open for practice.'
     return { objective: o, status: rec.status, unlocked, skipped, difficulty: rec.recommendedDifficulty, priority: order.indexOf(o) >= 0 ? order.indexOf(o) + 1 : null, reason }
