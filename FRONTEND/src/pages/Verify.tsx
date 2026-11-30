@@ -13,7 +13,7 @@ import { AuthFrame } from './Auth'
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
-function Card({ icon, title, children }: { icon: 'mail' | 'check' | 'info' | 'close'; title: string; children: ReactNode }) {
+export function Card({ icon, title, children }: { icon: 'mail' | 'check' | 'info' | 'close'; title: string; children: ReactNode }) {
   return (
     <main id="main" className="mx-auto max-w-md px-4 pb-12 pt-6 sm:pt-12">
       <section className="auth-enter cf-panel space-y-5 p-6 sm:p-8">

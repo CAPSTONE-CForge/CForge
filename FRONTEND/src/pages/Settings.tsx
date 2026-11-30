@@ -4,6 +4,7 @@ import { askConfirm } from '../components/confirm'
 import { navigate } from '../components/primitives'
 import { Callout, PageHeader } from '../components/ui'
 import { SimulatedDisclosure } from './Simulated'
+import { ChangePassword, NameEditor } from './Account'
 import { DEMOS, launchDemo } from '../demo/scenarios'
 
 const SECTIONS = [
@@ -54,10 +55,11 @@ export default function Settings() {
             <h2 id="h-profile" tabIndex={-1} className="mb-2.5 px-1 text-lg font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent">Profile</h2>
             <div className="cf-panel space-y-4 p-5">
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[15px]">
-                <dt className="text-ink-muted">Name</dt><dd>{student.displayName}</dd>
+                <dt className="text-ink-muted">Name</dt><dd><NameEditor name={student.displayName} /></dd>
                 <dt className="text-ink-muted">Email</dt><dd>{student.email}</dd>
               </dl>
-              <button className="btn btn-outline btn-sm" onClick={() => void logout()}>Sign out</button>
+              <ChangePassword />
+              <div><button className="btn btn-outline btn-sm" onClick={() => void logout()}>Sign out</button></div>
             </div>
           </section>
 

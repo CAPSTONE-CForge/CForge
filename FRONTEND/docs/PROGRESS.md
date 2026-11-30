@@ -372,3 +372,13 @@ All pages are on the tokens: Workspace and Visualizer, Dashboard, Learning Path,
 - No demo changes: the fixed values equal the old defaults.
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 111/111 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 21/21 ✔
+
+### Item 3 — password reset, confirm password, edit name, change password
+- **Create account** asks for the password twice ("Confirm password"); a mismatch is caught in the browser.
+- **Forgot password** (API mode only; demo mode sends no email): "Forgot password?" on the Sign in tab opens `#/forgot-password`, which always answers the same way whether or not the account exists. The emailed link opens `#/reset-password?token=…`: new password twice, then the sign-in page says "Password changed. Sign in with your new password." Used, replaced, garbled and expired links explain themselves and offer a new link.
+- **Settings → Profile:** edit the name in place (Esc cancels) and change the password (current password needed; a wrong one shows under its field and does not sign the student out). Both work in demo mode too.
+- **Services:** `requestPasswordReset`, `resetPassword`, `updateName`, `changePassword` in both modes; the API client gains `PATCH`. Contract A9–A12 and `WRONG_PASSWORD` (422, never 401) were drafted first.
+- **Tests:** `tests/account.test.ts` (demo services; API answer mapping), `e2e/account.spec.ts` (5 flows, both modes; the stand-in backend in `e2e/fakeApi.ts` now answers A9–A12). Sign-up helpers fill the confirm field.
+- **Screenshots:** `docs/ui/v2-account/` (`ui-shots/account.spec.ts`); `docs/ui/v2-verify/` regenerated (the Sign in tab now shows "Forgot password?").
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 117/117 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 26/26 ✔

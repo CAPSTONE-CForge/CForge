@@ -16,6 +16,7 @@ import type {
   RegisterRequest,
   RegisterResult,
   ResendResult,
+  ResetResult,
   SessionDTO,
   VerifyResult,
   SettingsDTO,
@@ -75,6 +76,29 @@ class MockAuth implements AuthService {
   async verifyEmail(): Promise<VerifyResult> { return { status: 'already_verified' } }
   async getVerificationStatus() { return { verified: true } }
   async changePendingEmail(): Promise<ResendResult> { return this.db.fail('ALREADY_VERIFIED', 'This email address is already verified.', 409) }
+  // demo mode sends no email, so there is no reset link (the app does not offer it in demo mode)
+  async requestPasswordReset(): Promise<ResendResult> { return this.db.fail('VALIDATION', 'Password reset needs email, which demo mode does not send.', 422) }
+  async resetPassword(): Promise<ResetResult> { return { status: 'invalid' } }
+  async updateName(displayName: string): Promise<StudentDTO> {
+    const name = displayName.trim()
+    if (!name || name.length > 60) this.db.fail('VALIDATION', 'Enter a name with 1 to 60 characters.', 422)
+    const acc = this.account()
+    acc.displayName = name
+    this.db.saveAccounts(this.db.accounts().map((a) => (a.id === acc.id ? acc : a)))
+    return toStudent(acc)
+  }
+  async changePassword(currentPassword: string, newPassword: string) {
+    const acc = this.account()
+    if ((await hashPassword(currentPassword, acc.salt)) !== acc.passwordHash) this.db.fail('WRONG_PASSWORD', 'Your current password is not correct.', 422)
+    if (newPassword.length < 8) this.db.fail('VALIDATION', 'Use a new password with at least 8 characters.', 422)
+    acc.salt = uuid()
+    acc.passwordHash = await hashPassword(newPassword, acc.salt)
+    this.db.saveAccounts(this.db.accounts().map((a) => (a.id === acc.id ? acc : a)))
+  }
+  private account() {
+    const id = this.db.requireStudent().id
+    return this.db.accounts().find((a) => a.id === id)!
+  }
 }
 
 class MockContent implements ContentService {

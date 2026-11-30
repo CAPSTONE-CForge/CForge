@@ -2,6 +2,7 @@ import { Icon } from '../components/icons'
 import { Suspense, lazy, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { login, register, useApp } from '../state/store'
 import { Callout } from '../components/ui'
+import { navigate, useRoute } from '../components/primitives'
 
 // loaded only on wide screens, so phones never download the interpreter for a preview they do not see
 const AuthPreview = lazy(() => import('./AuthPreview'))
@@ -20,16 +21,21 @@ function useDesktop() {
 const POINTS = ['Finds the exact skill that is weak.', 'Shows memory step by step.', 'Moves on only when you can do it on your own.']
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-type Field = 'name' | 'email' | 'password'
+type Field = 'name' | 'email' | 'password' | 'confirm'
 
 export default function AuthPage() {
   const mode = useApp((s) => s.mode)
   const note = useApp((s) => s.authNote)
   const desktop = useDesktop()
-  const [tab, setTab] = useState<'register' | 'login'>(note ? 'login' : 'register')
+  const route = useRoute()
+  // #/sign-in opens the Sign in tab (links back from the password pages)
+  const [tab, setTab] = useState<'register' | 'login'>(note || route === '/sign-in' ? 'login' : 'register')
+  // keep the address at #/ so the app opens on the Dashboard after signing in
+  useEffect(() => { if (route === '/sign-in') history.replaceState(null, '', '#/') }, [route])
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
   const [show, setShow] = useState(false)
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
   const [err, setErr] = useState('')
@@ -40,12 +46,13 @@ export default function AuthPage() {
   if (!EMAIL.test(email.trim())) problems.email = 'Enter your email address, for example name@example.com.'
   if (!password) problems.password = reg ? 'Choose a password with at least 8 characters.' : 'Enter your password.'
   else if (reg && password.length < 8) problems.password = 'Use at least 8 characters.'
+  if (reg && confirm !== password) problems.confirm = 'Enter the same password again.'
   const shown = (f: Field) => (touched[f] ? problems[f] : undefined)
   const blur = (f: Field) => setTouched((t) => ({ ...t, [f]: true }))
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
-    setTouched({ name: true, email: true, password: true })
+    setTouched({ name: true, email: true, password: true, confirm: true })
     setErr('')
     if (Object.keys(problems).length) return
     setBusy(true)
@@ -98,12 +105,20 @@ export default function AuthPage() {
                   <button type="button" className="btn btn-ghost btn-sm absolute right-1 top-1/2 -translate-y-1/2 px-2 text-accent" aria-controls="auth-password" aria-pressed={show} title={show ? 'Hide password' : 'Show password'} onClick={() => setShow((v) => !v)}>{show ? 'Hide' : 'Show'}</button>
                 </span>
                 {err1('password')}
+                {!reg && mode === 'api' && <button type="button" className="mt-2 text-sm font-medium text-accent hover:underline" onClick={() => navigate('/forgot-password')}>Forgot password?</button>}
                 {reg && (
                   <ul id="pw-rule" className="mt-1.5 text-sm text-ink-muted" aria-label="Requirements">
                     <li className={long ? 'text-ok' : ''}><span aria-hidden className="mr-0.5 inline-flex w-4 justify-center align-middle">{long ? <Icon name="check" size={14} /> : <span className="h-2.5 w-2.5 rounded-full border border-current" />}</span> At least 8 characters<span className="sr-only">{long ? ', done' : ', not yet'}</span></li>
                   </ul>
                 )}
               </div>
+              {reg && (
+                <div>
+                  <label htmlFor="auth-confirm" className="label">Confirm password</label>
+                  <input id="auth-confirm" className="input mt-1" type={show ? 'text' : 'password'} value={confirm} onChange={(e) => { setConfirm(e.target.value); setErr('') }} onBlur={() => blur('confirm')} autoComplete="new-password" required aria-invalid={!!shown('confirm')} aria-describedby={shown('confirm') ? 'confirm-err' : undefined} />
+                  {err1('confirm')}
+                </div>
+              )}
               {err && <div role="alert"><Callout tone="error">{err}</Callout></div>}
               <button type="submit" className="btn btn-primary min-h-[44px] w-full transition-transform active:translate-y-px" disabled={busy}>{busy ? 'Please wait…' : reg ? 'Create my account' : 'Sign in'}</button>
             </form>

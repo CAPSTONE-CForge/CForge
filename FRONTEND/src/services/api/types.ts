@@ -30,7 +30,7 @@ export type ISODate = string
 // ---------------------------------------------------------------- errors
 export type ApiErrorCode =
   | 'BAD_REQUEST' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'VALIDATION' | 'INTERNAL'
-  | 'EMAIL_NOT_VERIFIED' | 'EMAIL_IN_USE' | 'ALREADY_VERIFIED' | 'RATE_LIMITED'
+  | 'EMAIL_NOT_VERIFIED' | 'EMAIL_IN_USE' | 'ALREADY_VERIFIED' | 'RATE_LIMITED' | 'WRONG_PASSWORD'
 export type ApiErrorBody = { error: { code: ApiErrorCode; message: string; details?: Record<string, unknown> } }
 
 // ---------------------------------------------------------------- auth
@@ -45,6 +45,9 @@ export type SessionDTO = { token: string; expiresAt: ISODate; student: StudentDT
 export type RegisterResult = { status: 'pending_verification' | 'verified'; email: string; session: SessionDTO }
 export type ResendResult = { status: 'ok' } | { status: 'rate_limited'; retryAfterSec: number }
 /** A6. `session` (when the server sends it) signs the student in on any device; without it the student signs in. */
+/** A10: the reset link's state. */
+export type ResetResult = { status: 'ok' | 'invalid' | 'expired' }
+
 export type VerifyResult = { status: 'verified'; session?: SessionDTO } | { status: 'already_verified' | 'expired' | 'invalid' }
 
 // ---------------------------------------------------------------- content (public — never contains reference solutions or hidden test code)

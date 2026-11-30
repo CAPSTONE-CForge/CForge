@@ -24,6 +24,7 @@ import Analytics from '../pages/Analytics'
 import Settings from '../pages/Settings'
 import AuthPage from '../pages/Auth'
 import { VerifyLanding, VerifyPage } from '../pages/Verify'
+import { ForgotPasswordPage, ResetPasswordPage } from '../pages/Account'
 import type { ModuleId, ObjectiveId } from '../services/api/types'
 
 type NavItem = { to: string; label: string; icon: IconName }
@@ -73,6 +74,9 @@ function Screen() {
   if (phase === 'error') return <div className="mx-auto mt-20 max-w-lg p-4"><Notice tone="rose" title="CForge could not start">{error} Reload the page; if it keeps happening, check your connection and try again.</Notice></div>
   // API mode only: the emailed link works signed in or not, and stays mounted while it loads the app (so it runs once)
   if (mode === 'api' && route.startsWith('/verify-email')) return <VerifyLanding key={route} token={new URLSearchParams(route.split('?')[1] ?? '').get('token') ?? ''} />
+  // API mode only (demo mode sends no email): the reset link and the page that asks for one work signed in or not
+  if (mode === 'api' && route.startsWith('/reset-password')) return <ResetPasswordPage key={route} token={new URLSearchParams(route.split('?')[1] ?? '').get('token') ?? ''} />
+  if (mode === 'api' && route === '/forgot-password') return <ForgotPasswordPage />
   if (phase === 'loading') return loading
   // while unverified, every other route shows the Verify page
   if (phase === 'signed_out') return <AuthPage />

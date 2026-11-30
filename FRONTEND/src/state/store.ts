@@ -159,6 +159,17 @@ export async function logout() {
   set({ phase: 'signed_out', student: null, events: [], drafts: {}, evaluations: {}, model: null })
 }
 
+export async function updateName(displayName: string) {
+  set({ student: await svc().auth.updateName(displayName) })
+}
+
+/** A reset ends every session of the student, so this browser signs out too and the sign-in page says why. */
+export async function resetPassword(token: string, newPassword: string) {
+  const r = await svc().auth.resetPassword(token, newPassword)
+  if (r.status === 'ok') set({ phase: 'signed_out', student: null, events: [], drafts: {}, evaluations: {}, model: null, authNote: 'Password changed. Sign in with your new password.' })
+  return r.status
+}
+
 function pushEvents(list: ProgressEventDTO[]) {
   if (list.length) set({ events: [...state.events, ...list] })
 }

@@ -15,6 +15,7 @@ import type {
   RegisterRequest,
   RegisterResult,
   ResendResult,
+  ResetResult,
   VerifyResult,
   SessionDTO,
   SettingsDTO,
@@ -56,6 +57,21 @@ class ApiAuth implements AuthService {
   }
   getVerificationStatus() { return this.c.request<{ verified: boolean }>('GET', '/auth/verification-status') }
   changePendingEmail(newEmail: string) { return this.sent(this.c.request<void>('PUT', '/auth/pending-email', { email: newEmail })) }
+  requestPasswordReset(email: string) { return this.sent(this.c.request<void>('POST', '/auth/password/forgot', { email })) }
+  async resetPassword(token: string, newPassword: string): Promise<ResetResult> {
+    try {
+      await this.c.request<void>('POST', '/auth/password/reset', { token, newPassword })
+      // the server ends every session of this student, this browser's included
+      this.c.tokens.set(null)
+      return { status: 'ok' }
+    } catch (e) {
+      if (isServiceError(e) && e.status === 410) return { status: 'expired' }
+      if (isServiceError(e) && (e.status === 400 || e.status === 404)) return { status: 'invalid' }
+      throw e
+    }
+  }
+  updateName(displayName: string) { return this.c.request<StudentDTO>('PATCH', '/me', { displayName }) }
+  changePassword(currentPassword: string, newPassword: string) { return this.c.request<void>('PUT', '/auth/password', { currentPassword, newPassword }) }
 }
 
 class ApiContent implements ContentService {

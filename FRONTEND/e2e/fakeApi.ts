@@ -1,5 +1,5 @@
 // A stand-in backend for browser tests in API mode: Playwright answers /api/v1/* itself, so no server or email is involved.
-// Follows docs/API_CONTRACT.md for auth and verification (A1-A8); protected data answers 403 EMAIL_NOT_VERIFIED until verified.
+// Follows docs/API_CONTRACT.md for auth, verification, password and profile (A1-A12); protected data answers 403 EMAIL_NOT_VERIFIED until verified.
 import type { BrowserContext, Route } from '@playwright/test'
 import { buildCatalog } from '../src/content/catalog'
 import { DEFAULT_SETTINGS } from '../src/services/api/types'
@@ -12,6 +12,7 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
   const accounts: Account[] = []
   const links = new Map<string, Link>()
   const sessions = new Map<string, string>()
+  const resets = new Map<string, { accountId: string; used: boolean; expiresAt: number }>()
   const sent: Record<string, number[]> = {}
   const calls: string[] = []
   let n = 0
@@ -79,6 +80,21 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
       a.verified = true
       return send(200, opts.sessionOnVerify ? { status: 'verified', session: session(a) } : { status: 'verified' })
     }
+    if (key === 'POST /auth/password/forgot') {
+      const a = accounts.find((x) => x.email === body.email.toLowerCase())
+      if (a) { for (const r of resets.values()) if (r.accountId === a.id) r.used = true; resets.set(`reset${++n}x${Date.now()}`, { accountId: a.id, used: false, expiresAt: Date.now() + 3600_000 }) }
+      return send(204) // the same answer whether or not the account exists
+    }
+    if (key === 'POST /auth/password/reset') {
+      const r = resets.get(body.token)
+      if (!r || r.used) return fail(400, 'BAD_REQUEST', 'This reset link is invalid.')
+      if (Date.now() > r.expiresAt) return fail(410, 'BAD_REQUEST', 'This reset link has expired.')
+      if ((body.newPassword ?? '').length < 8) return fail(422, 'VALIDATION', 'Use at least 8 characters.')
+      r.used = true
+      accounts.find((a) => a.id === r.accountId)!.password = body.newPassword
+      for (const [t, id] of sessions) if (id === r.accountId) sessions.delete(t) // every session ends
+      return send(204)
+    }
     if (!me) return fail(401, 'UNAUTHORIZED', 'Please sign in again.')
     if (key === 'POST /auth/logout') { sessions.delete((req.headers().authorization ?? '').replace(/^Bearer /, '')); return send(204) }
     if (key === 'GET /auth/me') return send(200, student(me))
@@ -101,6 +117,18 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
       return send(204)
     }
     if (!me.verified) return fail(403, 'EMAIL_NOT_VERIFIED', 'Verify your email address before continuing.')
+    if (key === 'PATCH /me') {
+      const name = (body.displayName ?? '').trim()
+      if (!name || name.length > 60) return fail(422, 'VALIDATION', 'Enter a name with 1 to 60 characters.')
+      me.displayName = name
+      return send(200, student(me))
+    }
+    if (key === 'PUT /auth/password') {
+      if (body.currentPassword !== me.password) return fail(422, 'WRONG_PASSWORD', 'Your current password is not correct.')
+      if ((body.newPassword ?? '').length < 8) return fail(422, 'VALIDATION', 'Use at least 8 characters.')
+      me.password = body.newPassword
+      return send(204)
+    }
     if (key === 'GET /content/catalog') return send(200, (catalog ??= buildCatalog()))
     if (key === 'GET /progress/events' || key === 'GET /progress/drafts') return send(200, [])
     if (key === 'GET /me/settings') return send(200, { ...DEFAULT_SETTINGS, theme: 'dark' })
@@ -121,6 +149,14 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
     issueLink: (email: string) => `/#/verify-email?token=${issue(byEmail(email))}`,
     /** The student opens the link on another device: this browser hears nothing, only the server changes. */
     verifyElsewhere: (email: string) => { byEmail(email).verified = true },
+    /** The newest unused password-reset link of this email (A9 must have been asked first). */
+    resetLinkFor: (email: string) => {
+      const id = byEmail(email).id
+      const token = [...resets].filter(([, r]) => r.accountId === id && !r.used).at(-1)?.[0]
+      if (!token) throw new Error(`No open reset link for ${email}`)
+      return `/#/reset-password?token=${token}`
+    },
+    expireResetLinks: (email: string) => { for (const r of resets.values()) if (r.accountId === byEmail(email).id) r.expiresAt = 0 },
     expireLinks: (email: string) => { for (const l of links.values()) if (l.accountId === byEmail(email).id) l.expiresAt = 0 },
     /** Pretend five emails went out in the last ten minutes. */
     fillHour: (email: string) => { const now = Date.now(); sent[byEmail(email).id] = [0, 1, 2, 3, 4].map((i) => now - 600_000 + i * 70_000) },
