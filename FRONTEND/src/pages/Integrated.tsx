@@ -1,6 +1,6 @@
 import { Mark } from '../components/icons'
 import { useApp } from '../state/store'
-import { activityAccess, isUnlocked, statusOf } from '../adaptive'
+import { activityAccess, challengeProgress, isUnlocked, statusOf } from '../adaptive'
 import { DiffBadge, Link, fmtTime } from '../components/primitives'
 import { Callout, EmptyState, LockNote, PageHeader, Panel, ProgressRing, STATUS_VAR, StatusPill } from '../components/ui'
 
@@ -61,6 +61,29 @@ export default function Integrated() {
           )
         })}
       </div>
+
+      <Panel title="Integrated programming challenges" aside={<span className="text-sm text-ink-muted">IC-1 to IC-5 · three per category · apart from the 345 activities</span>} testId="ic-challenges">
+        <p className="border-b border-line px-5 py-3 text-[15px] text-ink-muted">Each category combines skills from different modules in one problem you have not practised. It opens when every skill it needs is at Applying Independently or better. A challenge counts as completed when you pass it without help. If one skill breaks down inside it, CForge checks only that skill.</p>
+        <ul className="divide-y divide-line">
+          {challengeProgress(model, content).map(({ category: cat, missing, challenges }) => (
+            <li key={cat.id} className="space-y-2 px-5 py-4" data-testid={`ic-${cat.id}`}>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h3 className="text-[15px] font-semibold"><span className="code text-ink-muted">{cat.id}</span> {cat.title}</h3>
+                <span className="text-sm text-ink-muted">{missing.length ? `Opens when ${missing.map((o) => `SO ${o}`).join(', ')} ${missing.length === 1 ? 'is' : 'are'} at Applying Independently` : `Open · needs SO ${cat.requires.join(', ')}${cat.recommended?.length ? ` (SO ${cat.recommended.join(', ')} recommended)` : ''}`}</span>
+              </div>
+              <p className="text-sm text-ink-muted">{cat.example}.</p>
+              <ul className="grid gap-2 sm:grid-cols-3">
+                {challenges.map(({ activity: x, access, done, tried }) => (
+                  <li key={x.id} className="rounded-md border border-line px-3 py-2 text-sm">
+                    <div className="font-medium">{access.allowed ? <Link to={`/activity/${x.id}`} className="hover:underline">{x.title}</Link> : <span title={access.reason}>{x.title}</span>}</div>
+                    <div className="text-ink-muted">{x.challenge!.transfer === 'far' ? 'Far transfer' : 'Near transfer'} · {done ? <span className="text-ok"><Mark ok />Completed</span> : tried ? 'Tried, not completed yet' : access.allowed ? 'Not started' : 'Locked'}</div>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      </Panel>
 
       <Panel title="Integration history" aside={<span className="text-sm text-ink-muted">Skills that failed in context and were revisited</span>}>
         {history.length ? (

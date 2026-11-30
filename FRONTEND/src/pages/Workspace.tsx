@@ -457,9 +457,10 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted lg:justify-end">
           <DiffBadge d={a.difficulty} />
+          {a.challenge && <Pill tone="violet">Integrated challenge {a.challenge.category} · {a.challenge.transfer} transfer</Pill>}
           <span>{KIND_LABEL[a.kind]}</span>
           {access.context && access.context !== 'practice' && <Pill tone="amber">{access.context === 'remediation' ? (checking ? 'Reinforcement check · no help' : 'Reinforcement') : access.context === 'resume' ? 'Resumed challenge' : access.context === 'integration' ? 'Integration practice' : `Verification · try ${verificationTries(model, a.id) + 1} of ${model.thresholds.verificationMaxSubmissions}`}</Pill>}
-          <StatusPill status={rec.status} />
+          {!a.challenge && <StatusPill status={rec.status} />}
           <span data-testid="hints-remaining">Hints left: {hintMax === 0 ? 'none (verification)' : Math.max(0, hintMax - opened)}</span>
           <span className="inline-flex items-center gap-1">
             <span className="cf-try" data-try={independentNow ? 'independent' : 'guided'}>This try counts as {independentNow ? 'independent' : 'guided'}</span>

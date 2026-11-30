@@ -11,7 +11,8 @@
 > - **Item 11:** evidence records: response time (`activeMs` on E1), identical resubmissions (`submissionHash`, `duplicateOf`), opening and leaving an activity (P2), and a reset record that P5 keeps.
 > - **Item 4b:** the verification rule (§6) changes how Demonstrated Competency is reached; new fixed thresholds `verificationActivities`, `verificationMaxSubmissions`, `verificationCar`; `hardForDemonstrated` stays only for compatibility. No new endpoint and no refusal.
 > - **Item 6:** rules R4, R14 and R12 (§6); T1 refuses levels above the engine's `hintCap`; T2 refuses during verification; new fixed thresholds `reinforceRoundPasses`, `reinforceRoundMax`, `remediationCycles`; Hard practice allows a Level 1 hint (Table 15).
-> - **Items 8 and 1:** outlined in §8; their details follow the proposal and are added before each item is built.
+> - **Item 8:** the catalog gains `challenges` and `challengeCategories` (integrated challenges IC-1 to IC-5, Table 18); C2 and E1 accept their ids (`IC-1a` … `IC-5c`); the lock check covers them (R10).
+> - **Item 1:** outlined in §8; its details follow the proposal and are added before it is built.
 
 For the backend team (Spring Boot + Supabase PostgreSQL). The frontend already runs fully against a **mock** implementation of exactly this contract (`VITE_API_MODE=mock`). Switching to your server is one line in `FRONTEND/.env`:
 
@@ -199,7 +200,10 @@ A11 and A12 are protected like every other endpoint (`401` without a session, `4
 - `subSkills` (with `reinforcementActivityIds` and `quickCheckItemIds`);
 - `errorPatterns`;
 - `activities` as `ActivitySummaryDTO[]`, which carry the sub-skill tags per test and check;
-- `items` (diagnostic and quick-check items, presentation only).
+- `items` (diagnostic and quick-check items, presentation only);
+- `challenges` (item 8): the 15 cross-module integrated challenges `IC-1a` … `IC-5c` as `ActivitySummaryDTO`s with a `challenge` field `{ category, transfer: "near" | "far", requires, recommended }`, kept **apart from `activities`** (the 345 are unchanged), and `challengeCategories` (Table 18: id, title, required objectives, `heapRequires`, `recommended`, `alsoUses`, example).
+
+`GET /content/activities/{id}` (C2) and `POST /evaluations` (E1) accept challenge ids like any activity id; `export:content` includes the challenges in `activities.public.json` and, with their answers, in `content.server.json` (`challenges`).
 
 `ActivityDTO` adds the problem text, starter code, sample I/O and the visible tests. Hidden tests appear only as `{ id, name, hidden: true, isSample: false, skills }`, with no `main` or `stdin`.
 
@@ -446,6 +450,12 @@ The backend **does not need** to compute any of this for v1. Server-side reporti
 - **R14, excessive hint dependency:** when three of the last four successes in an objective are guided, the Concept Playground experiment for that objective is recommended (until it is run or the next submission there) and the next activity allows Level 1 hints only. Integrated objectives have no playground, so only the cap applies.
 - **Reinforcement cycle and R12 (proposal Part E, steps 7–8):** a cycle is a short **round** of 1–3 reinforcement activities (it ends after `reinforceRoundPasses` passed, help allowed, or `reinforceRoundMax` attempted) followed by **one check** on an activity of the reinforcement path the student has **not seen** before the check became due, with **no help** (no hints, tutor, narration or references; T1 and T2 refuse). Passing the check verifies the reinforcement and reopens the interrupted challenge (R11). A failed check ends the cycle and a new round starts. After `remediationCycles` failed cycles (**R12**) the decision log flags the instructor (`instructor_consultation`), the reinforcement ends and the challenge reopens; if it then fails again on the same sub-skill, the remediation is released (stage `released`) instead of starting another cycle, and the challenge becomes ordinary practice. The round sizes and the cycle count are configurable and **pending team confirmation**. Only seen practice activities stay open during a check; they do not count toward it.
 
+**Integrated challenges (item 8; proposal Table 18, R10)**, computed by the engine:
+- **R10:** a challenge opens when every objective in its `requires` is at Applying Independently or better (the heap variants of IC-2 also need SO 3.3). The lock check on E1 (`activityAccess`) refuses a locked challenge with `ACTIVITY_LOCKED`, like any activity.
+- A challenge never changes an objective's status, difficulty, regression or verification, and it is not part of the 345 (totals, SCR and CAR leave it out). It counts as **completed** when passed independently; challenges are treated as Hard practice (a Level 1 hint, which makes the try guided).
+- A failure is attributed with the same signature and quick-check procedure as cross-module remediation: every competency the challenge combines counts as a prerequisite, so only the weak one is revisited (its contextual pool is the anchor objective's activities). If the quick check is passed (a slip), the student gets integration feedback and another challenge of the same category is recommended.
+- Challenges are offered on the Integrated page as soon as they open, and recommended once every unlocked objective is demonstrated. Transfer distances (near or far) are labels pending instructor review.
+
 **Primary indicators (item 7)** are computed from the same log by `primaryIndicators` in `src/adaptive/queries.ts`, exactly as the proposal's Table 22 defines them (SCR per module, independent and guided; CAR per objective; HLCR; ARC; RTA), with the provisional benchmarks of Table 23. Server-side reporting (an instructor or researcher view) should reuse that function rather than re-derive the formulas. RTA counts, as the near-transfer task, the interrupted challenge resumed after reinforcement, because CForge has no variant families yet.
 
 Remediation ids are deterministic (`rem-<id of the attempt event that triggered it>`), so `remediationId` in requests always refers to something the server can find in the event log.
@@ -475,5 +485,5 @@ These shapes are placeholders so the backend team can see what is coming. Each i
 |---|---|
 | 11 Evidence records | **Specified** above (P1, P2, P5, E1 step 5, §6) |
 | 4b Verification rule | **Specified** in §6. No refusal: an activity with too many submissions simply stops counting toward verification |
-| 8 Integrated challenges | The catalog lists IC-1 to IC-5 (3 challenges per category) with their eligibility |
+| 8 Integrated challenges | **Specified** in §2 (catalogue) and §6 |
 | 1 Formal assessment | New endpoints to read the test status, start a test (form A or B assigned by the server), save responses and submit; the tutor refuses requests during an open test; researchers open the post-test |

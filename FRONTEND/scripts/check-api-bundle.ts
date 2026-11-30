@@ -8,10 +8,12 @@ import { join } from 'node:path'
 import { build } from 'vite'
 import { ACTIVITIES } from '../src/content/bank/index'
 import { buildCatalog, toActivityDTO } from '../src/content/catalog'
+import { CHALLENGES } from '../src/content/challenges'
 
-const publicText = JSON.stringify([buildCatalog(), ACTIVITIES.map(toActivityDTO)])
+const ALL = [...ACTIVITIES, ...CHALLENGES] // the 345 activities and the integrated challenges
+const publicText = JSON.stringify([buildCatalog(), ALL.map(toActivityDTO)])
 const markers = new Set<string>()
-for (const a of ACTIVITIES) {
+for (const a of ALL) {
   const secret = [a.ref, ...a.tests.filter((t) => t.hidden).map((t) => t.main ?? '')].join('\n')
   for (const raw of secret.split('\n')) {
     const line = raw.trim()

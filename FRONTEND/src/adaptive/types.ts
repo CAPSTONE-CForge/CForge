@@ -6,6 +6,8 @@ import type {
   AttemptContext,
   AssistHelp,
   AttemptPayload,
+  ChallengeCategoryDTO,
+  ChallengeMeta,
   CompetencyStatus,
   Difficulty,
   ItemPurpose,
@@ -17,7 +19,9 @@ import type {
 
 export type EngineObjective = { id: ObjectiveId; module: ModuleId; kind: 'technical' | 'integrated'; title: string; prereqs: ObjectiveId[] }
 export type EngineSubSkill = { id: SubSkillId; objective: ObjectiveId; label: string; foundation?: SubSkillId; demo?: string }
-export type EngineActivity = { id: string; objective: ObjectiveId; difficulty: Difficulty; kind: ActivityKind; title: string; skillsUsed: SubSkillId[]; testSkills: SubSkillId[][]; checkSkills: SubSkillId[][] }
+/** `challenge`: a cross-module integrated challenge (Table 18). It is in `activities` but not in `byObjective`, the totals or
+ *  any reinforcement pool, and it never changes an objective's status. */
+export type EngineActivity = { id: string; objective: ObjectiveId; difficulty: Difficulty; kind: ActivityKind; title: string; skillsUsed: SubSkillId[]; testSkills: SubSkillId[][]; checkSkills: SubSkillId[][]; challenge?: ChallengeMeta }
 export type EngineItem = { id: string; purpose: ItemPurpose; objective: ObjectiveId; subSkills: SubSkillId[] }
 
 /** Content as the engine sees it, with precomputed indices. Build it with `indexContent`. */
@@ -33,6 +37,9 @@ export type EngineContent = {
   /** Every sub-skill an activity exercises (skillsUsed ∪ test tags ∪ check tags). */
   activitySkills: Record<string, Set<SubSkillId>>
   totalActivities: number
+  /** Integrated challenges IC-1 to IC-5 (Table 18), in catalogue order, and their categories. */
+  challenges: EngineActivity[]
+  challengeCategories: ChallengeCategoryDTO[]
 }
 
 export type AttemptView = AttemptPayload & {

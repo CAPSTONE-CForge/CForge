@@ -510,3 +510,24 @@ The demos have no guided activities, so guided SCR is “none yet” everywhere;
 - **Tests:** R12 tests rewritten (a passed check after a failed cycle; two failed cycles then release; the check is unseen, has no hints and refuses tutor questions); Hard Level 1 hint (unit and browser).
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 161/161 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 33/33 ✔
+
+### Item 8 — integrated programming challenges IC-1 to IC-5 (Table 18)
+- **Content:** `src/content/challenges.ts`, 15 new Hard challenges (three per category, at least one far-transfer each), original tasks (the validator rejects a reference identical to a bank activity; the first draft of IC-2a was, and was replaced). Heap challenges carry a leak check. Ids `IC-1a` … `IC-5c`. They are **not** in `ACTIVITIES`: the 345, the 5/5/5 per objective and every count stay unchanged; `ACT` (grading lookup) includes them.
+  | Category | Combines | Opens when (R10) | Challenges (transfer) |
+  |---|---|---|---|
+  | IC-1 | Functions and variable scope | SO 1.3, 1.4, 1.5 | Running Grade Points (near), Two Ticket Queues (near), Longest Rising Streak (far) |
+  | IC-2 | Functions and pointers | SO 1.4, 3.1 (+3.3 for heap) | Nearest to the Target (near), Countdown Buffer (near, heap), Banner of Stars (far, heap) |
+  | IC-3 | Functions and parameter passing | SO 1.4, 2.1, 2.2 | Thermostat Nudge (near), Split the Bill (near), Stopwatch Laps (far) |
+  | IC-4 | Pointers and parameter passing | SO 3.2, 2.2, 2.4 | Rotate the Rota (near), Clamp the Sensors (near), Close the Gaps (far) |
+  | IC-5 | Functions, pointers, parameter passing | SO 1.4, 1.5, 3.1, 3.3, 2.2, 2.4 (2.7 recommended) | Stock Room Setup (near), Low-Stock Report (near), Growing Catalogue (far, realloc) |
+- **Tags:** a challenge may use the sub-skills of every objective it combines and their prerequisites (`allowedFor` in `tagging.ts`, also used by divergence and the validator); IC-5 also uses SO 2.3 (its example names const read-only reports) without requiring it.
+- **Catalog:** `challenges` and `challengeCategories`, apart from `activities`. The engine keeps challenges out of `byObjective`, the totals and the reinforcement pools.
+- **Rules:** R10 lock (with its reason), shared with the server's lock check. A challenge never changes an objective's status, difficulty, regression or verification, and SCR/CAR leave it out. **Completed** = passed independently (my reading: challenges follow Hard practice, so a Level 1 hint is allowed and makes the try guided). Failures go through the same signature and quick-check path: every combined competency counts as a prerequisite, so only the weak one is revisited (the contextual pool is the anchor objective's). After a slip, another challenge of the same category is recommended. Challenges are recommended once every unlocked objective is demonstrated; the Integrated page lists them as soon as they open.
+- **UI:** Integrated → “Integrated programming challenges” (per category: what opens it, the example, three challenges with transfer and state); the Workspace labels a challenge and hides the objective status.
+- **Also fixed:** the Hard requirement text still said “No hints…”; it now says a Level 1 hint only (Table 15).
+- **Answers:** `check:bundle` now also covers the challenges (448 answer lines; without the build-time guard it finds all 448). `export:content` includes them (public DTOs, and server answers under `challenges`).
+- **Demos re-replayed:** no change in statuses, indicators or recommendations. Challenges open: A and B none; C and D IC-1 (three) and IC-2a; E all 15.
+- **Pending instructor review:** the challenges themselves, their tags and their near/far transfer labels.
+- **Tests:** `tests/challenges.test.ts` (4: catalog and counts, R10, no status change, failure attribution with slip → another challenge of the category); `e2e/challenges.spec.ts`; screenshots `docs/ui/v2-challenges/`.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 165/165 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 34/34 ✔

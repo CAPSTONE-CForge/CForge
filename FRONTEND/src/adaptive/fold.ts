@@ -281,8 +281,14 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
   }
 
   /** The prerequisite sub-skill that explains a diagnosis, or null if the cause is in the activity's own objective. */
-  const suspectFor = (activityObjective: ObjectiveId, s: SubSkillId | null): SubSkillId | null => {
+  const suspectFor = (activityObjective: ObjectiveId, s: SubSkillId | null, activityId?: string): SubSkillId | null => {
     if (!s || !content.subSkills[s]) return null
+    // an integrated challenge has no objective of its own: every competency it combines is a prerequisite
+    const ch = activityId ? content.activities[activityId]?.challenge : undefined
+    if (ch) {
+      const objs = new Set([...ch.requires, ...ch.recommended].flatMap((x) => [x, ...(content.closure[x] ?? [])]))
+      return objs.has(objOf(s)!) ? s : null
+    }
     const closure = content.closure[activityObjective]
     const o = objOf(s)!
     if (o !== activityObjective && closure.has(o)) return s
@@ -409,8 +415,11 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
         if (a.duplicate) { attempts.push(a); break }
         delete pendingAssist[p.activityId]
         attempts.push(a)
-        byObjective[o]?.push(a)
+        // an integrated challenge never changes an objective's record (Table 18: it is separate from the 345 activities)
+        const ic = !!act.challenge
+        if (!ic) byObjective[o]?.push(a)
         // per-objective counters
+        if (!ic) {
         rec.attempts++
         rec.activitiesAttempted = new Set(byObjective[o].map((x) => x.activityId)).size
         if (p.passed) rec.successes++
@@ -420,10 +429,11 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
           if (!rec.independentByDifficulty[act.difficulty].includes(act.id)) rec.independentByDifficulty[act.difficulty].push(act.id)
         } else if (p.passed) rec.guidedSuccesses++
         if (hintMax > 0) { rec.hintUsage.tries++; rec.hintUsage.maxLevel = Math.max(rec.hintUsage.maxLevel, hintMax) }
+        }
         if (p.passed) passed.add(p.activityId)
         const sig = p.passed ? null : signatureOf(p.diagnosis)
         if (sig) noteMisconception(o, sig, p.diagnosis.subSkill, ts, 'attempt', ev.id)
-        if (independent) {
+        if (independent && !ic) {
           for (const mc of misconceptions.values()) {
             if (mc.objective !== o || mc.state === 'resolved') continue
             const since = mc.reinforcedAt ?? (MR.resolveNeedsReinforcement ? undefined : mc.lastAt)
@@ -431,7 +441,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
             if (since && firstSeen.get(act.id)! >= since && mc.lastAt <= since) { mc.state = 'resolved'; mc.resolvedAt = ts; mc.evidence.push({ ts, kind: 'unseen_success', ref: ev.id }) }
           }
         }
-        if (!p.passed && p.diagnosis.subSkill) {
+        if (!p.passed && p.diagnosis.subSkill && !ic) {
           const m = errorCounts[o]
           m.set(p.diagnosis.subSkill, (m.get(p.diagnosis.subSkill) ?? 0) + 1)
           rec.frequentErrors = [...m.entries()].sort((x, y) => y[1] - x[1]).map(([subSkill, count]) => ({ subSkill, count }))
@@ -505,7 +515,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
               R.active = null
               log({ ts, kind: 'integration_confirmed', objective: rem.originObjective, subSkill: rem.subSkill, activityId: act.id, remediationId: rem.id, reason: rem.outcome })
             } else {
-              const other = suspectFor(o, p.diagnosis.subSkill)
+              const other = suspectFor(o, p.diagnosis.subSkill, act.id)
               if (other && other !== rem.subSkill) {
                 rem.stage = 'superseded'
                 rem.endedAt = ts
@@ -528,7 +538,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
           }
         }
         // ---- R4 / R14: fading guidance (Table 12)
-        if (p.passed) {
+        if (p.passed && !ic) {
           if (rec.assistanceLimit && act.id !== rec.assistanceLimit.fromActivity) rec.assistanceLimit = undefined // the next activity is done
           const r4 = !independent && hintMax >= 2
           const recent = byObjective[o].filter((x) => x.passed).slice(-4)
@@ -549,7 +559,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
 
         // ---- cross-module remediation trigger
         const canTrigger = !R.active && !p.passed && (p.context === 'practice' || p.context === 'verification') && p.diagnosis.status === 'identified'
-        const suspect = canTrigger ? suspectFor(o, p.diagnosis.subSkill) : null
+        const suspect = canTrigger ? suspectFor(o, p.diagnosis.subSkill, act.id) : null
         // Watched suspects on this objective: the same one again escalates; otherwise each attempt uses one up.
         let recurred = false
         for (const [k, left] of watch) {
@@ -571,7 +581,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
         }
 
         // ---- difficulty adaptation (per objective, at the current level)
-        if (p.context !== 'resume' && act.difficulty === rec.recommendedDifficulty) {
+        if (!ic && p.context !== 'resume' && act.difficulty === rec.recommendedDifficulty) {
           levelRun[o].push(a)
           const run = levelRun[o]
           const di = DIFFS.indexOf(rec.recommendedDifficulty)
@@ -592,7 +602,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
         }
 
         // ---- regression after reaching Applying Independently
-        if (rec.reinforcement.active && rec.reinforcement.source === 'regression') {
+        if (ic) { /* challenges never change an objective's record */ } else if (rec.reinforcement.active && rec.reinforcement.source === 'regression') {
           if (independent) {
             rec.reinforcement.achieved++
             if (rec.reinforcement.achieved >= rec.reinforcement.needed) {

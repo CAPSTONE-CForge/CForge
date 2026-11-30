@@ -115,7 +115,17 @@ export type ActivitySummaryDTO = {
   /** Sub-skill tags per test, in test order (lets the adaptive engine count sub-skill evidence). */
   testSkills: SubSkillId[][]
   checkSkills: SubSkillId[][]
+  /** Set only on the cross-module integrated challenges (Table 18). */
+  challenge?: ChallengeMeta
 }
+
+export type ChallengeCategory = 'IC-1' | 'IC-2' | 'IC-3' | 'IC-4' | 'IC-5'
+/** `requires`: objectives that must be at Applying Independently or better (R10). `recommended`: shown, not required.
+ *  `transfer`: distance from the practice items (near or far), pending instructor review. */
+export type ChallengeMeta = { category: ChallengeCategory; transfer: 'near' | 'far'; requires: ObjectiveId[]; recommended: ObjectiveId[] }
+/** Table 18. `heapRequires`: extra eligibility for the heap variants; `alsoUses`: objectives whose sub-skills the example
+ *  uses without being required (tags only). */
+export type ChallengeCategoryDTO = { id: ChallengeCategory; title: string; requires: ObjectiveId[]; heapRequires?: ObjectiveId[]; recommended?: ObjectiveId[]; alsoUses?: ObjectiveId[]; example: string }
 
 export type ActivityDTO = ActivitySummaryDTO & {
   task: string
@@ -170,6 +180,9 @@ export type CatalogDTO = {
   errorPatterns: ErrorPatternDTO[]
   activities: ActivitySummaryDTO[]
   items: ItemDTO[]
+  /** Cross-module integrated challenges IC-1 to IC-5 (Table 18), apart from the 345 activities. Optional for older servers. */
+  challenges?: ActivitySummaryDTO[]
+  challengeCategories?: ChallengeCategoryDTO[]
 }
 
 // ---------------------------------------------------------------- evaluation

@@ -8,7 +8,8 @@ import { grade } from '../src/engine/grading/evaluate'
 import { ITEMS, type Item } from '../src/content/items'
 import { OBJECTIVES } from '../src/content/objectives'
 import { SUBSKILL, SUBSKILLS } from '../src/content/subskills'
-import { allowedSkills } from '../src/content/tagging'
+import { allowedFor } from '../src/content/tagging'
+import { CHALLENGE_CATEGORIES, CHALLENGES } from '../src/content/challenges'
 import { memoryAnswers } from '../src/content/bank/conversions'
 import { LABS } from '../src/content/labs'
 
@@ -19,9 +20,9 @@ const H = '#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n'
 
 // ---------------------------------------------------------------- activities
 const PROGRAM_SINGLE_TEST_OK = new Set<string>() // filled below with documented exceptions
-for (const a of ACTIVITIES) {
+for (const a of [...ACTIVITIES, ...CHALLENGES]) {
   const isCode = a.kind === 'code' || a.kind === 'fix'
-  const allowed = allowedSkills(a.so)
+  const allowed = allowedFor(a)
   if (!a.skillsUsed.length) fail(`${a.id}: no skillsUsed`)
   for (const s of a.skillsUsed) if (!SUBSKILL[s] || !allowed.has(s)) fail(`${a.id}: invalid skillsUsed tag ${s}`)
   for (const t of a.tests) {
@@ -89,6 +90,21 @@ const tagged = new Map<string, number>()
 for (const a of ACTIVITIES) for (const s of new Set([...a.skillsUsed, ...a.tests.flatMap((t) => t.skills), ...a.checks.flatMap((c) => c.skills ?? [])])) tagged.set(s, (tagged.get(s) ?? 0) + 1)
 for (const s of SUBSKILLS) if (!tagged.get(s.id)) fail(`sub-skill ${s.id} has no activity that exercises it (no reinforcement possible)`)
 for (const s of SUBSKILLS) if (s.demo) { const [m, e] = s.demo.split('/'); if (!LABS[m as keyof typeof LABS]?.experiments.some((x) => x.id === e)) fail(`sub-skill ${s.id}: demo ${s.demo} does not exist`) }
+
+// ---------------------------------------------------------------- integrated challenges (Table 18)
+const bankRefs = new Set(ACTIVITIES.map((a) => a.ref.replace(/\s+/g, ' ').trim()))
+for (const cat of CHALLENGE_CATEGORIES) {
+  const list = CHALLENGES.filter((c) => c.challenge?.category === cat.id)
+  if (list.length !== 3) fail(`${cat.id}: ${list.length} challenges, expected 3`)
+  if (!list.some((c) => c.challenge?.transfer === 'far')) fail(`${cat.id}: no far-transfer challenge`)
+}
+for (const c of CHALLENGES) {
+  if (c.diff !== 'hard') fail(`${c.id}: a challenge must be Hard`)
+  if (bankRefs.has(c.ref.replace(/\s+/g, ' ').trim())) fail(`${c.id}: same reference solution as a bank activity`)
+  if (/malloc|calloc|realloc/.test(c.ref) && !c.checks.some((k) => k.special === 'noleak')) fail(`${c.id}: heap challenge without a leak check`)
+  for (const o of c.challenge!.requires) if (!OBJECTIVES.some((x) => x.id === o)) fail(`${c.id}: unknown required objective ${o}`)
+}
+if (new Set(CHALLENGES.map((c) => c.id)).size !== CHALLENGES.length || CHALLENGES.some((c) => ACTIVITIES.some((a) => a.id === c.id))) fail('challenge ids collide')
 
 // ---------------------------------------------------------------- items
 const technical = OBJECTIVES.filter((o) => o.kind === 'technical').map((o) => o.id)

@@ -100,6 +100,12 @@ export function activityAccess(m: LearnerModel, c: EngineContent, activityId: st
     if (reinforcementPath(m, c, true).some((x) => x.id === activityId) || integrationPath(m, c, true).some((x) => x.id === activityId)) return { allowed: true, readOnly: true, context: null, reason: done }
     return { allowed: false, readOnly: true, context: null, reason: r.stage === 'resume' ? 'Resume your original challenge first.' : `Finish the integration practice for ${sk} first.` }
   }
+  if (a.challenge) {
+    const missing = a.challenge.requires.filter((o) => !atLeastApplying(m, o))
+    return missing.length
+      ? { allowed: false, readOnly: true, context: null, reason: `This integrated challenge opens when ${missing.map((o) => `SO ${o}`).join(', ')} ${missing.length === 1 ? 'is' : 'are'} at Applying Independently or better (R10).` }
+      : { allowed: true, readOnly: false, context: 'practice', reason: '' }
+  }
   if (!isUnlocked(m, c, a.objective)) return { allowed: false, readOnly: true, context: null, reason: lockReason(m, c, a.objective) }
   return { allowed: true, readOnly: false, context: contextFor(m, c, a), reason: '' }
 }
@@ -116,7 +122,7 @@ export const inVerification = (m: LearnerModel, o: ObjectiveId) => !!m.objective
  *  Demonstrated from the log; this only tells the student which tries count. */
 export function verificationActivity(m: LearnerModel, c: EngineContent, activityId: string): boolean {
   const a = c.activities[activityId]
-  if (!a || !inVerification(m, a.objective) || a.difficulty === 'easy' || (c.objectives[a.objective].kind === 'integrated' && a.difficulty !== 'hard')) return false
+  if (!a || a.challenge || !inVerification(m, a.objective) || a.difficulty === 'easy' || (c.objectives[a.objective].kind === 'integrated' && a.difficulty !== 'hard')) return false
   const seen = m.firstSeen.get(activityId)
   if (seen && seen <= m.objectives[a.objective].verification.offeredAt!) return false
   return !m.passedActivities.has(activityId) && verificationTries(m, activityId) < m.thresholds.verificationMaxSubmissions
@@ -127,7 +133,7 @@ export function hintCap(m: LearnerModel, c: EngineContent, activityId: string): 
   const a = c.activities[activityId]
   if (!a || verificationActivity(m, c, activityId) || reinforcementCheck(m, c, activityId)) return 0
   let cap = a.difficulty === 'easy' ? 3 : a.difficulty === 'medium' ? 2 : 1
-  const limit = m.objectives[a.objective]?.assistanceLimit
+  const limit = a.challenge ? undefined : m.objectives[a.objective]?.assistanceLimit
   if (limit?.lower) cap = Math.max(1, cap - 1)
   if (limit?.levelOne) cap = 1
   return cap as 1 | 2 | 3
@@ -208,7 +214,19 @@ export function recommend(m: LearnerModel, c: EngineContent): Recommendation {
   if (!m.diagnostic.done && m.attempts.length === 0) {
     return { kind: 'diagnostic', decision: 'continue_practice', title: 'Interactive skill check', reason: 'CForge has no information about your current skills yet. A short hands-on check (no multiple-choice questions) finds what you already know, so you do not repeat it.', action: 'Start skill check', route: '/diagnostic' }
   }
+  // a slip on an integrated challenge: contextualized feedback and another challenge of the same category (Table 18)
+  const last = m.remediations.at(-1)
+  const slipped = last?.stage === 'slip' ? c.activities[last.originActivityId]?.challenge : undefined
+  if (slipped) {
+    const next = c.challenges.find((x) => x.challenge!.category === slipped.category && x.id !== last!.originActivityId && !m.passedActivities.has(x.id) && activityAccess(m, c, x.id).allowed)
+    if (next && !m.attempts.some((x) => x.activityId === next.id)) return { kind: 'integrated', decision: 'integrated_challenge', title: next.title, reason: `The quick check showed every combined skill works on its own, so the difficulty was in putting them together. Try another ${slipped.category} challenge that combines the same skills.`, action: 'Open the challenge', route: `/activity/${next.id}`, activityId: next.id }
+  }
   const [o] = prioritizedObjectives(m, c)
+  if (!o) {
+    // R10: every unlocked objective is demonstrated; offer an integrated challenge that is open and not yet completed
+    const ch = c.challenges.find((x) => activityAccess(m, c, x.id).allowed && !challengeDone(m, x.id))
+    if (ch) return { kind: 'integrated', decision: 'integrated_challenge', title: ch.title, reason: `Integrated challenge ${ch.challenge!.category}: it combines ${ch.challenge!.requires.map((x) => `SO ${x}`).join(', ')} in one problem you have not practised.`, action: 'Open the challenge', route: `/activity/${ch.id}`, activityId: ch.id }
+  }
   if (!o) return { kind: 'done', decision: 'integrated_challenge', title: 'Every unlocked objective is demonstrated', reason: 'Keep the skills sharp with Hard integrated challenges; they check transfer to unfamiliar problems.', action: 'Open integrated challenges', route: '/integrated' }
   const rec = m.objectives[o]
   const obj = c.objectives[o]
@@ -240,6 +258,21 @@ function verificationPick(m: LearnerModel, c: EngineContent, o: ObjectiveId): En
   return open.find((a) => a.difficulty === 'hard' && !m.firstSeen.has(a.id)) ?? (hardDone ? open.find((a) => !m.firstSeen.has(a.id)) : undefined) ?? open[0]
 }
 
+/** A challenge counts as completed only when passed independently (Hard practice rules: a hint makes it guided). */
+export const challengeDone = (m: LearnerModel, id: string) => m.attempts.some((a) => a.activityId === id && a.independent)
+
+/** Per category (Table 18): eligibility (R10), the three challenges and whether each is completed independently. */
+export function challengeProgress(m: LearnerModel, c: EngineContent) {
+  return c.challengeCategories.map((cat) => {
+    const list = c.challenges.filter((x) => x.challenge!.category === cat.id)
+    return {
+      category: cat,
+      missing: cat.requires.filter((o) => !atLeastApplying(m, o)),
+      challenges: list.map((x) => ({ activity: x, access: activityAccess(m, c, x.id), done: challengeDone(m, x.id), tried: m.attempts.some((a) => a.activityId === x.id) })),
+    }
+  })
+}
+
 export type PathEntry = { objective: ObjectiveId; status: LearnerModel['objectives'][ObjectiveId]['status']; unlocked: boolean; skipped: boolean; difficulty: Difficulty; priority: number | null; reason: string }
 
 /** Every objective with its status, lock reason and skipped-because-demonstrated marker. */
@@ -269,7 +302,7 @@ export function overall(m: LearnerModel, c: EngineContent) {
   return {
     demonstrated: statuses.filter((s) => s === 'demonstrated').length,
     applying: statuses.filter((s) => s === 'applying').length,
-    completed: m.passedActivities.size,
+    completed: [...m.passedActivities].filter((id) => !c.activities[id]?.challenge).length,
     total: c.totalActivities,
     objectives: c.sequence.length,
     progress: statuses.reduce((acc, s) => acc + W[s], 0) / c.sequence.length,
@@ -308,7 +341,8 @@ const rate = (n: number, d: number) => ({ n, d, pct: pct(n, d) })
  *    and on predict activities the visualizer before passing or a revealed answer); otherwise the activity is guided.
  *  - Measurement window: everything after the last reset. */
 export function primaryIndicators(m: LearnerModel, c: EngineContent) {
-  const real = m.attempts.filter((a) => !a.duplicate)
+  // the 345 activities only: integrated challenges are reported apart (challengeProgress)
+  const real = m.attempts.filter((a) => !a.duplicate && !c.activities[a.activityId]?.challenge)
   const assisted = (a: (typeof real)[number]) => (a.passed ? !a.independent : a.assistance.hintMax > 0 || a.assistance.visualizerBeforePass || a.assistance.revealed || !!a.assistance.help?.length)
   const acts = new Map<string, typeof real>()
   for (const a of real) (acts.get(a.activityId) ?? acts.set(a.activityId, []).get(a.activityId)!).push(a)

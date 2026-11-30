@@ -6,7 +6,7 @@
 import type { SubSkillId } from '../../services/api/types'
 import type { Activity, Test } from '../../content/dsl'
 import { chunks } from '../../content/dsl'
-import { allowedSkills } from '../../content/tagging'
+import { allowedFor } from '../../content/tagging'
 import { runC, type TraceEvent } from '../c/interpreter'
 import { assembleProgram } from './harness'
 import type { DivergenceFinding } from './diagnose'
@@ -51,7 +51,7 @@ export function findDivergence(a: Activity, code: string, test: Test | undefined
   if (i >= R.length && i >= S.length) return null
   const r = R[i]
   const s = S[i]
-  const allowed = new Set([...allowedSkills(a.so), ...a.skillsUsed])
+  const allowed = new Set([...allowedFor(a), ...a.skillsUsed])
   const hidden = !!test?.hidden
   const where = test ? (hidden ? 'In a hidden test' : `In “${test.name}”`) : 'In your program'
   const line = s?.line ?? r?.line

@@ -3,7 +3,7 @@ import type { CatalogDTO, ObjectiveId, SubSkillId } from '../services/api/types'
 // (practicePool and activitiesFor below are shared by the fold and the queries so both use one pool)
 import type { EngineActivity, EngineContent, EngineObjective } from './types'
 
-export function indexContent(c: Pick<CatalogDTO, 'sequence' | 'objectives' | 'subSkills' | 'activities' | 'items'>): EngineContent {
+export function indexContent(c: Pick<CatalogDTO, 'sequence' | 'objectives' | 'subSkills' | 'activities' | 'items' | 'challenges' | 'challengeCategories'>): EngineContent {
   const objectives = Object.fromEntries(c.objectives.map((o) => [o.id, { id: o.id, module: o.module, kind: o.kind, title: o.title, prereqs: o.prereqs }])) as Record<ObjectiveId, EngineObjective>
   const closure = {} as Record<ObjectiveId, Set<ObjectiveId>>
   const walk = (id: ObjectiveId, acc: Set<ObjectiveId>) => {
@@ -20,6 +20,9 @@ export function indexContent(c: Pick<CatalogDTO, 'sequence' | 'objectives' | 'su
     byObjective[a.objective]?.push(ea)
     activitySkills[a.id] = new Set([...a.skillsUsed, ...a.testSkills.flat(), ...a.checkSkills.flat()])
   }
+  // integrated challenges: reachable by id (access, grading, history), but outside byObjective, the totals and the pools
+  const challenges = (c.challenges ?? []).map((a): EngineActivity => ({ id: a.id, objective: a.objective, difficulty: a.difficulty, kind: a.kind, title: a.title, skillsUsed: a.skillsUsed, testSkills: a.testSkills, checkSkills: a.checkSkills, challenge: a.challenge }))
+  for (const a of challenges) activities[a.id] = a
   return {
     sequence: c.sequence,
     objectives,
@@ -30,6 +33,8 @@ export function indexContent(c: Pick<CatalogDTO, 'sequence' | 'objectives' | 'su
     closure,
     activitySkills,
     totalActivities: c.activities.length,
+    challenges,
+    challengeCategories: c.challengeCategories ?? [],
   }
 }
 
