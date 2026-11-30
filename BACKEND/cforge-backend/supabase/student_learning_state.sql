@@ -14,7 +14,7 @@ create table if not exists app.student_settings (
 create table if not exists app.progress_events (
  id uuid primary key, student_id uuid not null references app.students(id) on delete cascade,
  ts timestamptz not null, schema_version integer not null default 1 check(schema_version=1),
- type text not null check(type in ('attempt','assist','diagnostic_response','diagnostic_completed','diagnostic_reset','quickcheck_response','lab_run')),
+ type text not null check(type in ('attempt','assist','diagnostic_response','diagnostic_completed','diagnostic_reset','quickcheck_response','lab_run','activity_opened','activity_left','progress_reset')),
  payload jsonb not null, unique(student_id,ts)
 );
 create table if not exists app.drafts (

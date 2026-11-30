@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($WorktreePath)) {
     $repoRoot = Split-Path -Path $PSScriptRoot -Parent
-    $WorktreePath = Join-Path (Split-Path -Path $repoRoot -Parent) 'CForge-frontend-auto-verification'
+    $WorktreePath = Join-Path (Split-Path -Path $repoRoot -Parent) 'CForge-frontend-research-aligned'
 }
 $frontend = Join-Path ([IO.Path]::GetFullPath($WorktreePath)) 'FRONTEND'
 if (-not (Test-Path (Join-Path $frontend 'src/services/api/index.ts'))) {

@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { activityAccess, buildModel, indexContent } from './adaptive'
-import type { Submission } from './services/api/types'
+import { THRESHOLDS, type Submission } from './services/api/types'
 
 const frontend = process.argv[2]
 if (!frontend) throw new Error('Pass the path to the detached FRONTEND folder.')
@@ -57,7 +57,7 @@ try {
   console.log('PASS: frontend startup data')
 
   const index = indexContent(catalog)
-  const model = buildModel(events, index, settings.thresholds)
+  const model = buildModel(events, index, THRESHOLDS)
   const candidate = catalog.activities.find((a: any) =>
     a.difficulty === 'easy' && ['code', 'fix'].includes(a.kind)
     && activityAccess(model, index, a.id).allowed && !activityAccess(model, index, a.id).readOnly)
@@ -102,6 +102,7 @@ try {
   const answer = await api.tutor.ask({ activityId: activity.id, question: 'connect', evaluationId: result.evaluation.id })
   assert.ok(answer.source === 'ai' || answer.source === 'rules')
   assert.equal(answer.simulated, answer.source === 'rules')
+  assert.equal(answer.event?.payload.kind, 'tutor')
   assert.ok(hint.hint.source === 'ai' || hint.hint.source === 'rules')
   console.log('Tutor sources:', hint.hint.source, answer.source)
   assert.ok(answer.text)
@@ -120,7 +121,7 @@ try {
   console.log('PASS: diagnostic, ordered events and rejection of client-written attempts')
 
   await api.progress.reset()
-  assert.equal((await api.progress.events()).length, 0)
+  assert.ok((await api.progress.events()).every((e: any) => e.type === 'progress_reset'))
   assert.equal((await api.progress.drafts()).length, 0)
   assert.equal((await api.progress.settings()).theme, changed.theme)
   console.log('PASS: reset preserves settings')

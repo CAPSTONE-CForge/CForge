@@ -125,9 +125,9 @@ public class CForgeController {
     }
 
     @PostMapping("/evaluations")
-    @ResponseStatus(HttpStatus.CREATED)
-    public JsonNode evaluate(HttpServletRequest request, @RequestBody JsonNode input) {
-        return learning.evaluate(student(request), input);
+    public org.springframework.http.ResponseEntity<JsonNode> evaluate(HttpServletRequest request, @RequestBody JsonNode input) {
+        var result = learning.evaluate(student(request), input);
+        return org.springframework.http.ResponseEntity.status(result.replay() ? 200 : 201).body(result.body());
     }
 
     @PostMapping("/evaluations/items")
