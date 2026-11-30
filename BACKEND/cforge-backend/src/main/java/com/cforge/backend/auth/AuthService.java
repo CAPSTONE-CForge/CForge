@@ -57,7 +57,7 @@ public class AuthService {
     @Transactional
     public ObjectNode register(JsonNode req) {
         String email = email(req);
-        String name = RequestValues.text(req, "displayName", 150).trim();
+        String name = RequestValues.text(req, "displayName", 60).trim();
         String password = RequestValues.text(req, "password", 72);
         if (name.isEmpty() || !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
                 || password.length() < 8 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
@@ -87,9 +87,9 @@ public class AuthService {
         String email = email(req);
         String password = RequestValues.text(req, "password", 72);
         record Account(ObjectNode student, String hash) {}
-        var accounts = db.query("select * from app.students where email=?", (row, n) ->
+        var accounts = db.query("select * from app.students where email=? for update", (row, n) ->
                 new Account(student(row), row.getString("password_hash")), email);
-        boolean match = passwords.matches(password, accounts.isEmpty() ? dummyHash : accounts.get(0).hash());
+        boolean match = password.getBytes(StandardCharsets.UTF_8).length <= 72 && passwords.matches(password, accounts.isEmpty() ? dummyHash : accounts.get(0).hash());
         if (accounts.isEmpty() || !match || password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new ApiFailure(401, "UNAUTHORIZED", "The email or password is not correct.");
         }
@@ -148,6 +148,37 @@ public class AuthService {
             throw ApiFailure.unauthorized();
         }
         return students.get(0);
+    }
+
+    static String newPassword(JsonNode req) {
+        String value = RequestValues.text(req, "newPassword", 72);
+        if (value.length() < 8 || value.getBytes(StandardCharsets.UTF_8).length > 72)
+            throw ApiFailure.validation("Use at least 8 characters (maximum 72 UTF-8 bytes).");
+        return value;
+    }
+
+    @Transactional
+    public ObjectNode updateName(String authorization, JsonNode req) {
+        var claims = requireVerified(authorization);
+        String name = RequestValues.text(req, "displayName", 120).trim();
+        if (name.isEmpty() || name.length() > 60) throw ApiFailure.validation("Use a name of 1 to 60 characters.");
+        db.update("update app.students set display_name=? where id=?", name, claims.studentId());
+        return loadStudent(claims.studentId());
+    }
+
+    @Transactional
+    public void changePassword(String authorization, JsonNode req) {
+        var claims = requireVerified(authorization);
+        String next = newPassword(req);
+        String current = RequestValues.text(req, "currentPassword", 72);
+        String hash = db.queryForObject("select password_hash from app.students where id=? for update", String.class, claims.studentId());
+        // A password reset could have revoked the session while the row lock was pending.
+        requireVerified(authorization);
+        if (current.getBytes(StandardCharsets.UTF_8).length > 72 || !passwords.matches(current, hash))
+            throw new ApiFailure(422, "WRONG_PASSWORD", "Your current password is incorrect.");
+        db.update("update app.students set password_hash=? where id=?", passwords.encode(next), claims.studentId());
+        db.update("delete from app.sessions where student_id=? and id<>?", claims.studentId(), claims.sessionId());
+        db.update("update app.password_resets set invalidated_at=now() where student_id=? and used_at is null and invalidated_at is null", claims.studentId());
     }
 
     @Transactional

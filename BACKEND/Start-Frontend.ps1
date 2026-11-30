@@ -13,7 +13,7 @@ if ([string]::IsNullOrWhiteSpace($WorktreePath)) {
 $root = Split-Path $PSScriptRoot -Parent
 $WorktreePath = [IO.Path]::GetFullPath($WorktreePath)
 $pinned = '72ade573bd2b11e07ff47d4ab86f582c761eed2f'
-Write-Warning 'Research-aligned frontend: account reset/profile and formal assessment are not yet fully supported.'
+Write-Warning 'Research-aligned frontend: formal assessment is not yet implemented; account endpoints require runtime tests.'
 
 $health = Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/health' -TimeoutSec 45
 if ($health.status -ne 'UP') { throw 'Start both backend services first.' }

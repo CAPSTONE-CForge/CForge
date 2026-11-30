@@ -146,6 +146,18 @@ public class VerificationService {
         }
     }
 
+    void sendResetEmail(String email, String token) {
+        if (from.isBlank()) throw new org.springframework.mail.MailSendException("Email delivery is not configured.");
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(from);
+        message.setTo(email);
+        message.setSubject("Reset your CForge password");
+        message.setText("Reset your CForge password within one hour:\n" + frontend
+                + "/#/reset-password?token=" + token
+                + "\n\nIf you did not request this, ignore this message.");
+        mail.send(message);
+    }
+
     static String mailFailureSummary(Throwable error) {
         var pending = new java.util.ArrayDeque<Throwable>();
         var visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Throwable, Boolean>());

@@ -1,6 +1,7 @@
 package com.cforge.backend.api;
 
 import com.cforge.backend.auth.AuthService;
+import com.cforge.backend.auth.PasswordResetService;
 import com.cforge.backend.auth.VerificationService;
 import com.cforge.backend.progress.LearningService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -16,11 +17,13 @@ public class CForgeController {
     private final AuthService auth;
     private final LearningService learning;
     private final VerificationService verification;
+    private final PasswordResetService passwords;
 
-    public CForgeController(AuthService auth, LearningService learning, VerificationService verification) {
+    public CForgeController(AuthService auth, LearningService learning, VerificationService verification, PasswordResetService passwords) {
         this.auth = auth;
         this.learning = learning;
         this.verification = verification;
+        this.passwords = passwords;
     }
 
     private UUID student(HttpServletRequest request) {
@@ -73,6 +76,29 @@ public class CForgeController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changeEmail(HttpServletRequest request, @RequestBody JsonNode input) {
         verification.changeEmail(pendingStudent(request), input);
+    }
+
+    @PostMapping("/auth/password/forgot")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void forgotPassword(@RequestBody JsonNode input) {
+        passwords.forgot(input);
+    }
+
+    @PostMapping("/auth/password/reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@RequestBody JsonNode input) {
+        passwords.reset(input);
+    }
+
+    @PatchMapping("/me")
+    public JsonNode updateName(HttpServletRequest request, @RequestBody JsonNode input) {
+        return auth.updateName(request.getHeader("Authorization"), input);
+    }
+
+    @PutMapping("/auth/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(HttpServletRequest request, @RequestBody JsonNode input) {
+        auth.changePassword(request.getHeader("Authorization"), input);
     }
 
     @GetMapping("/content/catalog")

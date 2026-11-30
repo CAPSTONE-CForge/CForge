@@ -29,9 +29,9 @@ public class HealthController {
                     select count(*) from information_schema.tables
                     where table_schema = 'app'
                       and table_name in ('students','sessions','student_settings',
-                                         'progress_events','drafts','evaluations','email_verifications')
+                                         'progress_events','drafts','evaluations','email_verifications','password_resets','password_reset_requests')
                     """, Integer.class);
-            databaseReady = tables != null && tables == 7;
+            databaseReady = tables != null && tables == 9;
         } catch (RuntimeException ignored) {
             // Do not return credentials or database error details.
         }
@@ -39,7 +39,8 @@ public class HealthController {
             var result = grading.call("/catalog", json.createObjectNode());
             gradingReady = result.path("objectives").isArray()
                     && result.path("activities").isArray()
-                    && !result.path("activities").isEmpty();
+                    && !result.path("activities").isEmpty()
+                    && result.path("challenges").size() == 15;
         } catch (RuntimeException ignored) {
             // Report only readiness, never internal service errors.
         }
