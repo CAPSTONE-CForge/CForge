@@ -382,3 +382,14 @@ All pages are on the tokens: Workspace and Visualizer, Dashboard, Learning Path,
 - **Screenshots:** `docs/ui/v2-account/` (`ui-shots/account.spec.ts`); `docs/ui/v2-verify/` regenerated (the Sign in tab now shows "Forgot password?").
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 117/117 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 26/26 ✔
+
+### Item 9 — the two missing laboratory experiments
+- Every one of the 17 technical subtopics now has an experiment of its own (17 in total).
+- **SO 1.1, “Declare before you call”** (`functions/proto`): main calls area(); the student chooses how area() is announced (a prototype above main, the whole definition above main, or nothing) and whether the call passes two arguments or one. “Nothing” stops at `E_NO_PROTOTYPE`; one argument stops at `E_ARG_COUNT` (learn by breaking).
+- **SO 2.1, “Copies stay in the function”** (`params/value`): pass by value only, no pointers. doubleIt() either changes its copy or returns the new value, and its parameter can share main’s variable name. main prints 7 after the copy is doubled; with “returns the new value” it stores 14.
+- “Copy or address?” now belongs to SO 2.2 only. The sub-skills 1.1.prototype, 1.1.signature-match, 2.1.copy-semantics and 2.1.return-new-value open the new experiments as their interactive demonstration; 2.1.value-or-address keeps “Copy or address?”, which is that choice.
+- Not supported by the interpreter, so not offered: a prototype whose parameters differ from the definition (not detected).
+- **Tests:** `tests/labs.test.ts` checks both predict-first answers against real runs, both compile errors, and that the 2.1 programs use no pointers. **Screenshots:** `docs/ui/v2-labs-new/`.
+- **Backend:** recopy `content/labs.ts` and `content/subskills.ts` into the grading service; until then its catalog links those sub-skills to the older experiments, which still exist.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 117/117 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 26/26 ✔
