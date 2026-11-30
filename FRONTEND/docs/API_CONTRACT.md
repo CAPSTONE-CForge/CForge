@@ -2,6 +2,13 @@
 
 > **Draft — to be agreed with the backend team.** Nothing here is final until the backend team accepts it. The frontend's mock services implement this draft so the app works on its own in the meantime.
 
+> **Draft changes for the team leader's items (2026-11-30)**, to agree before the backend builds them:
+> - **Item 4a (done in the frontend):** thresholds are fixed and never come from the student. P7 carries none; §6 lists the values the server's lock check must use.
+> - **Item 3:** password reset, change password and edit name: new endpoints A9–A12 (“Password and profile”), new error code `WRONG_PASSWORD`.
+> - **Item 12:** idempotent evaluation (`clientRequestId`, `clientSubmittedAt` on E1) and newest-wins drafts (`updatedAt` on P4).
+> - **Item 13:** AI tutor: `source` on tutor answers and hints, 429 on T1/T2.
+> - **Items 11, 4b, 8 and 1:** outlined in §8; their details follow the proposal and are added before each item is built.
+
 For the backend team (Spring Boot + Supabase PostgreSQL). The frontend already runs fully against a **mock** implementation of exactly this contract (`VITE_API_MODE=mock`). Switching to your server is one line in `FRONTEND/.env`:
 
 ```
@@ -55,7 +62,7 @@ cd FRONTEND && npm run export:content
 
 | Topic | Rule |
 |---|---|
-| Auth | `Authorization: Bearer <JWT>` on every endpoint except register, login and verify-email (A1, A2, A6). The token comes from `SessionDTO.token`. |
+| Auth | `Authorization: Bearer <JWT>` on every endpoint except register, login, verify-email, forgot password and reset password (A1, A2, A6, A9, A10). The token comes from `SessionDTO.token`. |
 | Content type | JSON in and out (`application/json`). Dates are ISO-8601 strings in UTC. |
 | IDs | Student, event and evaluation ids are UUID strings. Content ids are fixed strings (`2.2-E1`, `1.4.store-return`, `d3.1a`). |
 | Errors | Every non-2xx response has the body `ApiErrorBody`: `{ "error": { "code": "VALIDATION", "message": "Readable text shown to the student", "details": {} } }` |
@@ -73,9 +80,10 @@ cd FRONTEND && npm run export:content
 | 404 | `NOT_FOUND` | unknown activity/item id |
 | 403 | `EMAIL_NOT_VERIFIED` | any protected request from an account whose email is not verified (see “Email verification”) |
 | 409 | `CONFLICT` | email already registered |
+| 422 | `WRONG_PASSWORD` | A12: the current password is wrong (not 401, so the client keeps the student signed in) |
 | 409 | `EMAIL_IN_USE` | A8: the new email belongs to another account |
 | 409 | `ALREADY_VERIFIED` | A6/A8: the email is already verified |
-| 429 | `RATE_LIMITED` | A5/A8: too many verification emails; send `Retry-After` (seconds) |
+| 429 | `RATE_LIMITED` | A5/A8/A9: too many emails; T1/T2: too many AI tutor requests. Send `Retry-After` (seconds) |
 | 422 | `VALIDATION` | well-formed but invalid (wrong submission kind, skipping a quick check, posting a server-only event type) |
 | 500 | `INTERNAL` | anything else |
 
@@ -95,6 +103,10 @@ cd FRONTEND && npm run export:content
 | A6 | `POST /auth/verify-email` | `{ "token": "…" }` (no auth needed) | `200 { "status": "verified", "session": SessionDTO }` (signs the student in; see “Signing in from the link”) | 400 invalid, 409 already verified, 410 expired | `#/verify-email?token=…` |
 | A7 | `GET /auth/verification-status` | — | `200 { "verified": boolean }` | 401, 429 (with `Retry-After`; the page waits that long) | Verify page: asked every 5 s while the tab is visible, and by “Already verified? Check now” |
 | A8 | `PUT /auth/pending-email` | `{ "email": "…" }` | `204` (email replaced, a new link is sent) | 401, 409 `EMAIL_IN_USE` / `ALREADY_VERIFIED`, 422, 429 (the email is **not** changed) | Verify page → Use a different email |
+| A9 | `POST /auth/password/forgot` | `{ "email": "…" }` (no auth needed) | `204`, **whether or not an account has this email** | 422, 429 | Sign in → Forgot password? |
+| A10 | `POST /auth/password/reset` | `{ "token": "…", "newPassword": "…" }` (no auth needed) | `204` | 400 invalid or used, 410 expired, 422 | `#/reset-password?token=…` |
+| A11 | `PATCH /me` | `{ "displayName": "…" }` | `200 StudentDTO` | 401, 422 | Settings → Profile → Edit name |
+| A12 | `PUT /auth/password` | `{ "currentPassword": "…", "newPassword": "…" }` | `204` | 401, 422 `WRONG_PASSWORD` / `VALIDATION` | Settings → Profile → Change password |
 
 ```jsonc
 // RegisterRequest
@@ -149,6 +161,28 @@ If A6 returns no `session`, the frontend still works: a browser that is already 
 
 **Link format.** The link must open the frontend route **`/#/verify-email?token=…`** (for example `https://cforge.example/#/verify-email?token=abc123`). The app uses **hash routing**: everything after `#` is the route. Some providers (Supabase confirmation links, for example) append their own tokens after a `#` (such as `#access_token=…`), which would replace the route and break it. The backend team should choose a link format that keeps the route intact, for example a token or code in the query string before the `#` that the backend exchanges, or a backend redirect that ends on `/#/verify-email?token=…`. The frontend reads only `token` from the route's query string.
 
+### Password and profile (A9–A12)
+
+> Draft for item 3, to be agreed with the backend team.
+
+**Confirm password** on Create account is checked in the browser only; A1 does not change.
+
+**Forgot password (A9).** Always answers `204` for a well-formed email, so the response never reveals whether an account exists. If one does, the server emails a reset link. The link must open the frontend route **`/#/reset-password?token=…`**, under the same hash-routing rule as the verification link (see “Link format”). Suggested rules (the backend may choose its own and report them through `Retry-After`):
+
+| Rule | Suggested value |
+|---|---|
+| Link lifetime | 1 hour, then A10 answers `410` |
+| Single use | a used token answers `400`; a new link invalidates older unused ones |
+| Limits | 60 s between emails and 5 per hour per email address (`429`, `Retry-After`) |
+
+**Reset (A10).** On a valid token: set the new password (at least 8 characters, else `422 VALIDATION`), mark the token used in the same transaction, and end every existing session of that student (they get `401` on their next request). A10 does **not** sign the student in: the frontend shows the sign-in page with “Password changed. Sign in with your new password.”
+
+**Edit name (A11).** `displayName` is trimmed and must have 1 to 60 characters, else `422 VALIDATION`. Returns the updated `StudentDTO`.
+
+**Change password (A12).** Needs the current password: a wrong one answers `422 WRONG_PASSWORD`, never `401`, because `401` signs the student out on the client. The new password needs at least 8 characters. Whether other sessions end is the backend team's choice; the current session stays valid.
+
+A11 and A12 are protected like every other endpoint (`401` without a session, `403 EMAIL_NOT_VERIFIED` while unverified). A9 and A10 need no session.
+
 ### Content (public: never contains reference solutions, hidden test code, item answers or check patterns)
 
 | # | Method & path | Success | Errors | Screen |
@@ -174,12 +208,13 @@ Laboratory experiments are **bundled with the frontend** (their code is generate
 | P1 | `GET /progress/events` | — | `200 ProgressEventDTO[]` ordered by `ts` | 401 | App start (every page derives from it) |
 | P2 | `POST /progress/events` | `{ "events": ClientEventInput[] }` | `201 ProgressEventDTO[]` | 401, 422 | Workspace (visualizer used before passing), Diagnostic (completed / retake), Labs (lab run) |
 | P3 | `GET /progress/drafts` | — | `200 DraftDTO[]` | 401 | Workspace |
-| P4 | `PUT /progress/drafts/{activityId}` | `{ "code": "…" }` | `200 DraftDTO` | 401, 404 | Workspace editor (saved about 400 ms after typing stops) |
+| P4 | `PUT /progress/drafts/{activityId}` | `{ "code": "…", "updatedAt": "…" }` | `200 DraftDTO` | 401, 404 | Workspace editor (saved about 400 ms after typing stops, and again when the browser is back online) |
 | P5 | `DELETE /progress` | — | `204` | 401 | Settings → Reset progress |
 | P6 | `GET /me/settings` | — | `200 SettingsDTO` (defaults if none saved) | 401 | App start |
 | P7 | `PUT /me/settings` | `SettingsDTO` | `200 SettingsDTO` | 401, 422 | Settings (theme, voice), header theme toggle, sidebar collapse, visualizer voice |
 
 - **P2 accepts only** `assist`, `diagnostic_completed`, `diagnostic_reset` and `lab_run`. It answers `422` for `attempt`, `diagnostic_response` and `quickcheck_response`, which only the server writes, as a side effect of E1/E2.
+- **P4 (draft, item 12):** `updatedAt` is when the student last typed, by the browser's clock; drafts typed offline are sent when the browser is back online. **The newer draft wins:** if the stored draft has a later `updatedAt`, keep it and return it unchanged; the client then shows the returned code. Without `updatedAt` (older clients), the request always wins.
 - **P5** restores the new-student state: it deletes the student's events, drafts and stored evaluations, and **keeps** settings.
 - **P7:** `DEFAULT_SETTINGS` in `types.ts` is the default (theme, voice, sidebar). `SettingsDTO` has **no `thresholds`**: students cannot change the adaptive thresholds. Ignore a `thresholds` field if a client sends one, and drop any value stored earlier.
 
@@ -217,6 +252,15 @@ HTTP/1.1 403 Forbidden
 
 `message` is the plain-language lock reason shown to the student. `details.reason` is always `ACTIVITY_LOCKED`. The frontend's behaviour does not change: it shows the same lock reason before any request is sent.
 
+**Offline queue and idempotency (draft, item 12).** A “Check My Skill” pressed while offline is kept in the browser and sent, in order, once the connection is back. `EvaluationRequest` gets two optional fields:
+
+| Field | Meaning |
+|---|---|
+| `clientRequestId` | a UUID made by the browser when the student pressed the button. If the server already graded a request with this id for this student, it returns the stored `{ evaluation, event }` with `200` and records nothing new, so retries after a dropped connection are safe. |
+| `clientSubmittedAt` | when the student pressed the button, by the browser's clock. Store it in the attempt; `ts` stays the server's time. |
+
+The lock check (step 0) runs when the request arrives. If the activity is locked by then, the usual `403` applies, and the frontend drops the queued request and shows the reason.
+
 **E1 server steps** (the mock does exactly this, in `src/services/mock/index.ts`):
 0. Refuse with `403` (above) if the activity is locked for this student.
 1. Load the activity. Answer `422` if `submission.kind` doesn't match: code/fix → `code`, trace → `trace`, build → `build`, memory → `memory`.
@@ -251,6 +295,14 @@ HTTP/1.1 403 Forbidden
 **T2:** answers `403` for Hard activities, because tutor questions are off while working on Hard.
 
 The mock tutor is rule-based (`src/services/mock/tutorRules.ts`). A future server-side AI may replace the text, but it must keep the same no-reveal rules.
+
+**AI tutor (draft, item 13).** If the backend uses a generative model (Gemini) for T1/T2:
+- Only the server calls the model. Its key never reaches the browser.
+- `HintDTO` and `TutorAnswerDTO` get `source: "ai" | "rules"`. The frontend labels AI text as AI-generated. `simulated` stays `true` only for the rule-based demo tutor.
+- Before returning AI text, the server checks it against the same no-reveal rules: no corrected code, reference solution or expected output. If the check fails, or the model errors or times out, the server answers with the rule-based text and `source: "rules"`, so the student always gets an answer.
+- The allowed levels and the Hard restrictions are unchanged.
+- Too many requests: `429 RATE_LIMITED` with `Retry-After`. The frontend shows when the tutor can be asked again.
+- The frontend gives up after 20 seconds and says the tutor did not answer. A hint that never arrived must not be recorded as used.
 
 ---
 
@@ -360,3 +412,16 @@ Remediation ids are deterministic (`rem-<id of the attempt event that triggered 
 | content | for example loaded from `export/content.server.json` (reference solutions and answers, never exposed to browsers) |
 
 Row-level security: a student only ever reads and writes their own rows.
+
+---
+
+## 8. Coming next (outline; completed from the proposal before each item is built)
+
+These shapes are placeholders so the backend team can see what is coming. Each is completed from the proposal (`FRONTEND/docs/PROPOSAL_EXCERPTS.md`) before the item is built.
+
+| Item | What changes in the API |
+|---|---|
+| 11 Evidence records | New client event types for opening and leaving an activity (P2 accepts them); attempts carry the response time and, for an identical resubmission, the id of the attempt it repeats; P5 keeps a reset record instead of deleting silently; misconception states per sub-skill (suspected, probable, supported, resolved), computed by the engine from events |
+| 4b Verification rule | E1 refuses a graded submission beyond the proposal's limit during verification (a new `details.reason`) |
+| 8 Integrated challenges | The catalog lists IC-1 to IC-5 (3 challenges per category) with their eligibility |
+| 1 Formal assessment | New endpoints to read the test status, start a test (form A or B assigned by the server), save responses and submit; the tutor refuses requests during an open test; researchers open the post-test |
