@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useApp } from '../state/store'
-import { evidence, indicators, statusOf } from '../adaptive'
+import { BENCHMARKS, evidence, indicators, primaryIndicators, statusOf } from '../adaptive'
 import type { MisconceptionState } from '../adaptive/types'
 import { DiffBadge, Link, fmtTime } from '../components/primitives'
 import { EmptyState, PageHeader, Panel, StatusPill } from '../components/ui'
@@ -14,6 +14,10 @@ export default function Analytics() {
   const student = useApp((s) => s.student)!
   const [allHistory, setAllHistory] = useState(false)
   const ind = indicators(model, content)
+  const pri = primaryIndicators(model, content)
+  const ratio = (r: { n: number; d: number; pct: number | null }) => (r.pct === null ? '—' : `${r.pct}%`)
+  const of = (r: { n: number; d: number }) => (r.d ? `${r.n} of ${r.d}` : 'none yet')
+  const modTitle = (id: string) => catalog.modules.find((x) => x.id === id)?.title ?? id
   const ev = evidence(model)
   const catalog = useApp((s) => s.catalog)!
   const signatureLabel = (sig: string) => sig.startsWith('subskill:') ? content.subSkills[sig.slice(9)]?.label ?? sig.slice(9) : catalog.errorPatterns.find((p) => p.id === sig)?.label ?? sig
@@ -33,8 +37,7 @@ export default function Analytics() {
     ['Functional correctness', fmt(ind.functional), 'tests passed of tests run'],
     ['Conceptual understanding', fmt(ind.conceptual), 'interactive items correct'],
     ['Execution tracing accuracy', fmt(ind.tracing), 'trace predictions correct'],
-    ['Hint-less completion', fmt(ind.hlcr), 'independent of all passes'],
-    ['Attempts to correctness', ind.arc ? String(ind.arc) : '—', 'average submissions per solved activity'],
+    ['Independent completion rate', ratio(pri.icr), 'passes made without assistance (supplementary)'],
     ['Error correction', fmt(ind.errorCorrection), 'debug tasks eventually solved'],
     ['Hint dependency', fmt(ind.hintDependency), 'submissions made after hints'],
     ['Consistency', fmt(ind.consistency), 'attempted activities solved'],
@@ -55,7 +58,63 @@ export default function Analytics() {
     <div className="space-y-8">
       <PageHeader title="Learning Analytics" summary={`Computed only from your recorded work: ${at.length} graded submissions, ${model.diagnostic.responses.length} skill-check answers and ${model.labRuns} lab runs${student.demo ? '. This is a simulated demo profile' : ''}. Compiling is never counted as competency. Percentages are indicators from real counts, not validated measures of competency.`} />
 
-      <Panel title="Skill indicators" aside={<span className="text-sm text-ink-muted">Observable performance, not lesson completion</span>}>
+      <Panel title="Primary indicators" aside={<span className="text-sm text-ink-muted">Proposal Table 22; benchmarks are provisional</span>} testId="primary-indicators">
+        <dl className="grid divide-y divide-line sm:grid-cols-3 sm:divide-y-0">
+          {([
+            ['HLCR', 'Hard-level completion rate', ratio(pri.hlcr), pri.hlcr.d ? `${of(pri.hlcr)} Hard activities attempted were completed independently` : 'No Hard activity attempted yet', `≥ ${BENCHMARKS.hlcr}%`],
+            ['ARC', 'Average retry count', pri.arc.value === null ? '—' : String(pri.arc.value), `unsuccessful submissions per completed activity (${pri.arc.unsuccessful} on ${pri.arc.completed}); read it with the abandonment rate below`, `≤ ${BENCHMARKS.arc}`],
+            ['RTA', 'Retry transfer accuracy', ratio(pri.rta), pri.rta.d ? `${of(pri.rta)} challenges resumed after reinforcement were completed independently` : 'No challenge resumed after reinforcement yet', `≥ ${BENCHMARKS.rta}%`],
+          ] as const).map(([abbr, label, value, sub, bench], k) => (
+            <div key={abbr} className={`p-4 ${k ? 'sm:border-l sm:border-line' : ''}`}>
+              <dt className="text-sm text-ink-muted"><abbr title={label} className="no-underline">{abbr}</abbr> · {label}</dt>
+              <dd className="text-2xl font-semibold">{value}</dd>
+              <dd className="text-sm text-ink-muted">{sub}</dd>
+              <dd className="text-sm text-ink-muted">Benchmark {bench}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="grid border-t border-line lg:grid-cols-2">
+          <div className="min-w-0 overflow-x-auto">
+            <h3 className="px-4 pt-3 text-[15px] font-semibold">SCR · Scenario completion rate, per module</h3>
+            <p className="px-4 pb-2 text-sm text-ink-muted">Completed ÷ attempted activities. Independent is the primary value (benchmark ≥ {BENCHMARKS.scr}%); the gap to guided shows reliance on help.</p>
+            <table className="w-full text-sm">
+              <thead><tr className="border-y border-line text-left text-ink-muted"><th className="px-4 py-2 font-medium">Module</th><th className="py-2 font-medium">Independent</th><th className="py-2 font-medium">Guided</th><th className="px-4 py-2 font-medium">All</th></tr></thead>
+              <tbody className="divide-y divide-line">
+                {pri.scr.map((r) => (
+                  <tr key={r.module}>
+                    <td className="px-4 py-2">{modTitle(r.module)}</td>
+                    <td className="py-2">{ratio(r.independent)} <span className="text-ink-muted">({of(r.independent)})</span></td>
+                    <td className="py-2">{ratio(r.guided)} <span className="text-ink-muted">({of(r.guided)})</span></td>
+                    <td className="px-4 py-2">{ratio(r.all)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="min-w-0 overflow-x-auto border-t border-line lg:border-l lg:border-t-0">
+            <h3 className="px-4 pt-3 text-[15px] font-semibold">CAR · Code accuracy rate, per objective</h3>
+            <p className="px-4 pb-2 text-sm text-ink-muted">Tests and concept checks met on the final submission of each attempted activity. Independent is the primary value (benchmark ≥ {BENCHMARKS.car}%).</p>
+            {pri.car.length ? (
+              <table className="w-full text-sm">
+                <thead><tr className="border-y border-line text-left text-ink-muted"><th className="px-4 py-2 font-medium">SO</th><th className="py-2 font-medium">Independent</th><th className="py-2 font-medium">All</th><th className="px-4 py-2 font-medium">Activities</th></tr></thead>
+                <tbody className="divide-y divide-line">
+                  {pri.car.map((r) => (
+                    <tr key={r.objective}>
+                      <td className="code px-4 py-2">{r.objective}</td>
+                      <td className="py-2">{ratio(r.independent)}</td>
+                      <td className="py-2">{ratio(r.all)}</td>
+                      <td className="px-4 py-2 text-ink-muted">{r.activities}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : <EmptyState>No attempted activities yet.</EmptyState>}
+          </div>
+        </div>
+        <p className="border-t border-line px-4 py-3 text-sm text-ink-muted">Independent means no hint, visualizer before passing or revealed answer on the activity. Attempts to correctness equal ARC + 1 on average. These are indicators from real counts, not grades or validated measures.</p>
+      </Panel>
+
+      <Panel title="Other skill indicators" aside={<span className="text-sm text-ink-muted">Observable performance, not lesson completion</span>}>
         <dl className="grid divide-y divide-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-5">
           {INDICATORS.map(([label, value, sub], k) => (
             <div key={label} className={`p-4 ${k >= 5 ? 'lg:border-t lg:border-line' : ''} ${k % 5 ? 'lg:border-l lg:border-line' : ''}`}>

@@ -234,16 +234,77 @@ export function evidence(m: LearnerModel) {
   }
 }
 
+/** Provisional benchmarks from the proposal (Table 23). Indicators, not grades; they need instructor validation. */
+export const BENCHMARKS = { scr: 80, car: 70, hlcr: 70, arc: 2, rta: 70 } as const
+
+const rate = (n: number, d: number) => ({ n, d, pct: pct(n, d) })
+
+/** The five primary indicators, exactly as Table 22 of the proposal (Evaluation B) defines them.
+ *  - Attempted activity: at least one evaluated submission; identical resubmissions are counted once.
+ *  - Successfully completed: a submission passed every test and every mandatory concept check.
+ *  - Independent: no assistance was used on the activity at all (hints, the visualizer before passing, a revealed
+ *    answer); otherwise the activity is guided. Tutor questions and narration are not recorded yet, so they cannot count.
+ *  - Measurement window: everything after the last reset. */
+export function primaryIndicators(m: LearnerModel, c: EngineContent) {
+  const real = m.attempts.filter((a) => !a.duplicate)
+  const assisted = (a: (typeof real)[number]) => (a.passed ? !a.independent : a.assistance.hintMax > 0 || a.assistance.visualizerBeforePass || a.assistance.revealed)
+  const acts = new Map<string, typeof real>()
+  for (const a of real) (acts.get(a.activityId) ?? acts.set(a.activityId, []).get(a.activityId)!).push(a)
+  const stats = [...acts].map(([id, list]) => {
+    const act = c.activities[id]
+    const completed = list.some((a) => a.passed)
+    const guided = list.some(assisted)
+    const final = list.at(-1)!
+    const applicable = Math.max(act.testSkills.length + act.checkSkills.length, final.testsTotal + final.checksTotal, 1)
+    return {
+      id, objective: act.objective, module: c.objectives[act.objective].module, difficulty: act.difficulty,
+      completed, guided, independentlyCompleted: completed && !guided,
+      unsuccessful: list.filter((a) => !a.passed).length,
+      satisfied: final.testsPassed + final.checksPassed, applicable,
+    }
+  })
+  const modules = [...new Set(c.sequence.map((o) => c.objectives[o].module))]
+  // SCR: (successfully completed activities ÷ attempted activities) × 100, per module; independent and guided reported apart
+  const scr = modules.map((module) => {
+    const all = stats.filter((x) => x.module === module)
+    const ind = all.filter((x) => !x.guided)
+    const gui = all.filter((x) => x.guided)
+    return { module, all: rate(all.filter((x) => x.completed).length, all.length), independent: rate(ind.filter((x) => x.completed).length, ind.length), guided: rate(gui.filter((x) => x.completed).length, gui.length) }
+  })
+  // CAR: (Σ satisfied applicable criteria ÷ Σ applicable criteria) × 100 on the final submission of each attempted activity, per objective;
+  // the primary value uses independent activities. Criteria = the activity's tests and mandatory concept checks.
+  const sum = (xs: typeof stats) => rate(xs.reduce((t, x) => t + x.satisfied, 0), xs.reduce((t, x) => t + x.applicable, 0))
+  const car = c.sequence.map((objective) => {
+    const all = stats.filter((x) => x.objective === objective)
+    return { objective, activities: all.length, independent: sum(all.filter((x) => !x.guided)), all: sum(all) }
+  }).filter((x) => x.activities > 0)
+  // HLCR: (Hard activities completed independently ÷ Hard activities attempted) × 100
+  const hard = stats.filter((x) => x.difficulty === 'hard')
+  const hlcr = rate(hard.filter((x) => x.independentlyCompleted).length, hard.length)
+  // ARC: Σ unsuccessful submissions on completed activities ÷ number of completed activities (read with the abandonment rate)
+  const done = stats.filter((x) => x.completed)
+  const unsuccessful = done.reduce((t, x) => t + x.unsuccessful, 0)
+  const arc = { unsuccessful, completed: done.length, value: done.length ? Math.round((unsuccessful / done.length) * 100) / 100 : null }
+  // RTA: (transfer activities completed independently ÷ transfer activities assigned) × 100. CForge has no variant families yet,
+  // so the near-transfer task assigned after reinforcement is the interrupted challenge, resumed in context.
+  const assigned = m.remediations.filter((r) => r.resumeAttempts > 0 || r.stage === 'resume' || r.stage === 'done' || r.stage === 'integration')
+  const transferred = assigned.filter((r) => real.some((a) => a.activityId === r.originActivityId && a.context === 'resume' && a.passed && a.independent && a.ts >= r.startedAt))
+  const rta = rate(transferred.length, assigned.length)
+  // supplementary: Independent Completion Rate (the "hint-less" construct), passes made without assistance ÷ all passes
+  const passes = real.filter((a) => a.passed)
+  const icr = rate(passes.filter((a) => a.independent).length, passes.length)
+  return { scr, car, hlcr, arc, rta, icr }
+}
+
 /** Skill indicators computed only from recorded interactions. Compilation alone never counts. */
 export function indicators(m: LearnerModel, c: EngineContent) {
-  const at = m.attempts
+  const at = m.attempts.filter((a) => !a.duplicate) // identical resubmissions are counted once
   const code = at.filter((a) => a.kind === 'code' || a.kind === 'fix')
   const trace = at.filter((a) => a.kind === 'trace')
   const fixes = at.filter((a) => a.kind === 'fix')
   const perActivity = new Map<string, typeof at>()
   for (const a of at) (perActivity.get(a.activityId) ?? perActivity.set(a.activityId, []).get(a.activityId)!).push(a)
   const solved = [...perActivity.values()].filter((l) => l.some((x) => x.passed))
-  const arc = solved.length ? solved.reduce((acc, l) => acc + l.findIndex((x) => x.passed) + 1, 0) / solved.length : 0
   const integ = at.filter((a) => c.objectives[a.objective]?.kind === 'integrated' || a.context === 'resume' || a.context === 'integration')
   const hardFirst = at.filter((a) => a.difficulty === 'hard' && a.submissionNo === 1)
   const items = m.diagnostic.responses.filter((r) => !r.skipped)
@@ -251,8 +312,6 @@ export function indicators(m: LearnerModel, c: EngineContent) {
     functional: pct(code.reduce((x, a) => x + a.testsPassed, 0), code.reduce((x, a) => x + a.testsTotal, 0)),
     conceptual: pct(items.filter((r) => r.correct).length + m.quickCheckAnswers.correct, items.length + m.quickCheckAnswers.total),
     tracing: trace.length ? Math.round((trace.reduce((x, a) => x + (a.traceAccuracy ?? 0), 0) / trace.length) * 100) : null,
-    hlcr: pct(at.filter((a) => a.independent).length, at.filter((a) => a.passed).length),
-    arc: Math.round(arc * 10) / 10,
     errorCorrection: pct(new Set(fixes.filter((a) => a.passed).map((a) => a.activityId)).size, new Set(fixes.map((a) => a.activityId)).size),
     hintDependency: pct(at.filter((a) => a.assistance.hintMax > 0).length, at.length),
     consistency: pct(solved.length, perActivity.size),

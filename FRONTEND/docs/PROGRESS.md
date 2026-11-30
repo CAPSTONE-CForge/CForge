@@ -434,3 +434,31 @@ Source: `docs/PROPOSAL_EXCERPTS.md` (Evaluation B terms; misconception states). 
 - **Known limits:** opening and leaving events made while offline are not queued (drafts and submissions are); time is measured by the browser, so it is evidence, not proof.
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 138/138 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 29/29 ✔
+
+### Item 7 — primary indicators as Table 22 defines them
+Source: `docs/PROPOSAL_EXCERPTS.md` (Evaluation B, Tables 22–23). `primaryIndicators()` in `src/adaptive/queries.ts`; Analytics → “Primary indicators” (screenshots `docs/ui/v2-indicators/`).
+
+| Indicator | Table 22 formula | Before item 7 | Now |
+|---|---|---|---|
+| SCR | (successfully completed ÷ attempted activities) × 100, per module; independent (primary) and guided | not computed (closest: “Consistency”, solved ÷ attempted, all modules together) | per module; an activity is independent only if no assistance was used on it at all |
+| CAR | (Σ satisfied applicable criteria ÷ Σ applicable criteria) × 100, final submission per activity, per objective; independent primary | not computed (closest: “Functional correctness”, tests passed ÷ tests run over every submission) | tests + mandatory concept checks of the final submission; a submission that does not compile meets none |
+| HLCR | (Hard completed independently ÷ Hard attempted) × 100 | **wrong construct:** independent passes ÷ all passes (“hint-less completion”) | Hard activities only; the old construct is kept as the supplementary Independent Completion Rate |
+| ARC | Σ unsuccessful submissions on completed activities ÷ completed activities | **wrong construct:** average submissions up to the first pass (= ARC + 1) | unsuccessful submissions only, on completed activities; identical repeats counted once |
+| RTA | (transfer activities completed independently ÷ transfer activities assigned) × 100 | not computed | transfer task = the interrupted challenge resumed after reinforcement (no variant families yet) |
+
+**Demo values** (state right after launching each demo; old → new):
+
+| Demo | old HLCR | new HLCR | old ARC | new ARC | SCR independent (new) | CAR (new, lowest objective) | RTA (new) |
+|---|---|---|---|---|---|---|---|
+| A | 100% | 100% (2 of 2 Hard) | 1 | 0 | Functions 100% (2 of 2) | 100% | — (none assigned) |
+| B | 100% | — (no Hard attempted) | 1 | 0 | Functions 75% (6 of 8) | 1.4: 71% | — |
+| C | 100% | — | 1 | 0 | Functions 100%, Pointers 100%, Params 67% (2 of 3) | 2.2: 0% (the first mistake does not compile) | — |
+| D | 100% | — | 1 | 0 | as C | 2.2: 0% | — |
+| E | 100% | 100% (34 of 34) | 1 | 0 | 100%, 100%, 96% (24 of 25) | 2.7: 0% | — |
+
+The demos have no guided activities, so guided SCR is “none yet” everywhere; RTA appears once a remediation reaches its resume stage (unit test: Scenario C’s loop gives 0 of 1 before the resume and 1 of 1 after it). ARC drops from 1 to 0 in every demo because the old value counted the successful submission itself; the new value counts only unsuccessful ones (attempts to correctness = ARC + 1).
+- **Approximations (disclosed):** CAR’s rubric criteria are the tests and mandatory concept checks; “independent” covers hints, the visualizer before passing and revealed answers, but tutor questions and narration are not recorded yet; RTA as above.
+- **Tests:** `tests/indicators.test.ts` (6 designed histories, one per formula plus the activity-level independence rule).
+- No demo changed; no status rule changed.
+
+**Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 144/144 ✔ · content validator 0 problems ✔ · API bundle check ✔ · Playwright 29/29 ✔

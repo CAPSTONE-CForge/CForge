@@ -413,6 +413,8 @@ The backend **does not need** to compute any of this for v1. Server-side reporti
 - abandonment: an activity attempted, not completed, whose last `activity_opened` / `activity_left` event is a leave after its last submission;
 - first time each activity was seen (opened or attempted), used for "unseen" activities.
 
+**Primary indicators (item 7)** are computed from the same log by `primaryIndicators` in `src/adaptive/queries.ts`, exactly as the proposal's Table 22 defines them (SCR per module, independent and guided; CAR per objective; HLCR; ARC; RTA), with the provisional benchmarks of Table 23. Server-side reporting (an instructor or researcher view) should reuse that function rather than re-derive the formulas. RTA counts, as the near-transfer task, the interrupted challenge resumed after reinforcement, because CForge has no variant families yet.
+
 Remediation ids are deterministic (`rem-<id of the attempt event that triggered it>`), so `remediationId` in requests always refers to something the server can find in the event log.
 
 ---
