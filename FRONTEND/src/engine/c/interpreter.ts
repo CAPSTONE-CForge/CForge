@@ -4,6 +4,7 @@
 import type { CType, DeclItem, Diag, Expr, FuncDecl, Stmt } from './ast'
 import { isArith, isFloatT, typeStr } from './ast'
 import { CompileError, parse, sizeOfStatic, alignStatic, type Program } from './parser'
+import { explainStep, type StepExplanation, type StepFacts, type VarInfo } from './explain'
 
 export class RuntimeErr extends Error {
   code: string
@@ -42,6 +43,8 @@ export type Snapshot = {
   heap: HeapView[]
   out: string
   kind: 'stmt' | 'enter' | 'return' | 'cond' | 'error' | 'end'
+  /** What this step does, why, how it works and its effect (the visualizer shows it and the voice-over reads it). */
+  explain?: StepExplanation
 }
 /** Structured execution events (always collected, even without snapshots). Used to compare a student's
  *  run with the reference run step by step (trace-divergence diagnosis). */
@@ -243,6 +246,10 @@ class Machine {
   maxSnaps: number
   record: boolean
   events: string[] = []
+  /** Trace events before this index belong to earlier steps. */
+  traceMark = 0
+  /** Each variable's value as the previous step left it (the "before" of the next explanation). */
+  beforeVals = new Map<Binding, string>()
   prevDisplay = new Map<number, string>()
   warnedUninit = new Set<number>()
   curLine = 0
@@ -572,14 +579,14 @@ class Machine {
         res.leaks = leaked.reduce((a, r) => a + r.size, 0)
         res.warnings.push({ code: 'W_LEAK', msg: `memory leak: ${leaked.length} heap block(s), ${res.leaks} bytes, were never released with free()`, line: this.p.funcs.get('main')!.body!.endLine, severity: 'warning' })
       }
-      this.snap('end', this.p.funcs.get('main')!.body!.endLine, ['Program finished' + (leaked.length ? ` — ${leaked.length} heap block(s) were never freed (leak)` : '')])
+      this.snap('end', this.p.funcs.get('main')!.body!.endLine, ['Program finished' + (leaked.length ? ` — ${leaked.length} heap block(s) were never freed (leak)` : '')], { leaks: leaked.length })
       res.ok = true
     } catch (e) {
       if (e instanceof RuntimeErr) {
         res.runtimeError = { code: e.code, msg: e.message, line: e.line, severity: 'runtime' }
         if (!(e as RuntimeErr & { snapped?: boolean }).snapped) {
           this.events.push('Error: ' + e.message)
-          this.snap('error', e.line)
+          this.snap('error', e.line, undefined, { error: e.message })
         }
       } else if (e instanceof CompileError) {
         res.compileErrors.push({ code: e.code, msg: e.message, line: e.line, severity: 'error' })
@@ -599,7 +606,8 @@ class Machine {
     if (++this.steps > this.maxSteps) throw new RuntimeErr('E_STEP_LIMIT', 'execution limit reached — the program may contain an infinite loop', this.curLine)
   }
 
-  snap(kind: Snapshot['kind'], line: number, extra?: string[]) {
+  /** `start`: variable values when the statement began (its "before"); otherwise the values the previous step left. */
+  snap(kind: Snapshot['kind'], line: number, extra?: string[], ctx: Partial<StepFacts> = {}, start?: Map<Binding, string>) {
     const narration = extra ? [...this.events, ...extra] : this.events
     this.events = []
     if (!this.record) return
@@ -620,7 +628,66 @@ class Machine {
         return { addr: r.base, size: r.size, alive: r.alive, label: `#${r.label}`, elemType: r.elem ? typeStr(r.elem) : undefined, cells }
       })
     this.prevDisplay = new Map([...this.prevDisplay, ...disp])
-    this.res.snapshots.push({ step: this.res.snapshots.length, line, fn: this.frame?.fn.name ?? 'main', narration, frames, globals, heap, out: this.out, kind })
+    let explain: StepExplanation | undefined
+    try { explain = explainStep(this.stepFacts(kind, ctx, start ?? this.beforeVals)) } catch { explain = undefined } // an explanation never stops a run
+    this.beforeVals = this.captureVals()
+    this.res.snapshots.push({ step: this.res.snapshots.length, line, fn: this.frame?.fn.name ?? 'main', narration, frames, globals, heap, out: this.out, kind, explain })
+  }
+
+  // ---- facts for the step explanation (src/engine/c/explain.ts)
+  stepFacts(kind: Snapshot['kind'], ctx: Partial<StepFacts>, before: Map<Binding, string>): StepFacts {
+    const trace = this.res.trace.slice(this.traceMark)
+    this.traceMark = this.res.trace.length
+    const fr = this.frames.length ? this.frame : undefined
+    const ret = [...trace].reverse().find((t) => t.k === 'ret' && t.depth === this.frames.length + 1)
+    return {
+      kind,
+      fn: fr?.fn.name ?? 'main',
+      caller: this.frames.length > 1 ? this.frames[this.frames.length - 2].fn.name : undefined,
+      before: (name, owner) => { const b = this.bindingOf(name, owner); return b ? before.get(b) : undefined },
+      after: (name) => this.varInfo(name),
+      visible: [...new Set([...(fr ? fr.scopes.flatMap((sc) => [...sc.keys()]) : []), ...this.globalScope.keys()])],
+      writes: trace.flatMap((t) => (t.k === 'write' ? [{ target: t.target, value: t.value, owner: t.owner }] : [])),
+      printed: trace.flatMap((t) => (t.k === 'out' ? [t.text] : [])).join(''),
+      heap: trace.flatMap((t) => (t.k === 'heap' ? [{ op: t.op, size: t.size, block: t.block }] : [])),
+      inputs: trace.flatMap((t) => (t.k === 'input' ? [{ target: t.target, value: t.value }] : [])),
+      returned: ret?.k === 'ret' ? { fn: ret.fn, value: ret.value } : undefined,
+      params: kind === 'enter' && fr ? fr.order.filter((b) => b.isParam).map((b) => { const v = this.varInfo(b.name)!; return { name: b.name, value: v.value, isPtr: v.isPtr, pointsTo: v.pointsTo } }) : undefined,
+      src: (e) => this.src(e),
+      ...ctx,
+    }
+  }
+  /** A variable by name: in the running function, or in the newest frame of `owner` (a write into the caller's variable). */
+  bindingOf(name: string, owner?: string): Binding | undefined {
+    if (owner && owner !== this.frame?.fn.name) {
+      for (let i = this.frames.length - 1; i >= 0; i--) if (this.frames[i].fn.name === owner) for (const sc of this.frames[i].scopes) { const b = sc.get(name); if (b) return b }
+    }
+    return this.frames.length ? this.lookup(name) : this.globalScope.get(name)
+  }
+  captureVals(): Map<Binding, string> {
+    const m = new Map<Binding, string>()
+    for (const f of this.frames) for (const b of f.order) m.set(b, this.shortVal(b.addr, b.t))
+    for (const b of this.globalOrder) m.set(b, this.shortVal(b.addr, b.t))
+    return m
+  }
+  varInfo(name: string): VarInfo | undefined {
+    const b = this.bindingOf(name)
+    if (!b) return undefined
+    const t = b.t
+    const c = this.cells.get(b.addr)
+    const isPtr = t.k === 'ptr'
+    let pointsTo: string | undefined
+    if (isPtr && c?.v !== undefined && c.v !== 0 && c.v !== GARBAGE_PTR) {
+      const r = this.regionAt(c.v)
+      if (r && r.alive) pointsTo = this.fnByAddr.get(c.v) ?? this.labelOf(c.v)
+    }
+    const elem = t.k === 'ptr' ? t.to : t.k === 'arr' ? t.of : undefined
+    const sized = elem && elem.k !== 'void' && elem.k !== 'fn'
+    return {
+      type: typeStr(t), size: this.sizeOf(t), where: b.region.kind === 'stack' ? 'stack' : 'global', value: this.shortVal(b.addr, t),
+      isPtr, isArr: t.k === 'arr', isStruct: t.k === 'struct', pointsTo,
+      elemSize: sized ? this.sizeOf(elem) : undefined, elemType: elem ? typeStr(elem) : undefined, arrLen: t.k === 'arr' ? t.n : undefined,
+    }
   }
 
   viewOf(name: string, t: CType, addr: number, changed: (a: number, d: string) => boolean, isParam?: boolean): VarView {
@@ -679,41 +746,47 @@ class Machine {
         }
         return
       }
-      case 'decl':
+      case 'decl': {
+        const start = this.record && this.res.snapshots.length < this.maxSnaps ? this.captureVals() : undefined
         for (const it of s.items) { this.curLine = it.line; this.declare(it, false) }
-        this.snap('stmt', s.line)
+        this.snap('stmt', s.line, undefined, { stmt: s }, start)
         return
-      case 'expr':
+      }
+      case 'expr': {
+        const start = this.record && this.res.snapshots.length < this.maxSnaps ? this.captureVals() : undefined
         this.rvAny(s.e)
-        this.snap('stmt', s.line)
+        this.snap('stmt', s.line, undefined, { stmt: s }, start)
         return
+      }
       case 'empty': return
       case 'if': {
         const c = this.truth(s.c)
         this.events.push(`Condition (${this.src(s.c)}) is ${c ? 'true' : 'false'}${c ? '' : s.b ? ', so the else branch runs' : ', so the block is skipped'}`)
-        this.snap('cond', s.line)
+        this.snap('cond', s.line, undefined, { stmt: s, cond: c })
         if (c) this.exec(s.a)
         else if (s.b) this.exec(s.b)
         return
       }
       case 'while': {
+        let pass = 0
         for (;;) {
           this.curLine = s.line
           const c = this.truth(s.c)
           this.events.push(`Loop condition (${this.src(s.c)}) is ${c}`)
-          this.snap('cond', s.line)
+          this.snap('cond', s.line, undefined, { stmt: s, cond: c, pass: ++pass })
           if (!c) break
           try { this.exec(s.body) } catch (e) { if (e instanceof BreakSig) break; if (!(e instanceof ContSig)) throw e }
         }
         return
       }
       case 'dowhile': {
+        let pass = 0
         for (;;) {
           try { this.exec(s.body) } catch (e) { if (e instanceof BreakSig) break; if (!(e instanceof ContSig)) throw e }
           this.curLine = s.line
           const c = this.truth(s.c)
           this.events.push(`Loop condition (${this.src(s.c)}) is ${c}`)
-          this.snap('cond', s.line)
+          this.snap('cond', s.line, undefined, { stmt: s, cond: c, pass: ++pass })
           if (!c) break
         }
         return
@@ -725,12 +798,13 @@ class Machine {
             if (s.init.k === 'decl') for (const it of s.init.items) this.declare(it, false)
             else if (s.init.k === 'expr') this.rvAny(s.init.e)
           }
+          let pass = 0
           for (;;) {
             this.curLine = s.line
             this.tick()
             const c = s.c ? this.truth(s.c) : true
             if (s.c) this.events.push(`Loop condition (${this.src(s.c)}) is ${c}`)
-            this.snap('cond', s.line)
+            this.snap('cond', s.line, undefined, { stmt: s, cond: c, pass: ++pass })
             if (!c) break
             try { this.exec(s.body) } catch (e) { if (e instanceof BreakSig) break; if (!(e instanceof ContSig)) throw e }
             this.curLine = s.line
@@ -762,7 +836,7 @@ class Machine {
           }
           this.events.push(`${fn.name} returns (no value)`)
         }
-        this.snap('return', s.line)
+        this.snap('return', s.line, undefined, { stmt: s, retVal: f.retVal })
         throw new ReturnSig(v)
       }
       case 'break': throw new BreakSig()
@@ -774,7 +848,7 @@ class Machine {
         let start = body.findIndex((x) => x.k === 'case' && this.rv(x.v).v === v)
         if (start < 0) start = body.findIndex((x) => x.k === 'default')
         this.events.push(`switch (${this.src(s.e)}) = ${v}: ${start < 0 ? 'no matching case' : 'jumps to the matching case'}`)
-        this.snap('cond', s.line)
+        this.snap('cond', s.line, undefined, { stmt: s, switchVal: String(v), switchMatch: start < 0 ? 'none' : body[start].k === 'default' ? 'default' : 'case' })
         if (start < 0) return
         f.scopes.push(new Map())
         try {
@@ -850,7 +924,7 @@ class Machine {
         if (e instanceof RuntimeErr && !(e as RuntimeErr & { snapped?: boolean }).snapped) {
           ;(e as RuntimeErr & { snapped?: boolean }).snapped = true
           this.events.push('Error: ' + e.message)
-          this.snap('error', e.line)
+          this.snap('error', e.line, undefined, { error: e.message })
         }
         this.frames.pop()
         throw e
