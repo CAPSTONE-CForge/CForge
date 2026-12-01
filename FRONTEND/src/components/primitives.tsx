@@ -1,5 +1,5 @@
 import { Icon } from './icons'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import * as RTabs from '@radix-ui/react-tabs'
 import * as Tooltip from '@radix-ui/react-tooltip'
@@ -158,14 +158,22 @@ export function highlightC(code: string): ReactNode[] {
 }
 export function CodeBlock({ code, lines, hl, className = '' }: { code: string; lines?: boolean; hl?: number; className?: string }) {
   const ls = code.replace(/\n$/, '').split('\n')
+  // the execution marker glides from line to line as the highlighted line changes
+  const pre = useRef<HTMLPreElement>(null)
+  const [mark, setMark] = useState<{ top: number; height: number } | null>(null)
+  useLayoutEffect(() => {
+    const line = hl ? pre.current?.querySelectorAll<HTMLElement>('[data-line]')[hl - 1] : undefined
+    setMark(line ? { top: line.offsetTop, height: line.offsetHeight } : null)
+  }, [hl, code])
   return (
-    <pre className={`code scroll-thin overflow-auto rounded-md border border-line bg-sunken p-3 text-[13px] leading-relaxed ${className}`}>
+    <pre ref={pre} className={`code scroll-thin relative overflow-auto rounded-md border border-line bg-sunken p-3 text-[13px] leading-relaxed ${className}`}>
       {ls.map((l, i) => (
-        <div key={i} className={`flex ${hl === i + 1 ? 'cf-line-hl -mx-3 px-3' : ''}`}>
+        <div key={i} data-line className={`flex ${hl === i + 1 ? 'cf-line-hl -mx-3 px-3' : ''}`}>
           {lines && <span className="mr-3 w-6 shrink-0 select-none text-right text-ink-faint">{i + 1}</span>}
           <span className="whitespace-pre">{highlightC(l)}</span>
         </div>
       ))}
+      {hl ? <div className="cf-exec-marker" aria-hidden style={{ top: 0, transform: `translateY(${mark?.top ?? 0}px)`, height: mark?.height ?? 0, opacity: mark ? 1 : 0 }} /> : null}
     </pre>
   )
 }

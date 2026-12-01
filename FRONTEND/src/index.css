@@ -51,8 +51,56 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font-san
   li > a, td > a, a.font-medium, a.font-semibold, a.tap { display: inline-flex; align-items: center; }
   td > a { min-width: 44px; }
 }
+/* ---- Visualizer animations: execution flow, value changes, calls and returns, pointer arrows (transform and opacity only,
+   short enough to finish inside one step; "reduce motion" below turns them all off). */
+/* the executing line: a marker glides to it, and the line flashes as it becomes current */
+@keyframes cf-line-in { from { background: color-mix(in srgb, var(--accent) 38%, transparent); } to { background: var(--accent-soft); } }
+.cf-line-hl { animation: cf-line-in 650ms ease-out; }
+.cf-exec-marker { position: absolute; left: 0; width: 4px; border-radius: 0 3px 3px 0; background: var(--accent); pointer-events: none; transition: transform 380ms cubic-bezier(0.2, 0.8, 0.2, 1), height 380ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms; z-index: 2; }
+/* a changed value: the old value is struck through, then slides up and out while the new one rises in; the box pulses */
+@keyframes cf-val-in { from { opacity: 0; transform: translateY(70%); } to { opacity: 1; transform: none; } }
+.cf-val-in { display: inline-block; animation: cf-val-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.cf-val-late { animation-delay: 450ms; }
+@keyframes cf-pulse { 0% { box-shadow: -3px 0 0 var(--accent), 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: -3px 0 0 var(--accent), 0 0 0 8px transparent; } }
+.cf-pulse { animation: cf-pulse 900ms ease-out, flash 1.2s ease-out; }
+@keyframes cf-old-out { 0% { opacity: 1; transform: none; } 50% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-110%); } }
+.cf-old-out { position: absolute; inset: 0; display: flex; align-items: center; padding: inherit; color: var(--ink-faint); text-decoration: line-through; pointer-events: none; animation: cf-old-out 900ms ease-in both; }
+/* a new variable slides in; parameters arrive one after another, as their arguments are copied in */
+@keyframes cf-var-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+.cf-var-in { animation: cf-var-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* a call pushes a frame onto the stack; a return pops its value, then the frame folds away */
+@keyframes cf-frame-in { from { opacity: 0; transform: translateY(-14px) scale(0.97); box-shadow: 0 0 0 3px var(--accent); } 60% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); } to { opacity: 1; transform: none; } }
+.cf-frame-in { animation: cf-frame-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes cf-frame-out { 0% { opacity: 1; transform: none; max-height: 4rem; } 55% { opacity: 1; transform: none; max-height: 4rem; } 85% { opacity: 0; transform: translateX(18px); max-height: 4rem; } 100% { opacity: 0; transform: translateX(18px); max-height: 0; padding-top: 0; padding-bottom: 0; margin: 0; border-width: 0; } }
+.cf-frame-out { overflow: hidden; animation: cf-frame-out 1300ms ease-in-out both; }
+@keyframes cf-pop { 0% { opacity: 0; transform: scale(0.6); } 60% { opacity: 1; transform: scale(1.12); } 100% { transform: none; } }
+.cf-pop { display: inline-block; animation: cf-pop 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* heap: malloc grows a block in; free flashes it red as it fades */
+@keyframes cf-heap-in { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+.cf-heap-in { transform-origin: top left; animation: cf-heap-in 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes cf-freed { 0% { background: var(--error-soft); border-color: var(--error); } 100% { background: transparent; } }
+.cf-freed { animation: cf-freed 1100ms ease-out; }
+/* pointer arrows: a new arrow draws from the pointer to its target, a dot travels along it, then the head and the target outline appear */
+@keyframes cf-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.cf-arrow-draw { stroke-dasharray: 1; animation: cf-draw 650ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+@keyframes cf-appear { from { opacity: 0; } to { opacity: 1; } }
+.cf-arrow-head { animation: cf-appear 200ms ease-out 560ms both; }
+@keyframes cf-ring-in { 0% { opacity: 0; transform: scale(1.15); } 100% { opacity: 1; transform: none; } }
+.cf-ring-in { transform-box: fill-box; transform-origin: center; animation: cf-ring-in 300ms ease-out 560ms both; }
+@keyframes cf-travel { 0% { offset-distance: 0%; opacity: 1; } 90% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+.cf-arrow-dot { animation: cf-travel 650ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+@keyframes cf-disappear { from { opacity: 1; } to { opacity: 0; } }
+.cf-arrow-out { animation: cf-disappear 450ms ease-out both; }
+/* new console output and a new step's explanation */
+@keyframes cf-out-in { from { background: color-mix(in srgb, var(--accent) 30%, transparent); } to { background: transparent; } }
+.cf-out-new { animation: cf-out-in 1200ms ease-out; border-radius: 2px; }
+@keyframes cf-fade-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.cf-fade-in { animation: cf-fade-in 320ms ease-out both; }
+
 @media (prefers-reduced-motion: reduce) {
   .changed { animation: none; }
+  .cf-arrow-draw { stroke-dasharray: none; }
+  .cf-old-out, .cf-arrow-dot, .cf-arrow-out { display: none; }
   *, *::before, *::after { transition: none !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
 

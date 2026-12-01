@@ -51,6 +51,8 @@ export default function Editor({ value, onChange, readOnly, hlLine, errLine, hei
   const view = useRef<EditorView | null>(null)
   const cb = useRef(onChange)
   cb.current = onChange
+  /** The execution marker: a bar at the left edge that glides to the line being executed. */
+  const marker = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const v = new EditorView({
       parent: host.current!,
@@ -71,7 +73,14 @@ export default function Editor({ value, onChange, readOnly, hlLine, errLine, hei
       }),
     })
     view.current = v
-    return () => v.destroy()
+    const m = document.createElement('div')
+    m.className = 'cf-exec-marker'
+    m.setAttribute('aria-hidden', 'true')
+    m.style.cssText = 'top:0;opacity:0;z-index:250'
+    v.scrollDOM.style.position = 'relative'
+    v.scrollDOM.appendChild(m)
+    marker.current = m
+    return () => { marker.current = null; v.destroy() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readOnly])
   useEffect(() => {
@@ -84,6 +93,18 @@ export default function Editor({ value, onChange, readOnly, hlLine, errLine, hei
       const pos = view.current.state.doc.line(hlLine).from
       view.current.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'nearest' }) })
     }
+    // the marker moves (with a transition) to the executing line, measured once CodeMirror has laid it out
+    const v = view.current, m = marker.current
+    if (!v || !m) return
+    if (!hlLine || hlLine > v.state.doc.lines) { m.style.opacity = '0'; return }
+    const from = v.state.doc.line(hlLine).from
+    v.requestMeasure({
+      read: (cm) => {
+        const block = cm.lineBlockAt(from)
+        return { top: cm.documentTop + block.top - cm.scrollDOM.getBoundingClientRect().top + cm.scrollDOM.scrollTop, height: block.height }
+      },
+      write: ({ top, height }) => { m.style.transform = `translateY(${top}px)`; m.style.height = `${height}px`; m.style.opacity = '1' },
+    })
   }, [hlLine, errLine, value])
   return <div ref={host} className="h-full min-h-0 overflow-hidden" aria-label="C code editor" />
 }
