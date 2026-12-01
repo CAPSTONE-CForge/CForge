@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([switch]$Configure)
 
 $ErrorActionPreference = 'Stop'
 $backend = Join-Path $PSScriptRoot 'cforge-backend'
@@ -28,30 +28,138 @@ function New-CForgeSecret {
     }
 }
 
-Write-Host 'Open CForge in Supabase > Connect > Session pooler (port 5432).'
-$poolerHost = (Read-Host 'Session pooler host (hostname only)').Trim()
-if ($poolerHost -notmatch '^[A-Za-z0-9.-]+\.pooler\.supabase\.com$') {
-    throw 'Enter the exact Session pooler hostname shown in Supabase, without the URL scheme or port.'
+# Windows DPAPI protects SecureString properties exported via Export-Clixml.
+# Store outside the repository and OneDrive; only this Windows user on this PC
+# can normally decrypt the saved secrets. This is a local developer launcher.
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+    throw 'This launcher requires Windows for DPAPI-protected credentials.'
 }
-$username = (Read-Host 'Session pooler database username').Trim()
-if ($username -notmatch '^postgres\.xyunzrwmvwtnyqcrxdid$') {
-    throw 'Enter the Session pooler username for the CForge project.'
+$configRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'CForge'
+$configFile = Join-Path $configRoot 'backend-config.clixml'
+
+function Read-ConfigText([string]$Label, [string]$Default = '') {
+    $prompt = if ($Default) { "$Label [$Default]" } else { $Label }
+    $value = (Read-Host $prompt).Trim()
+    if ($value) { return $value }
+    return $Default
 }
-$password = Read-Host 'Supabase database password' -AsSecureString
-if ($password.Length -eq 0) { throw 'Database password cannot be empty.' }
 
-Write-Host 'Configure the outgoing email account (Gmail App Password; SSL on 465 or STARTTLS on 587).'
-$smtpHost = (Read-Host 'SMTP host [smtp.gmail.com]').Trim()
-if (-not $smtpHost) { $smtpHost = 'smtp.gmail.com' }
-$smtpPort = (Read-Host 'SMTP port [465] (465 SSL, 587 STARTTLS)').Trim()
-if (-not $smtpPort) { $smtpPort = '465' }
-if ($smtpPort -notin @('465', '587')) { throw 'Choose SMTP port 465 or 587.' }
-$smtpUser = (Read-Host 'SMTP sender email address').Trim()
-if (-not $smtpUser) { throw 'SMTP sender email is required.' }
-$smtpPassword = Read-Host 'SMTP app password' -AsSecureString
-if ($smtpPassword.Length -eq 0) { throw 'SMTP app password is required.' }
+function Read-ConfigSecret([string]$Label, [System.Security.SecureString]$Existing) {
+    $prompt = if ($Existing -and $Existing.Length -gt 0) { "$Label (Enter to keep saved value)" } else { $Label }
+    $value = Read-Host $prompt -AsSecureString
+    if ($value.Length -gt 0) { return $value }
+    $value.Dispose()
+    if ($Existing -and $Existing.Length -gt 0) { return $Existing }
+    throw "$Label is required."
+}
 
-$aiEnabled = (Read-Host 'Enable Gemini AI tutor? [y/N]').Trim() -match '^(y|yes)'CFORGE_GRADING_SECRET', 'CFORGE_JWT_SECRET', 'SUPABASE_DB_URL',
+function Assert-CForgeConfig($Config) {
+    if ($Config.Version -ne 1) { throw 'Unsupported configuration version.' }
+    if ($Config.PoolerHost -notmatch '^[A-Za-z0-9.-]+\.pooler\.supabase\.com$') {
+        throw 'Enter the exact Supabase Session pooler hostname, without scheme or port.'
+    }
+    if ($Config.Username -notmatch '^postgres\.[a-z0-9]{20}$') {
+        throw 'Enter the Session pooler username from Connect (postgres.<project-ref>).'
+    }
+    if ($Config.Password -isnot [System.Security.SecureString] -or $Config.Password.Length -eq 0) {
+        throw 'Database password is required.'
+    }
+    if ($Config.SmtpHost -notmatch '^[A-Za-z0-9.-]+$' -or $Config.SmtpPort -notin @('465', '587')) {
+        throw 'Enter a valid SMTP hostname and port 465 or 587.'
+    }
+    if ($Config.SmtpUser -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$' -or
+        $Config.SmtpPassword -isnot [System.Security.SecureString] -or $Config.SmtpPassword.Length -eq 0) {
+        throw 'A valid SMTP sender email and app password are required.'
+    }
+    if ($Config.AiEnabled -isnot [bool] -or $Config.AiModel -notmatch '^gemini-[a-z0-9.-]{1,80}$') {
+        throw 'Invalid Gemini configuration.'
+    }
+    if ($Config.AiEnabled -and ($Config.AiKey -isnot [System.Security.SecureString] -or $Config.AiKey.Length -eq 0)) {
+        throw 'Gemini API key is required when AI is enabled.'
+    }
+}
+
+$config = $null
+if (Test-Path -LiteralPath $configFile) {
+    try {
+        $config = Import-Clixml -LiteralPath $configFile
+        Assert-CForgeConfig $config
+    } catch {
+        if (-not $Configure) {
+            throw 'Saved configuration could not be loaded. Run Start-CForge.ps1 -Configure to enter credentials again.'
+        }
+        Write-Warning 'Saved configuration could not be loaded. Enter new credentials.'
+        $config = $null
+    }
+}
+
+if ($Configure -or $null -eq $config) {
+    Write-Host 'CForge configuration. Press Enter to keep displayed defaults or existing saved secrets.'
+    Write-Host 'Supabase > Connect > Session pooler (port 5432).'
+    $old = $config
+    $poolerHost = Read-ConfigText 'Session pooler host (hostname only)' $old.PoolerHost
+    $username = Read-ConfigText 'Session pooler database username (postgres.<project-ref>)' $old.Username
+    $oldDbPassword = $old.Password
+    if ($old -and ($poolerHost -ne $old.PoolerHost -or $username -ne $old.Username)) {
+        Write-Host 'Database host or username changed. Enter the password for the new database.'
+        $oldDbPassword = $null
+    }
+    $password = Read-ConfigSecret 'Supabase database password' $oldDbPassword
+    $smtpHostDefault = if ($old.SmtpHost) { $old.SmtpHost } else { 'smtp.gmail.com' }
+    $smtpPortDefault = if ($old.SmtpPort) { $old.SmtpPort } else { '465' }
+    $smtpHost = Read-ConfigText 'SMTP host' $smtpHostDefault
+    $smtpPort = Read-ConfigText 'SMTP port (465 SSL, 587 STARTTLS)' $smtpPortDefault
+    $smtpUser = Read-ConfigText 'SMTP sender email address' $old.SmtpUser
+    $smtpPassword = Read-ConfigSecret 'SMTP app password' $old.SmtpPassword
+    $aiDefault = if ($old.AiEnabled) { 'y' } else { 'n' }
+    $answer = Read-ConfigText 'Enable Gemini AI tutor? (y/n)' $aiDefault
+    if ($answer -notmatch '^(y|yes|n|no)$') { throw 'Choose y or n for Gemini.' }
+    $aiEnabled = $answer -match '^(y|yes)$'
+    $aiKey = $null
+    $aiModel = if ($old.AiModel) { $old.AiModel } else { 'gemini-3.1-flash-lite' }
+    if ($aiEnabled) {
+        $aiKey = Read-ConfigSecret 'Gemini API key' $old.AiKey
+        $aiModel = Read-ConfigText 'Gemini model' $aiModel
+    }
+    $config = [pscustomobject]@{
+        Version = 1
+        PoolerHost = $poolerHost
+        Username = $username
+        Password = $password
+        SmtpHost = $smtpHost
+        SmtpPort = $smtpPort
+        SmtpUser = $smtpUser
+        SmtpPassword = $smtpPassword
+        AiEnabled = $aiEnabled
+        AiKey = $aiKey
+        AiModel = $aiModel
+    }
+    Assert-CForgeConfig $config
+    New-Item -ItemType Directory -Path $configRoot -Force | Out-Null
+    $tempFile = Join-Path $configRoot ("backend-config-" + [Guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        $config | Export-Clixml -LiteralPath $tempFile -Depth 3
+        Move-Item -LiteralPath $tempFile -Destination $configFile -Force
+    } finally {
+        if (Test-Path -LiteralPath $tempFile) { Remove-Item -LiteralPath $tempFile -Force }
+    }
+    Write-Host "Saved local configuration: $configFile"
+} else {
+    Write-Host 'Using saved CForge configuration. Run with -Configure to change it.'
+}
+
+$poolerHost = $config.PoolerHost
+$username = $config.Username
+$password = $config.Password
+$smtpHost = $config.SmtpHost
+$smtpPort = $config.SmtpPort
+$smtpUser = $config.SmtpUser
+$smtpPassword = $config.SmtpPassword
+$aiEnabled = $config.AiEnabled
+$aiKey = $config.AiKey
+$aiModel = $config.AiModel
+
+$keys = @('CFORGE_GRADING_SECRET', 'CFORGE_JWT_SECRET', 'SUPABASE_DB_URL',
     'SUPABASE_DB_USERNAME', 'SUPABASE_DB_PASSWORD', 'CFORGE_GRADING_URL', 'CFORGE_CORS_ORIGIN', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM', 'SMTP_AUTH', 'SMTP_STARTTLS', 'SMTP_SSL', 'CFORGE_FRONTEND_URL', 'CFORGE_AI_ENABLED', 'GEMINI_API_KEY', 'GEMINI_MODEL')
 $previous = @{}
 foreach ($key in $keys) { $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
@@ -111,7 +219,7 @@ try {
     }
     Start-Process -FilePath 'cmd.exe' -ArgumentList '/k', 'mvn spring-boot:run' -WorkingDirectory $backend
     Write-Host 'Started two service windows. Wait for both startup messages before running Test-CForge.ps1.'
-    Write-Host 'Secrets were passed through process environment variables only. Restarting generates new JWT secrets and invalidates old tokens.'
+    Write-Host 'Secrets are saved locally using Windows DPAPI and passed to the backend through process environment variables. Restarting generates new JWT secrets and invalidates old tokens.'
 } finally {
     foreach ($key in $keys) {
         [Environment]::SetEnvironmentVariable($key, $previous[$key], 'Process')
@@ -119,131 +227,4 @@ try {
     $password.Dispose()
     $smtpPassword.Dispose()
     if ($aiKey) { $aiKey.Dispose() }
-}
-
-$aiKey = $null
-$aiModel = 'gemini-3.1-flash-lite'
-if ($aiEnabled) {
-    $aiKey = Read-Host 'Gemini API key' -AsSecureString
-    if ($aiKey.Length -eq 0) { throw 'Gemini API key is required when AI is enabled.' }
-    $chosenModel = (Read-Host 'Gemini model [gemini-3.1-flash-lite]').Trim()
-    if ($chosenModel) { $aiModel = $chosenModel }
-    if ($aiModel -notmatch '^gemini-[a-z0-9.-]{1,80}'CFORGE_GRADING_SECRET', 'CFORGE_JWT_SECRET', 'SUPABASE_DB_URL',
-    'SUPABASE_DB_USERNAME', 'SUPABASE_DB_PASSWORD', 'CFORGE_GRADING_URL', 'CFORGE_CORS_ORIGIN', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM', 'SMTP_AUTH', 'SMTP_STARTTLS', 'SMTP_SSL', 'CFORGE_FRONTEND_URL')
-$previous = @{}
-foreach ($key in $keys) { $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
-
-try {
-    Push-Location $grading
-    try {
-        & npm.cmd ci
-        if ($LASTEXITCODE -ne 0) { throw 'Grading service dependency installation failed.' }
-    } finally { Pop-Location }
-
-    Push-Location $backend
-    try {
-        & mvn test
-        if ($LASTEXITCODE -ne 0) { throw 'Maven tests failed; services were not started.' }
-    } finally { Pop-Location }
-
-    # The grading process needs only its own shared secret, not database credentials.
-    foreach ($key in $keys) { [Environment]::SetEnvironmentVariable($key, $null, 'Process') }
-    $env:CFORGE_GRADING_SECRET = New-CForgeSecret
-    Start-Process -FilePath 'cmd.exe' -ArgumentList '/k', 'node_modules\.bin\tsx.cmd src/server-main.ts' -WorkingDirectory $grading
-
-    $env:CFORGE_JWT_SECRET = New-CForgeSecret
-    $env:SUPABASE_DB_URL = "jdbc:postgresql://${poolerHost}:5432/postgres?sslmode=require"
-    $env:SUPABASE_DB_USERNAME = $username
-    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($password)
-    try {
-        $env:SUPABASE_DB_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
-    } finally {
-        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
-    }
-    $env:CFORGE_GRADING_URL = 'http://127.0.0.1:8081'
-    $env:CFORGE_CORS_ORIGIN = 'http://localhost:5173'
-    $env:SMTP_HOST = $smtpHost
-    $env:SMTP_PORT = $smtpPort
-    $env:SMTP_USERNAME = $smtpUser
-    $env:SMTP_FROM = $smtpUser
-    $env:SMTP_AUTH = 'true'
-    $env:SMTP_STARTTLS = ($smtpPort -eq '587').ToString().ToLowerInvariant()
-    $env:SMTP_SSL = ($smtpPort -eq '465').ToString().ToLowerInvariant()
-    $env:CFORGE_FRONTEND_URL = 'http://localhost:5173'
-    $mailPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($smtpPassword)
-    try {
-        $env:SMTP_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($mailPointer).Replace(' ', '')
-    } finally {
-        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($mailPointer)
-    }
-    Start-Process -FilePath 'cmd.exe' -ArgumentList '/k', 'mvn spring-boot:run' -WorkingDirectory $backend
-    Write-Host 'Started two service windows. Wait for both startup messages before running Test-CForge.ps1.'
-    Write-Host 'Secrets were passed through process environment variables only. Restarting generates new JWT secrets and invalidates old tokens.'
-} finally {
-    foreach ($key in $keys) {
-        [Environment]::SetEnvironmentVariable($key, $previous[$key], 'Process')
-    }
-    $password.Dispose()
-    $smtpPassword.Dispose()
-}
-) { throw 'Enter a valid Gemini model ID.' }
-}
-
-$keys = @('CFORGE_GRADING_SECRET', 'CFORGE_JWT_SECRET', 'SUPABASE_DB_URL',
-    'SUPABASE_DB_USERNAME', 'SUPABASE_DB_PASSWORD', 'CFORGE_GRADING_URL', 'CFORGE_CORS_ORIGIN', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM', 'SMTP_AUTH', 'SMTP_STARTTLS', 'SMTP_SSL', 'CFORGE_FRONTEND_URL')
-$previous = @{}
-foreach ($key in $keys) { $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
-
-try {
-    Push-Location $grading
-    try {
-        & npm.cmd ci
-        if ($LASTEXITCODE -ne 0) { throw 'Grading service dependency installation failed.' }
-    } finally { Pop-Location }
-
-    Push-Location $backend
-    try {
-        & mvn test
-        if ($LASTEXITCODE -ne 0) { throw 'Maven tests failed; services were not started.' }
-    } finally { Pop-Location }
-
-    # The grading process needs only its own shared secret, not database credentials.
-    foreach ($key in $keys) { [Environment]::SetEnvironmentVariable($key, $null, 'Process') }
-    $env:CFORGE_GRADING_SECRET = New-CForgeSecret
-    Start-Process -FilePath 'cmd.exe' -ArgumentList '/k', 'node_modules\.bin\tsx.cmd src/server-main.ts' -WorkingDirectory $grading
-
-    $env:CFORGE_JWT_SECRET = New-CForgeSecret
-    $env:SUPABASE_DB_URL = "jdbc:postgresql://${poolerHost}:5432/postgres?sslmode=require"
-    $env:SUPABASE_DB_USERNAME = $username
-    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($password)
-    try {
-        $env:SUPABASE_DB_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
-    } finally {
-        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
-    }
-    $env:CFORGE_GRADING_URL = 'http://127.0.0.1:8081'
-    $env:CFORGE_CORS_ORIGIN = 'http://localhost:5173'
-    $env:SMTP_HOST = $smtpHost
-    $env:SMTP_PORT = $smtpPort
-    $env:SMTP_USERNAME = $smtpUser
-    $env:SMTP_FROM = $smtpUser
-    $env:SMTP_AUTH = 'true'
-    $env:SMTP_STARTTLS = ($smtpPort -eq '587').ToString().ToLowerInvariant()
-    $env:SMTP_SSL = ($smtpPort -eq '465').ToString().ToLowerInvariant()
-    $env:CFORGE_FRONTEND_URL = 'http://localhost:5173'
-    $mailPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($smtpPassword)
-    try {
-        $env:SMTP_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($mailPointer).Replace(' ', '')
-    } finally {
-        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($mailPointer)
-    }
-    Start-Process -FilePath 'cmd.exe' -ArgumentList '/k', 'mvn spring-boot:run' -WorkingDirectory $backend
-    Write-Host 'Started two service windows. Wait for both startup messages before running Test-CForge.ps1.'
-    Write-Host 'Secrets were passed through process environment variables only. Restarting generates new JWT secrets and invalidates old tokens.'
-} finally {
-    foreach ($key in $keys) {
-        [Environment]::SetEnvironmentVariable($key, $previous[$key], 'Process')
-    }
-    $password.Dispose()
-    $smtpPassword.Dispose()
 }
