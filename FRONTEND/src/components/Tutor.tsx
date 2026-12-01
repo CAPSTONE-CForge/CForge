@@ -6,7 +6,7 @@ import { hintCap } from '../adaptive'
 import type { Snapshot } from '../engine/c/interpreter'
 import { askTutor, getState, noteAssist, openHint, useApp } from '../state/store'
 import { Link, Notice } from './primitives'
-import { speak } from './Visualizer'
+import { speak } from './speech'
 
 /** Hint levels by difficulty (Table 15): Easy 1–3, Medium 1–2, Hard practice 1. */
 export function maxHintLevel(a: Pick<ActivityDTO, 'difficulty'>): 1 | 2 | 3 {

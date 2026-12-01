@@ -1,0 +1,109 @@
+// Voice-over with the browser's text-to-speech, read one sentence at a time.
+// Sentences keep each utterance short (Chrome's online voices stop a long utterance after about 15 seconds without
+// reporting its end) and make pause and resume dependable: resume continues the paused sentence, or — where the browser
+// cannot pause speech — says it again from the last word it reached.
+import { getState, noteAssist } from '../state/store'
+
+type Session = {
+  id: number
+  sentences: string[]
+  /** The sentence being read, and where in it to continue (the last word the browser reported). */
+  i: number
+  from: number
+  state: 'speaking' | 'paused' | 'done'
+  /** The browser paused the utterance itself (so resume() continues it); false when it had to be cancelled. */
+  held: boolean
+  rate: number
+  onDone?: () => void
+}
+
+let session: Session | null = null
+let seq = 0
+
+const synth = () => (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : undefined)
+
+/** Sentences: split after . ! ? followed by a space (so "3.5" and "a->b" stay whole). */
+export function sentences(text: string): string[] {
+  return text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean)
+}
+
+/** Silence everything and clear a pause left by an earlier session (Chrome keeps new speech queued while paused). */
+function hush(s: SpeechSynthesis) {
+  s.cancel()
+  if (s.paused) s.resume()
+}
+
+function sayCurrent(se: Session) {
+  const s = synth()
+  if (!s || se !== session) return
+  const text = se.sentences[se.i].slice(se.from)
+  const base = se.from
+  const u = new SpeechSynthesisUtterance(text)
+  u.rate = se.rate
+  // remember the last word reached, to continue from there if the browser cannot pause
+  u.onboundary = (e) => { if (se === session && se.state === 'speaking') se.from = base + e.charIndex }
+  const next = () => {
+    if (se !== session || se.state !== 'speaking') return // stopped, replaced, or cancelled for a pause
+    se.i++
+    se.from = 0
+    if (se.i < se.sentences.length) sayCurrent(se)
+    else { se.state = 'done'; session = null; se.onDone?.() }
+  }
+  u.onend = next
+  u.onerror = next
+  s.speak(u)
+}
+
+/** Reads text aloud when voice-over is on. With `activityId`, the narration is recorded: it makes the try guided.
+ *  `onDone` runs once when the whole text has been read (or at once if nothing can be read). */
+export function speak(text: string, activityId?: string, onDone?: () => void) {
+  const v = getState().settings.voice
+  const s = synth()
+  stopSpeech()
+  const parts = sentences(text)
+  if (!v.enabled || !s || !parts.length) { onDone?.(); return }
+  try {
+    hush(s)
+    session = { id: ++seq, sentences: parts, i: 0, from: 0, state: 'speaking', held: false, rate: v.rate, onDone }
+    sayCurrent(session)
+    if (activityId) noteAssist(activityId, 'narration')
+  } catch { session = null; onDone?.() /* speech not available */ }
+}
+
+/** Stops the voice-over; nothing of it continues or reports an end. */
+export function stopSpeech() {
+  session = null
+  const s = synth()
+  try { if (s) hush(s) } catch { /* ignore */ }
+}
+
+/** Pauses the voice-over where it is. */
+export function pauseSpeech() {
+  const se = session, s = synth()
+  if (!se || !s || se.state !== 'speaking') return
+  se.state = 'paused'
+  se.held = true
+  s.pause()
+  // some voices ignore pause(): then silence it, and resume will say the sentence again from the last word reached
+  setTimeout(() => {
+    if (se === session && se.state === 'paused' && se.held && !s.paused) { se.held = false; hush(s) }
+  }, 250)
+}
+
+/** Continues a paused voice-over from where it stopped. False if there is nothing to continue. */
+export function resumeSpeech(): boolean {
+  const se = session, s = synth()
+  if (!se || !s || se.state !== 'paused') return false
+  se.state = 'speaking'
+  if (se.held && s.paused) {
+    const at = se.i
+    s.resume()
+    // if the browser dropped the paused sentence, say it again from the last word reached
+    setTimeout(() => { if (se === session && se.state === 'speaking' && se.i === at && !s.speaking) sayCurrent(se) }, 400)
+  } else {
+    hush(s)
+    sayCurrent(se)
+  }
+  se.held = false
+  return true
+}
