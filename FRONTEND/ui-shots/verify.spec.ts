@@ -1,8 +1,8 @@
-// Every email-verification state at 1366x768 and 375x740, in API mode against e2e/fakeApi.ts.
+// Every email-verification state at 1366x768 and 375x740, in API mode against e2e/testBackend.ts.
 // Output: docs/ui/v2-verify/<state>-<width>.png
 import { expect, test } from '../e2e/fixtures'
 import type { Page } from '@playwright/test'
-import { fakeApi } from '../e2e/fakeApi'
+import { testBackend } from '../e2e/testBackend'
 
 const API = 'http://localhost:5182' // the API-mode server in playwright.ui.config.ts
 const SIZES = [{ w: 1366, h: 768 }, { w: 375, h: 740 }]
@@ -22,7 +22,7 @@ test('verify states', async ({ browser }) => {
   test.setTimeout(180_000)
   for (const s of SIZES) {
     const context = await browser.newContext({ viewport: { width: s.w, height: s.h } })
-    const api = await fakeApi(context, API, { sessionOnVerify: true })
+    const api = await testBackend(context, API, { sessionOnVerify: true })
     const page = await context.newPage()
     const shot = async (name: string) => { await page.waitForTimeout(350); await page.screenshot({ path: `docs/ui/v2-verify/${name}-${s.w}.png`, fullPage: true }) }
     api.add('taken@example.com', 'Taken Student')
@@ -65,7 +65,7 @@ test('verify states', async ({ browser }) => {
 
     // a server that returns no session, on a device that is not signed in: the sign-in page says so
     const other = await browser.newContext({ viewport: { width: s.w, height: s.h } })
-    const api2 = await fakeApi(other, API, { sessionOnVerify: false })
+    const api2 = await testBackend(other, API, { sessionOnVerify: false })
     api2.add('ben@example.com', 'Ben Student')
     const p2 = await other.newPage()
     const benLink = api2.issueLink('ben@example.com')

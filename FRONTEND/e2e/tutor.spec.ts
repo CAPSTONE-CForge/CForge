@@ -1,12 +1,12 @@
-// The AI tutor in API mode (item 13): AI text is labelled, a busy server (429) shows when to ask again.
+// The tutor (item 13): AI text is labelled, a busy server (429) shows when to ask again.
 import { expect, test } from './fixtures'
-import { fakeApi } from './fakeApi'
+import { testBackend } from './testBackend'
 
 const API = 'http://localhost:5180' // the API-mode dev server (playwright.config.ts)
 test.use({ baseURL: API })
 
 test('AI-written hints and answers are labelled; a busy tutor says when to ask again', async ({ page, context }) => {
-  const api = await fakeApi(context, API)
+  const api = await testBackend(context, API)
   api.tutor.ai = true // the server answers with a language model
   api.add('tia@example.com', 'Tia Student', true)
   await page.goto('/')

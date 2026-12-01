@@ -4,7 +4,7 @@ import { createReferenceServices } from './support/reference-server'
 import { MemoryStore } from '../src/services/storage'
 import { createApiServices } from '../src/services/api'
 
-describe('demo mode: edit name and change password', () => {
+describe('reference server: edit name and change password', () => {
   const signedUp = async () => {
     const s = createReferenceServices(new MemoryStore())
     await s.auth.register({ displayName: 'Ana', email: 'ana@example.com', password: 'password123' })
@@ -67,7 +67,7 @@ describe('API mode: password and profile', () => {
     expect(sent()[1].method).toBe('PUT')
   })
   it('edit name is PATCH /me and returns the student', async () => {
-    reply(200, { id: 's1', displayName: 'Ana Cruz', email: 'a@example.com', createdAt: '2026-11-30T00:00:00Z', demo: null, emailVerified: true })
+    reply(200, { id: 's1', displayName: 'Ana Cruz', email: 'a@example.com', createdAt: '2026-11-30T00:00:00Z', emailVerified: true })
     expect((await setup().api.auth.updateName('Ana Cruz')).displayName).toBe('Ana Cruz')
     expect(sent()[0]).toBe('https://api.example/api/v1/me')
     expect(sent()[1].method).toBe('PATCH')

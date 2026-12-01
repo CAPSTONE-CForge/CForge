@@ -1,4 +1,4 @@
-// Email verification (API mode only; demo mode sends no email): the page an unverified student sees on every route,
+// Email verification: the page an unverified student sees on every route,
 // and the landing page for the emailed link. The guard is for the student's sake only; the server must refuse
 // protected requests from unverified accounts.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'

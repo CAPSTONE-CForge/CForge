@@ -1,5 +1,5 @@
 // CForge C-subset interpreter with step-by-step memory snapshots.
-// Addresses are SIMULATED for teaching. Undefined behaviour (uninitialized reads, dangling pointers,
+// Addresses are made up for teaching (not real machine addresses). Undefined behaviour (uninitialized reads, dangling pointers,
 // out-of-bounds access, use-after-free) is detected and reported instead of silently running.
 import type { CType, DeclItem, Diag, Expr, FuncDecl, Stmt } from './ast'
 import { isArith, isFloatT, typeStr } from './ast'
@@ -949,7 +949,7 @@ class Machine {
         const vals = a()
         const n = name === 'calloc' ? vals[0].v * vals[1].v : vals[0].v
         if (n <= 0) return { t: { k: 'ptr', to: { k: 'void' } }, v: 0 }
-        if (this.heapTop + n > HEAP_LIMIT) { this.events.push(`${name}(${n}) failed and returned NULL (simulated heap is full)`); return { t: { k: 'ptr', to: { k: 'void' } }, v: 0 } }
+        if (this.heapTop + n > HEAP_LIMIT) { this.events.push(`${name}(${n}) failed and returned NULL (the interpreter's heap limit is reached)`); return { t: { k: 'ptr', to: { k: 'void' } }, v: 0 } }
         const r = this.newRegion('heap', n, 8, String(this.heapSeq++))
         if (name === 'calloc') for (let i = 0; i < n; i++) this.cells.set(r.base + i, { t: { k: 'char' }, v: 0 })
         this.events.push(`${name} reserved ${n} bytes on the heap at ${hex(r.base)} (block #${r.label})`)

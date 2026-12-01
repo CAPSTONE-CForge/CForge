@@ -4,7 +4,7 @@ import { expect, test } from '../e2e/fixtures'
 import type { Page } from '@playwright/test'
 import { DIAG_ITEMS } from '../src/content/diagnostic'
 import { EXTRA_DIAGNOSTIC } from '../src/content/quickchecks'
-import { correctItemResponse, wrongItemResponse } from '../src/demo/replay'
+import { correctItemResponse, wrongItemResponse } from '../tests/support/replay'
 import { registerNewStudent } from '../e2e/util'
 
 test.use({ actionTimeout: 8000 })

@@ -43,7 +43,7 @@ int countdown(int n) {
     }
     return steps;
 }`, tests: ['int n = 4;\nint s = countdown(n);\nprintf("%d %d\\n", n, s);', 'printf("%d\\n", countdown(0));'] },
-  { d: 'e', t: 'Prove the Original Is Safe', s: 'A demo shows a value before and after a call.', task: 'In main, call square(x) and store the result in y, then keep the printf. x must still be 6.', mode: 'program', starter: `#include <stdio.h>
+  { d: 'e', t: 'Prove the Original Is Safe', s: 'A lesson shows a value before and after a call.', task: 'In main, call square(x) and store the result in y, then keep the printf. x must still be 6.', mode: 'program', starter: `#include <stdio.h>
 
 int square(int x) {
     x = x * x;

@@ -1,5 +1,5 @@
 // Builds the public content DTOs from the internal content (which includes reference solutions).
-// Used by MockContentService and by scripts/export-content.ts. The output never contains reference
+// Used by the server (via scripts/export-content.ts) and by the test reference server. The output never contains reference
 // solutions, hidden test code, item answers or concept-check patterns.
 import { CHALLENGE_CATEGORIES, CHALLENGES } from './challenges'
 import type { ActivityDTO, ActivitySummaryDTO, CatalogDTO, ItemDTO, ModuleDTO, ObjectiveDTO, SubSkillDTO } from '../services/api/types'

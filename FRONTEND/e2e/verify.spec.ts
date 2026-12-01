@@ -1,7 +1,7 @@
-// Email verification, against the test backend (e2e/fakeApi.ts).
+// Email verification, against the test backend (e2e/testBackend.ts).
 import { expect, test } from './fixtures'
 import type { Page } from '@playwright/test'
-import { fakeApi } from './fakeApi'
+import { testBackend } from './testBackend'
 
 const API = 'http://localhost:5180' // the API-mode dev server (playwright.config.ts)
 
@@ -20,7 +20,7 @@ test.describe('API mode', () => {
   test.use({ baseURL: API })
 
   test('a valid link signs the student in and opens the Dashboard (session returned, another device)', async ({ page, context }) => {
-    const api = await fakeApi(context, API, { sessionOnVerify: true })
+    const api = await testBackend(context, API, { sessionOnVerify: true })
     api.add('ana@example.com', 'Ana Student')
     const link = api.issueLink('ana@example.com')
     await page.goto(link) // this browser was never signed in
@@ -30,7 +30,7 @@ test.describe('API mode', () => {
   })
 
   test('no session returned and not signed in: the sign-in page says the email is verified', async ({ page, context }) => {
-    const api = await fakeApi(context, API, { sessionOnVerify: false })
+    const api = await testBackend(context, API, { sessionOnVerify: false })
     api.add('ben@example.com', 'Ben Student')
     await page.goto(api.issueLink('ben@example.com'))
     await expect(page.getByText('Email verified. Please sign in.')).toBeVisible()
@@ -42,7 +42,7 @@ test.describe('API mode', () => {
   })
 
   test('same browser, no session returned: the signed-in, unverified session goes on to the Dashboard', async ({ page, context }) => {
-    const api = await fakeApi(context, API, { sessionOnVerify: false })
+    const api = await testBackend(context, API, { sessionOnVerify: false })
     await signUp(page, 'Cara Student', 'cara@example.com')
     await expect(page.getByText('Demo inbox')).toHaveCount(0)
     await page.goto(api.linkFor('cara@example.com'))
@@ -51,7 +51,7 @@ test.describe('API mode', () => {
   })
 
   test('a second tab on the Verify page moves to the Dashboard when the link is opened in another tab', async ({ page, context }) => {
-    const api = await fakeApi(context, API, { sessionOnVerify: true })
+    const api = await testBackend(context, API, { sessionOnVerify: true })
     await signUp(page, 'Dev Student', 'dev@example.com')
     const other = await context.newPage()
     await other.goto(api.linkFor('dev@example.com'))
@@ -60,7 +60,7 @@ test.describe('API mode', () => {
   })
 
   test('verified on another device: the Verify page notices by itself (polling)', async ({ page, context }) => {
-    const api = await fakeApi(context, API)
+    const api = await testBackend(context, API)
     await signUp(page, 'Eli Student', 'eli@example.com')
     api.verifyElsewhere('eli@example.com')
     await dashboard(page, 'Eli Student', 12_000)
@@ -68,14 +68,14 @@ test.describe('API mode', () => {
   })
 
   test('"Already verified? Check now" says when it is not verified yet', async ({ page, context }) => {
-    await fakeApi(context, API)
+    await testBackend(context, API)
     await signUp(page, 'Fay Student', 'fay@example.com')
     await page.getByRole('button', { name: 'Already verified? Check now' }).click()
     await expect(page.getByText('Your email is not verified yet.')).toBeVisible()
   })
 
   test('while unverified, protected pages show the Verify page; sign out; invalid and used links', async ({ page, context }) => {
-    const api = await fakeApi(context, API, { sessionOnVerify: false })
+    const api = await testBackend(context, API, { sessionOnVerify: false })
     await signUp(page, 'Una Student', 'una@example.com')
     const link = api.linkFor('una@example.com')
     for (const r of ['/#/', '/#/module/functions', '/#/labs', '/#/activity/1.1-E1', '/#/diagnostic', '/#/analytics', '/#/settings']) {
@@ -95,7 +95,7 @@ test.describe('API mode', () => {
   })
 
   test('already verified with a session: straight to the Dashboard with a short message', async ({ page, context }) => {
-    const api = await fakeApi(context, API, { sessionOnVerify: true })
+    const api = await testBackend(context, API, { sessionOnVerify: true })
     await signUp(page, 'Gia Student', 'gia@example.com')
     const link = api.linkFor('gia@example.com')
     await page.goto(link)

@@ -35,7 +35,7 @@ class ApiAuth implements AuthService {
   async register(req: RegisterRequest) { const r = await this.c.request<RegisterResult>('POST', '/auth/register', req); this.c.tokens.set(r.session.token); return r }
   async login(req: LoginRequest) { const s = await this.c.request<SessionDTO>('POST', '/auth/login', req); this.c.tokens.set(s.token); return s }
   async logout() { try { await this.c.request<void>('POST', '/auth/logout') } finally { this.c.tokens.set(null) } }
-  async current() { return this.c.tokens.get() ? this.c.request<StudentDTO>('GET', '/auth/me').catch(() => null) : null }
+  async current() { return this.c.tokens.get() ? this.c.request<StudentDTO>('GET', '/auth/me').catch((e) => { if (isServiceError(e) && e.status === 401) return null; throw e }) : null } // an expired session signs out; no connection is an error
   /** 204 → ok; 429 → rate limited (Retry-After). */
   private async sent(p: Promise<void>): Promise<ResendResult> {
     try { await p; return { status: 'ok' } } catch (e) {
@@ -117,5 +117,5 @@ class ApiTutor implements TutorService {
 
 export function createApiServices(baseUrl: string, tokens: TokenStore): Services & { client: ApiClient } {
   const client = new ApiClient(baseUrl, tokens)
-  return { mode: 'api', client, auth: new ApiAuth(client), content: new ApiContent(client), progress: new ApiProgress(client), evaluation: new ApiEvaluation(client), tutor: new ApiTutor(client) }
+  return { client, auth: new ApiAuth(client), content: new ApiContent(client), progress: new ApiProgress(client), evaluation: new ApiEvaluation(client), tutor: new ApiTutor(client) }
 }

@@ -9,13 +9,14 @@ import { correctSubmission } from './helpers'
 
 type Reply = { status: number; body?: unknown }
 const err = (status: number, code: string, message = `${code} from the server`) => ({ status, body: { error: { code, message } } })
-const student = { id: 's1', displayName: 'Ana', email: 'ana@example.com', createdAt: '2026-11-30T00:00:00Z', demo: null, emailVerified: true }
+const student = { id: 's1', displayName: 'Ana', email: 'ana@example.com', createdAt: '2026-11-30T00:00:00Z', emailVerified: true }
 
 /** A server that can be switched off; records every request with its body. */
 function server(extra: Record<string, (body: Record<string, unknown>) => Reply> = {}) {
   const net = { down: false, calls: [] as { key: string; body: Record<string, unknown> }[] }
   const routes: Record<string, (body: Record<string, unknown>) => Reply> = {
     'POST /auth/login': () => ({ status: 200, body: { token: 'jwt', expiresAt: '2026-12-30T00:00:00Z', student } }),
+    'GET /auth/me': () => ({ status: 200, body: student }),
     'GET /content/catalog': () => ({ status: 200, body: buildCatalog() }),
     'GET /progress/events': () => ({ status: 200, body: [] }),
     'GET /progress/drafts': () => ({ status: 200, body: [] }),
@@ -48,7 +49,6 @@ const attempt = (clientRequestId: unknown) => ({
 describe('API mode: work kept on this device', () => {
   beforeEach(() => {
     vi.resetModules()
-    vi.stubEnv('VITE_API_MODE', 'api')
     vi.stubEnv('VITE_API_BASE_URL', 'https://api.example')
     const et = new EventTarget()
     vi.stubGlobal('addEventListener', et.addEventListener.bind(et))
@@ -62,6 +62,17 @@ describe('API mode: work kept on this device', () => {
     expect(s.getState().phase).toBe('ready')
     return s
   }
+
+  it('starting with no connection shows the connection error; Retry signs back in once the server answers', async () => {
+    const net = server()
+    const s = await signedIn()
+    net.down = true
+    await s.retryBoot() // e.g. the page reloaded while offline: the saved session is kept, not signed out
+    expect(s.getState()).toMatchObject({ phase: 'error', offline: true })
+    net.down = false
+    await s.retryBoot()
+    expect(s.getState()).toMatchObject({ phase: 'ready', offline: undefined })
+  })
 
   it('a draft typed while offline is kept, then sent with the time it was typed', async () => {
     const net = server()
@@ -114,7 +125,7 @@ describe('API mode: work kept on this device', () => {
   })
 })
 
-describe('demo-mode services follow the same contract', () => {
+describe('the reference server follows the same contract', () => {
   const signedUp = async () => {
     const s = createReferenceServices(new MemoryStore())
     await s.auth.register({ displayName: 'Ana', email: 'ana@example.com', password: 'password123' })

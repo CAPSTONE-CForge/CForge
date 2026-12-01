@@ -17,9 +17,9 @@ async function shoot(page: Page, name: string) {
 }
 
 test('new student', async ({ page }) => { await registerNewStudent(page, 'New Student'); await shoot(page, '1-new') })
-test('after the skill check (demo A)', async ({ page }) => { await registerNewStudent(page, 'Student A'); await startCase(page, 'A'); await shoot(page, '2-after-skill-check') })
-test('developing (demo B)', async ({ page }) => { await registerNewStudent(page, 'Student B'); await startCase(page, 'B'); await shoot(page, '3-developing') })
-test('remediation (demo C)', async ({ page }) => {
+test('after the skill check (case A)', async ({ page }) => { await registerNewStudent(page, 'Student A'); await startCase(page, 'A'); await shoot(page, '2-after-skill-check') })
+test('developing (case B)', async ({ page }) => { await registerNewStudent(page, 'Student B'); await startCase(page, 'B'); await shoot(page, '3-developing') })
+test('remediation (case C)', async ({ page }) => {
   test.setTimeout(240_000)
   await registerNewStudent(page, 'Student C'); await startCase(page, 'C')
   await page.getByTestId('check-skill').click()
@@ -38,4 +38,4 @@ test('remediation (demo C)', async ({ page }) => {
   await expect(page.getByTestId('skill-bar')).toContainText('Reinforcement')
   await shoot(page, '4c-remediation-reinforcing')
 })
-test('several demonstrated (demo E)', async ({ page }) => { test.setTimeout(240_000); await registerNewStudent(page, 'Student E'); await startCase(page, 'E'); await shoot(page, '5-demonstrated') })
+test('several demonstrated (case E)', async ({ page }) => { test.setTimeout(240_000); await registerNewStudent(page, 'Student E'); await startCase(page, 'E'); await shoot(page, '5-demonstrated') })

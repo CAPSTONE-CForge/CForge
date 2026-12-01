@@ -1,9 +1,10 @@
 // Password and profile screens (item 3) at 1366x768 and 375x740. Output: docs/ui/v2-account/<state>-<width>.png
 import { expect, test } from '../e2e/fixtures'
 import type { Page } from '@playwright/test'
-import { fakeApi } from '../e2e/fakeApi'
+import { testBackend } from '../e2e/testBackend'
+import { registerNewStudent } from '../e2e/util'
 
-const API = 'http://localhost:5182' // the API-mode server in playwright.ui.config.ts
+const API = 'http://localhost:5182' // the server in playwright.ui.config.ts
 const SIZES = [{ w: 1366, h: 768 }, { w: 375, h: 740 }]
 
 const shoot = (page: Page, name: string, w: number) => page.waitForTimeout(350).then(() => page.screenshot({ path: `docs/ui/v2-account/${name}-${w}.png`, fullPage: true }))
@@ -11,9 +12,9 @@ const shoot = (page: Page, name: string, w: number) => page.waitForTimeout(350).
 test('account screens', async ({ browser }) => {
   test.setTimeout(180_000)
   for (const s of SIZES) {
-    // demo mode: confirm password on sign-up, then the profile editors
-    const demo = await browser.newContext({ viewport: { width: s.w, height: s.h } })
-    const page = await demo.newPage()
+    // confirm password on sign-up, then the profile editors
+    const first = await browser.newContext({ viewport: { width: s.w, height: s.h } })
+    const page = await first.newPage()
     await page.goto('/')
     await page.getByLabel('Name').fill('Lia Student')
     await page.getByLabel('Email').fill(`lia${Date.now()}@example.com`)
@@ -22,9 +23,7 @@ test('account screens', async ({ browser }) => {
     await page.getByRole('button', { name: 'Create my account' }).click()
     await expect(page.getByText('Enter the same password again.')).toBeVisible()
     await shoot(page, '1-sign-up-confirm', s.w)
-    await page.getByLabel('Confirm password').fill('password123')
-    await page.getByRole('button', { name: 'Create my account' }).click()
-    await expect(page.getByRole('heading', { name: /Welcome, Lia Student/ })).toBeVisible()
+    await registerNewStudent(page, 'Lia Student')
     await page.goto('/#/settings')
     await page.getByRole('button', { name: 'Edit name' }).click()
     await page.getByRole('button', { name: 'Change password' }).click()
@@ -35,11 +34,11 @@ test('account screens', async ({ browser }) => {
     await expect(page.getByText('Your current password is not correct.')).toBeVisible()
     await page.locator('#profile').scrollIntoViewIfNeeded()
     await page.locator('#profile').screenshot({ path: `docs/ui/v2-account/2-profile-editing-${s.w}.png` })
-    await demo.close()
+    await first.close()
 
-    // API mode: forgot password and the reset link
+    // forgot password and the reset link
     const ctx = await browser.newContext({ viewport: { width: s.w, height: s.h }, baseURL: API })
-    const api = await fakeApi(ctx, API)
+    const api = await testBackend(ctx, API)
     api.add('mia@example.com', 'Mia Student', true)
     const p = await ctx.newPage()
     await p.goto('/#/forgot-password')

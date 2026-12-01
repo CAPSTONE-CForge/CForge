@@ -1,14 +1,15 @@
-// Connectivity (item 12), API mode: Check My Skill while offline is kept on the device and checked once the connection is back.
+// Connectivity (item 12): Check My Skill while offline is kept on the device and checked once the connection is back.
 import { expect, test } from './fixtures'
-import { fakeApi } from './fakeApi'
+import { testBackend } from './testBackend'
 import { ACT } from '../src/content/bank'
-import { correctSubmission } from '../src/demo/replay'
+import { correctSubmission } from '../tests/support/replay'
+import { registerNewStudent } from './util'
 
 const API = 'http://localhost:5180' // the API-mode dev server (playwright.config.ts)
 test.use({ baseURL: API })
 
 test('offline: the submission waits on the device, then is checked once when the connection is back', async ({ page, context }) => {
-  const api = await fakeApi(context, API)
+  const api = await testBackend(context, API)
   api.add('ola@example.com', 'Ola Student', true)
   const sub = correctSubmission(ACT['1.1-E2'])
   if (sub.kind !== 'code') throw new Error('1.1-E2 should be a code activity')
@@ -34,4 +35,14 @@ test('offline: the submission waits on the device, then is checked once when the
   await expect(page.getByText('1 of 1 passed. Open the activity to see the feedback.')).toBeVisible()
   await expect(page.getByTestId('connection-bar')).toHaveCount(0)
   expect(api.calls.filter((c) => c === 'POST /evaluations')).toHaveLength(1)
+})
+
+test('no server at start: the connection screen offers Retry, which opens the app once the server answers', async ({ page, api }) => {
+  await registerNewStudent(page, 'Rey Student')
+  api.net.down = true
+  await page.reload()
+  await expect(page.getByText('Can’t connect to the CForge server. Check your connection and try again.')).toBeVisible()
+  api.net.down = false
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByRole('heading', { name: /Welcome, Rey Student/ })).toBeVisible()
 })

@@ -1,7 +1,7 @@
-// Password and profile (item 3): confirm password, edit name, change password (both modes); forgot and reset (API mode).
+// Password and profile (item 3): confirm password, edit name, change password ; forgot and reset.
 import { expect, test } from './fixtures'
 import type { Page } from '@playwright/test'
-import { fakeApi } from './fakeApi'
+import { testBackend } from './testBackend'
 import { registerNewStudent } from './util'
 
 const API = 'http://localhost:5180' // the API-mode dev server (playwright.config.ts)
@@ -59,7 +59,7 @@ test.describe('API mode', () => {
   test.use({ baseURL: API })
 
   test('forgot password: the link sets a new password, then the student signs in with it', async ({ page, context }) => {
-    const api = await fakeApi(context, API)
+    const api = await testBackend(context, API)
     api.add('mia@example.com', 'Mia Student', true)
     await page.goto('/')
     await page.getByRole('tab', { name: 'Sign in' }).click()
@@ -85,7 +85,7 @@ test.describe('API mode', () => {
   })
 
   test('an unknown email gets the same answer; used and expired links explain and offer a new one', async ({ page, context }) => {
-    const api = await fakeApi(context, API)
+    const api = await testBackend(context, API)
     api.add('noa@example.com', 'Noa Student', true)
     await page.goto('/#/forgot-password')
     await page.getByLabel('Email').fill('nobody@example.com')
@@ -116,7 +116,7 @@ test.describe('API mode', () => {
   })
 
   test('a signed-in student changes the name and password against the server', async ({ page, context }) => {
-    const api = await fakeApi(context, API)
+    const api = await testBackend(context, API)
     api.add('kai@example.com', 'Kai Student', true)
     await page.goto('/')
     await signIn(page, 'kai@example.com', 'password123')

@@ -19,7 +19,7 @@ import { MemoryBoxes, TokenBuilder } from '../components/DiagItems'
 
 const KIND_LABEL: Record<ActivityDTO['kind'], string> = { code: 'Write code', fix: 'Debug and repair', trace: 'Trace and predict', build: 'Build a construction', memory: 'Predict memory' }
 const ASSIST: Record<ActivityDTO['difficulty'], string> = {
-  easy: 'Full: interactive demos, step-by-step visualization, voiceover, concept references, hints 1–3, immediate explanatory feedback.',
+  easy: 'Full: interactive demonstrations, step-by-step visualization, voiceover, concept references, hints 1–3, immediate explanatory feedback.',
   medium: 'Reduced: visualizer, compiler diagnostics, hints 1–2, independent debugging.',
   hard: 'Independent: visualizer and compiler messages, a Level 1 hint only (using it makes the try guided), no voiceover or concept references, hidden tests.',
 }
@@ -139,7 +139,7 @@ function useVisit(activityId: string) {
       shownAt.current = null
     }
     const onVisibility = () => { if (document.visibilityState === 'visible') shownAt.current ??= performance.now(); else pause() }
-    // leaving: another page, a closed tab or an ended session (pagehide); sent with keepalive in API mode
+    // leaving: another page, a closed tab or an ended session (pagehide); sent with keepalive
     const leave = () => {
       if (left) return
       left = true
@@ -161,7 +161,6 @@ function useVisit(activityId: string) {
 function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const takeActiveMs = useVisit(a.id)
   const model = useApp((s) => s.model)!
-  const mode = useApp((s) => s.mode)
   const content = useApp((s) => s.content)!
   const catalog = useApp((s) => s.catalog)!
   const access = activityAccess(model, content, a.id)
@@ -380,7 +379,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
 
   const vizPanel = (
     <section className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Memory visualizer, tutor and transcript">
-      <Tabs className="px-2" value={tabNow} onChange={setRightTab} tabs={[...(locked ? [] : [{ id: 'viz' as const, label: 'Memory visualizer' }]), { id: 'tutor' as const, label: mode === 'mock' ? 'AI tutor (simulated)' : 'AI tutor' }, { id: 'transcript' as const, label: 'Transcript' }]} />
+      <Tabs className="px-2" value={tabNow} onChange={setRightTab} tabs={[...(locked ? [] : [{ id: 'viz' as const, label: 'Memory visualizer' }]), { id: 'tutor' as const, label: 'Tutor' }, { id: 'transcript' as const, label: 'Transcript' }]} />
       {locked && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-2 text-sm" data-testid="viz-locked">
           <span><b className="font-medium">Visualizer locked.</b> <span className="text-ink-muted">{a.kind === 'memory' ? 'Predict the memory boxes first.' : 'Predict the output first.'} It unlocks after a correct prediction or two wrong tries.</span></span>
@@ -391,7 +390,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         {tabNow === 'viz' && (
           run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard && !verifying} activityId={a.id} />
             : run && run.compileErrors.length ? <Notice tone="rose" title="Did not compile">Fix the compile error to visualize execution. The Compiler diagnostics tab explains where.</Notice>
-            : <Notice tone="slate">Select <b>Run &amp; Visualize</b> to step through your program: call stack and frames, parameters, returned values, simulated addresses, pointer arrows, arrays, structs, heap blocks and console output. Execution is real, by CForge’s built-in C interpreter for a teaching subset of C.</Notice>
+            : <Notice tone="slate">Select <b>Run &amp; Visualize</b> to step through your program: call stack and frames, parameters, returned values, teaching addresses, pointer arrows, arrays, structs, heap blocks and console output. Execution is real, by CForge’s built-in C interpreter for a teaching subset of C.</Notice>
         )}
         {tabNow === 'tutor' && <Tutor a={a} snap={snap} readOnly={readOnly} autoHint={slipHere} verifying={verifying} />}
         {tabNow === 'transcript' && (run ? <Transcript snaps={run.snapshots} step={step} setStep={(n) => { setStep(n); setRightTab('viz') }} /> : <div className="text-sm text-ink-muted">{locked ? 'The transcript appears once the visualizer is open.' : 'Run the program to generate a transcript.'}</div>)}

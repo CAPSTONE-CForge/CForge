@@ -47,7 +47,7 @@ export function lex(src: string): Tok[] {
         body.pop()
         macros.set(m[1], body)
       } else if (/^#\s*define\s+[A-Za-z_]\w*\s*\(/.test(text)) {
-        throw new CompileError('E_UNSUPPORTED', 'Function-like macros are not supported by the CForge simulator. Write a real function instead.', line)
+        throw new CompileError('E_UNSUPPORTED', 'Function-like macros are not supported by the CForge interpreter. Write a real function instead.', line)
       }
       i = j
       continue
@@ -177,7 +177,7 @@ export class Parser {
   parseProgram(src: string): Program {
     while (this.peek().t !== 'eof') {
       if (this.accept(';')) continue
-      if (this.is('enum') || this.is('union')) throw new CompileError('E_UNSUPPORTED', `'${this.peek().v}' is not supported by the CForge simulator`, this.peek().line)
+      if (this.is('enum') || this.is('union')) throw new CompileError('E_UNSUPPORTED', `'${this.peek().v}' is not supported by the CForge interprator`, this.peek().line)
       if (this.accept('typedef')) {
         const base = this.parseBaseType()
         const d = this.parseDeclarator(base)
@@ -568,7 +568,7 @@ export function constEval(e: Expr, p: Parser): number {
     case 'un': if (e.op === '-') return -constEval(e.e, p); break
     case 'sizeofT': return sizeOfStatic(e.t, p.structs)
   }
-  throw new CompileError('E_VLA', 'array size must be a constant number in this simulator (variable-length arrays are not supported)', e.line)
+  throw new CompileError('E_VLA', 'array size must be a constant number in the CForge interpreter (variable-length arrays are not supported)', e.line)
 }
 
 export function sizeOfStatic(t: CType, structs: Map<string, { name: string; t: CType }[]>): number {

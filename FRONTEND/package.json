@@ -9,7 +9,6 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:single": "cross-env SINGLE=1 vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b && tsc -p tsconfig.tools.json",
     "lint": "oxlint",
@@ -51,14 +50,12 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "autoprefixer": "^10.7.0",
-    "cross-env": "^10.1.0",
     "oxlint": "^1.94.0",
     "postcss": "^8.5.34",
     "tailwindcss": "^3.4.19",
     "tsx": "^4.23.15",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
-    "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2"
   }
 }

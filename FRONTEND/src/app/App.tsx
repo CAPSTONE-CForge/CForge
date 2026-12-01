@@ -6,7 +6,7 @@ import { Toaster, toast } from 'sonner'
 import { ConfirmHost } from '../components/confirm'
 import { Icon, type IconName } from '../components/icons'
 import { Link, Notice, Tip, navigate, useRoute } from '../components/primitives'
-import { boot, logout, saveSettings, syncOutbox, useApp } from '../state/store'
+import { boot, logout, retryBoot, saveSettings, syncOutbox, useApp } from '../state/store'
 import { recommend } from '../adaptive'
 import Dashboard from '../pages/Dashboard'
 import LearningPathPage from '../pages/LearningPath'
@@ -65,18 +65,23 @@ export default function App() {
 
 function Screen() {
   const phase = useApp((s) => s.phase)
-  const mode = useApp((s) => s.mode)
   const error = useApp((s) => s.error)
+  const offline = useApp((s) => s.offline)
   const route = useRoute()
   const loading = <div className="flex min-h-screen items-center justify-center text-sm text-ink-muted" role="status">Loading CForge…</div>
   if (TokenPreview && window.location.hash === '#/tokens') return <Suspense fallback={null}><TokenPreview /></Suspense>
   if (phase === 'booting') return loading
-  if (phase === 'error') return <div className="mx-auto mt-20 max-w-lg p-4"><Notice tone="rose" title="CForge could not start">{error} Reload the page; if it keeps happening, check your connection and try again.</Notice></div>
-  // API mode only: the emailed link works signed in or not, and stays mounted while it loads the app (so it runs once)
-  if (mode === 'api' && route.startsWith('/verify-email')) return <VerifyLanding key={route} token={new URLSearchParams(route.split('?')[1] ?? '').get('token') ?? ''} />
-  // API mode only (demo mode sends no email): the reset link and the page that asks for one work signed in or not
-  if (mode === 'api' && route.startsWith('/reset-password')) return <ResetPasswordPage key={route} token={new URLSearchParams(route.split('?')[1] ?? '').get('token') ?? ''} />
-  if (mode === 'api' && route === '/forgot-password') return <ForgotPasswordPage />
+  if (phase === 'error') return (
+    <main className="mx-auto mt-20 max-w-lg space-y-3 p-4">
+      <Notice tone="rose" title={offline ? 'Can’t connect to the CForge server' : 'CForge could not start'}>{offline ? 'Can’t connect to the CForge server. Check your connection and try again.' : `${error} Try again; if it keeps happening, tell your instructor.`}</Notice>
+      <button className="btn btn-primary" onClick={() => void retryBoot()}>Retry</button>
+    </main>
+  )
+  // the emailed link works signed in or not, and stays mounted while it loads the app (so it runs once)
+  if (route.startsWith('/verify-email')) return <VerifyLanding key={route} token={new URLSearchParams(route.split('?')[1] ?? '').get('token') ?? ''} />
+  // the reset link and the page that asks for one work signed in or not
+  if (route.startsWith('/reset-password')) return <ResetPasswordPage key={route} token={new URLSearchParams(route.split('?')[1] ?? '').get('token') ?? ''} />
+  if (route === '/forgot-password') return <ForgotPasswordPage />
   if (phase === 'loading') return loading
   // while unverified, every other route shows the Verify page
   if (phase === 'signed_out') return <AuthPage />
@@ -127,7 +132,7 @@ function useOnline() {
   return on
 }
 
-/** API mode: send the work kept on this device, and say what happened to queued submissions. */
+/** Send the work kept on this device, and say what happened to queued submissions. */
 function sync() {
   void syncOutbox().then((r) => {
     if (r.checked) toast.success(r.checked === 1 ? 'Your saved submission was checked' : `${r.checked} saved submissions were checked`, { description: `${r.passed} of ${r.checked} passed. Open the activity to see the feedback.` })
@@ -135,7 +140,7 @@ function sync() {
   }).catch(() => undefined)
 }
 
-/** API mode: shown while the device is offline or still holds work the server does not have yet. */
+/** Shown while the device is offline or still holds work the server does not have yet. */
 function ConnectionBar() {
   const online = useOnline()
   const kept = useApp((s) => s.outbox)
@@ -159,7 +164,6 @@ function Shell() {
   const student = useApp((s) => s.student)!
   const collapsed = useApp((s) => s.settings.sidebarCollapsed)
   const theme = useApp((s) => s.settings.theme)
-  const mode = useApp((s) => s.mode)
   const model = useApp((s) => s.model)!
   const content = useApp((s) => s.content)!
   const [mobileNav, setMobileNav] = useState(false)
@@ -215,7 +219,6 @@ function Shell() {
         </div>
       ))}
       <div className="mt-auto space-y-2">
-        {wideNav && student.demo && <div className="rounded-md border border-warn bg-warn-soft p-2 text-sm text-warn">Demo data — simulated student (scenario {student.demo.scenario}).</div>}
         <button className="btn btn-ghost btn-sm hidden w-full lg:flex" onClick={() => void saveSettings({ sidebarCollapsed: !collapsed })} aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'} aria-expanded={open}>
           <Icon name={open ? 'collapse' : 'expand'} />{open && <span>Collapse</span>}
         </button>
@@ -253,8 +256,7 @@ function Shell() {
             </div>
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-2 text-xs text-ink-muted">
-              {student.demo && <span className="truncate rounded border border-warn px-1.5 py-0.5 text-warn">Demo data — simulated student</span>}
-              {mode === 'mock' ? <span className="shrink-0 rounded border border-line px-1.5 py-0.5" title="Progress is saved in this browser while the backend is being connected.">Demo mode</span> : <span className="truncate">Connected to the CForge server</span>}
+              <span className="truncate">Connected to the CForge server</span>
             </div>
           )}
           <Tip label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} side="bottom">
@@ -276,7 +278,7 @@ function Shell() {
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         </header>
-        {mode === 'api' && <ConnectionBar />}
+        <ConnectionBar />
         <ConfirmHost />
         <main id="main" className={`mx-auto p-4 ${wide ? 'max-w-[1800px]' : 'max-w-[1200px]'} sm:p-6`} style={wide ? { paddingBottom: 'var(--panel-space, 1.5rem)' } : undefined}>
           {parts.length > 0 && !wide && <Crumbs parts={parts} />}

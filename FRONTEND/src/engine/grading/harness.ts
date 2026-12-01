@@ -1,5 +1,5 @@
 // Builds the program that is actually executed: the student's code, plus (function mode) the test's main().
-// Shared by grading (mock or server) and by "Run & Visualize" in the browser. DOM-free.
+// Shared by grading (on the server) and by "Run & Visualize" in the browser. DOM-free.
 import type { GradingMode } from '../../services/api/types'
 
 export function assembleProgram(mode: GradingMode, studentCode: string, main?: string): string {

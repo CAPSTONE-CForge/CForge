@@ -9,7 +9,7 @@ Skills used: `frontend-design` for visual direction; UI UX Pro Max for the palet
 - **Fonts:** IBM Plex Sans (interface) and JetBrains Mono (code, memory cells, SO numbers), bundled; weights 400, 500 and 600 only.
 - **Colours:** the approved accent and status colours in `src/styles/tokens.css`, light and dark. No new hues.
 - **Status names**, exactly: Not Assessed, Needs Development, Developing, Applying Independently, Demonstrated Competency, Needs Reinforcement.
-- **Behaviour:** the adaptive engine, locks, remediation, no-reveal feedback, grading and the demos. This pass changes only how they look, read and flow.
+- **Behaviour:** the adaptive engine, locks, remediation, no-reveal feedback, grading and the scripted learner cases. This pass changes only how they look, read and flow.
 
 ## Token refinements (v2)
 

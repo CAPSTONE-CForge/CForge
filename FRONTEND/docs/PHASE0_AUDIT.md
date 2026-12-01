@@ -23,7 +23,7 @@ This audit compares the prototype with the CForge frontend brief (sections refer
 
 ## 2. Keep (solid, reuse as the base)
 
-- **C interpreter** (`src/engine/c/`, about 2,000 lines). It really executes code, simulates stack, heap, globals and string literals with addresses, and produces per-step snapshots with narration. It detects NULL, uninitialized and dangling pointers, use-after-free, double free, out-of-bounds access, leaks, stack overflow and infinite loops. Its diagnostic codes such as `E_ARG_NOT_ADDRESS`, `E_INT_TO_PTR`, `W_UNUSED_RETURN`, `E_NO_PROTOTYPE`, `E_SCOPE` and `E_CONST_ASSIGN` already map the cases listed in §8.1.
+- **C interpreter** (`src/engine/c/`, about 2,000 lines). It really executes code, models stack, heap, globals and string literals with addresses, and produces per-step snapshots with narration. It detects NULL, uninitialized and dangling pointers, use-after-free, double free, out-of-bounds access, leaks, stack overflow and infinite loops. Its diagnostic codes such as `E_ARG_NOT_ADDRESS`, `E_INT_TO_PTR`, `W_UNUSED_RETURN`, `E_NO_PROTOTYPE`, `E_SCOPE` and `E_CONST_ASSIGN` already map the cases listed in §8.1.
 - **Activity bank** (`src/data/bank/`): 345 activities built from a compact DSL (`src/data/dsl.ts`). They are distinct scenarios, all with passing reference solutions, and 305 hidden tests in total.
 - **Objectives** (`src/data/objectives.ts`): the numbering, titles, integrated/technical split, what/why/next text and three hint levels per objective. **The prerequisite graph matches §4.3 exactly**, all 23 edges.
 - **Misconception catalogue** (`src/engine/misconceptions.ts`): 38 misconceptions, each with a root objective, an explanation and a guiding question. This is the natural starting point for the §4.2 sub-skill catalogue.
@@ -31,7 +31,7 @@ This audit compares the prototype with the CForge frontend brief (sections refer
 - **UI pieces**: the visualizer (frames, heap, pointer arrows that turn dashed red when invalid, controls, transcript), the CodeMirror editor, the in-page confirm dialog, the primitives, and dark mode.
 - **Already matching the brief**: the new-student counts and statuses (verified by running, see section 1), per-objective lock reasons, editable thresholds labelled provisional, Reset Progress through the in-page dialog, and hash routing.
 
-> **The prototype's own claims overstate some features.** Its `README.md` table marks cross-module remediation as "Implemented", although it can be skipped (section A). The README and the `src/state/demos.ts` header say the demos replay submissions through the engine, but they feed made-up evaluations (section D). This audit supersedes those claims. They will be rewritten in Phase 7 (§16).
+> **The prototype's own claims overstate some features.** Its `README.md` table marks cross-module remediation as "Implemented", although it can be skipped (section A). The README and the header of the earlier learner-case file in `src/state` (since removed) say the learner cases replay submissions through the engine, but they feed made-up evaluations (section D). This audit supersedes those claims. They will be rewritten in Phase 7 (§16).
 
 ## 3. Gaps against the brief (ordered by importance to the adviser's direction)
 
@@ -58,14 +58,14 @@ This audit compares the prototype with the CForge frontend brief (sections refer
   - Once the answer has been revealed, independent credit should need a **different** trace activity for the same sub-skill.
 - Wrong predictions aren't marked line by line or mapped to a sub-skill. The trace only records an overall accuracy.
 - Every failed visible test shows its full expected output, not just the first mismatching line.
-- Reference solutions are compiled into the bundle (accepted for mock mode and to be disclosed; API mode must keep them on the server).
+- Reference solutions are compiled into the bundle (accepted for the in-browser mode, since removed, and to be disclosed; the server must keep them).
 
 ### D. Adaptive engine is not pure (§3, §7) — high
 - `src/adaptive/engine.ts` imports the store and the content bank and mutates state. Competency data is split between the attempt log and mutable records (`recDiff`, `reinforceTs`, `diagStrong`).
 - A single response can change a status (§7.3, "no single response"):
   - One pass moves Not Assessed → Developing (`engine.ts:34`).
   - One answered diagnostic item can set Needs Development: either the only item on a one-item objective, or one wrong answer plus one skip on a two-item objective (`engine.ts:35`, the `correct === 0 && skipped < total` check).
-- **Demo scenarios use made-up evaluations** (`src/state/demos.ts:11`). They pass `passed: true/false` plus hand-picked misconception ids through `recordAttempt`, not real code through the grader, so §14 is only partly met. Scenarios C, D and E end with a real draft for the student to submit, which does go through the real grader.
+- **Learner cases use made-up evaluations** (the earlier learner-case file in `src/state`, line 11). They pass `passed: true/false` plus hand-picked misconception ids through `recordAttempt`, not real code through the grader, so §14 is only partly met. Scenarios C, D and E end with a real draft for the student to submit, which does go through the real grader.
 
 ### E. Diagnostic coverage (§6) — high
 - There are 27 items. 3.3, 3.4, 3.5, 2.3, 2.4, 2.5 and 2.6 each have **only 1 item** (the rule is ≥2).
@@ -80,7 +80,7 @@ This audit compares the prototype with the CForge frontend brief (sections refer
 
 ### G. Service layer, auth, API contract (§3, §5) — high
 - `src/services/storage.ts` has a single `save(state)` method and a `RestAdapter` sketch. `src/state/store.ts:106` reads localStorage directly.
-- There are no `AuthService`, `ContentService`, `ProgressService`, `EvaluationService` or `TutorService`, no `VITE_API_MODE`, no `.env.example`, no registration or login pages, and no `docs/API_CONTRACT.md`.
+- There are no `AuthService`, `ContentService`, `ProgressService`, `EvaluationService` or `TutorService`, no env switch, no `.env.example`, no registration or login pages, and no `docs/API_CONTRACT.md`.
 - `docs/supabase-schema.sql` is **database code**, which is outside the frontend's scope (§0).
 
 ### H. Workspace and scaffolding (§10, §12) — medium
@@ -91,7 +91,7 @@ This audit compares the prototype with the CForge frontend brief (sections refer
   - Quick questions and voiceover stay available.
   - Agreed rule: no hints, no voiceover and no quick questions while working; only the sub-skill diagnosis after a failed submission.
 - Easy code tasks don't start with a prediction.
-- Labels to change: "AI tutor (simulated)" → "AI tutor (simulated, rule-based)", and "Which concept should I revisit?" → "Which skill should I revisit?".
+- Labels to change: the tutor tab must say its text is rule-based, and "Which concept should I revisit?" → "Which skill should I revisit?".
 - The voiceover reads step narration. It isn't separately synced to pointer moves or error locations beyond what the narration says.
 
 ### I. Pages (§13, §15) — medium
@@ -109,7 +109,7 @@ This audit compares the prototype with the CForge frontend brief (sections refer
 - The single bundle is 1.17 MB. The grading data should be split into a lazy-loaded file.
 - Lint uses `oxlint`, not ESLint. I recommend keeping it: it's already configured and fast.
 
-### Known interpreter limitations (to disclose in `SIMULATED_FEATURES.md`)
+### Known interpreter limitations (to disclose in `HOW_CFORGE_WORKS.md`)
 - Type errors such as `E_ARG_NOT_ADDRESS` are raised **while running**, so they're only caught on executed paths. When one fires, the output and snapshots up to that point are discarded (`interpreter.ts:554`).
 - Unsupported: `scanf`, `enum`, `union`, `goto`, function-like macros, variable-length arrays, files, multiple translation units.
 
@@ -117,13 +117,13 @@ This audit compares the prototype with the CForge frontend brief (sections refer
 
 | Phase | Work |
 |---|---|
-| 1. Architecture | Five service interfaces with Mock and Api implementations behind `VITE_API_MODE`; the store fed by services; auth pages; `docs/API_CONTRACT.md` + `FRONTEND_ARCHITECTURE.md`; `.nvmrc`, `.env.example`, `.gitignore`; Vitest setup |
+| 1. Architecture | Five service interfaces with in-browser and Api implementations behind an env switch; the store fed by services; auth pages; `docs/API_CONTRACT.md` + `FRONTEND_ARCHITECTURE.md`; `.nvmrc`, `.env.example`, `.gitignore`; Vitest setup |
 | 2. Interpreter | Structured trace events for divergence; `scanf` + stdin test inputs; port `t1.ts` to Vitest; split grading data into a lazy-loaded file |
 | 3. Content | Sub-skill catalogue (from the misconception catalogue); sub-skill tags on all tests and checks; `skillsUsed`; per-activity hints and fields; multiple tests for program-mode activities; diagnostic items for the 7 under-covered objectives plus the params and mini-task types; validator extended (tags present, ≥2 diagnostic items per sub-topic, no-leak check in the starter test) |
 | 4. Adaptive engine | Pure fold over the event log; sub-skill diagnosis (5 signals); strict remediation (no skipping, original challenge locked, dependents locked, banner, resume with saved code, integration practice); no-single-response rule |
 | 5. Workspace | Skill bar, no score, results grouped by sub-skill, no-reveal feedback, Hard restrictions, predict-first on Easy tasks |
 | 6. Pages | Caveats, restricted navigation during remediation, sub-skills on Integrated, accessibility pass |
-| 7. Demos and docs | Demos A–E replay **real code** through the grader and engine; Playwright end-to-end tests; README; `SIMULATED_FEATURES.md` |
+| 7. Learner cases and docs | Cases A–E replay **real code** through the grader and engine; Playwright end-to-end tests; README; `HOW_CFORGE_WORKS.md` |
 
 ## 5. Decisions needed before Phase 1
 

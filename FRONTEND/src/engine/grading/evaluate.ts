@@ -1,5 +1,5 @@
 // Grades a submission against an activity and returns the no-reveal EvaluationDTO.
-// Runs in the browser in mock mode and is meant to run unchanged on the server in API mode (DOM-free).
+// Server-only (excluded from the app build, checked by scripts/check-api-bundle.ts); DOM-free so it runs unchanged on the server.
 // Visibility rules (§11): the sample test may show its expected output; other visible tests show only
 // the first mismatching line; hidden tests show only pass/fail and their sub-skills; trace, build and
 // memory results never contain the expected answer.

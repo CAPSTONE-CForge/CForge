@@ -1,6 +1,6 @@
 # CForge API Contract (v1)
 
-> **Draft — to be agreed with the backend team.** Nothing here is final until the backend team accepts it. The frontend's mock services implement this draft so the app works on its own in the meantime.
+> **Draft — to be agreed with the backend team.** Nothing here is final until the backend team accepts it. The frontend talks only to the server described here; the frontend's tests run against a test-only reference server that implements this draft (`FRONTEND/tests/support/reference-server`).
 
 > **Draft changes for the team leader's items (2026-11-30)**, to agree before the backend builds them:
 > - **Item 4a (done in the frontend):** thresholds are fixed and never come from the student. P7 carries none; §6 lists the values the server's lock check must use.
@@ -11,13 +11,13 @@
 > - **Item 11:** evidence records: response time (`activeMs` on E1), identical resubmissions (`submissionHash`, `duplicateOf`), opening and leaving an activity (P2), and a reset record that P5 keeps.
 > - **Item 4b:** the verification rule (§6) changes how Demonstrated Competency is reached; new fixed thresholds `verificationActivities`, `verificationMaxSubmissions`, `verificationCar`; `hardForDemonstrated` stays only for compatibility. No new endpoint and no refusal.
 > - **Item 6:** rules R4, R14 and R12 (§6); T1 refuses levels above the engine's `hintCap`; T2 refuses during verification; new fixed thresholds `reinforceRoundPasses`, `reinforceRoundMax`, `remediationCycles`; Hard practice allows a Level 1 hint (Table 15).
+> - **Frontend now server-only (2026-12-01):** the frontend no longer has an in-browser mode; every student goes through the server and email verification. `StudentDTO` and `RegisterRequest` no longer carry `demo` (a server that still sends `demo: null` does no harm; the column can go). A missing `source` on a hint or tutor answer is labelled “Rule-based”.
 > - **Item 8:** the catalog gains `challenges` and `challengeCategories` (integrated challenges IC-1 to IC-5, Table 18); C2 and E1 accept their ids (`IC-1a` … `IC-5c`); the lock check covers them (R10).
 > - **Item 1:** outlined in §8; its details follow the proposal and are added before it is built.
 
-For the backend team (Spring Boot + Supabase PostgreSQL). The frontend already runs fully against a **mock** implementation of exactly this contract (`VITE_API_MODE=mock`). Switching to your server is one line in `FRONTEND/.env`:
+For the backend team (Spring Boot + Supabase PostgreSQL). The frontend needs your server; its address is one line in `FRONTEND/.env` (see the frontend README, "Run with the backend"):
 
 ```
-VITE_API_MODE=api
 VITE_API_BASE_URL=https://your-backend.example   # origin only; the client adds /api/v1
 ```
 
@@ -42,11 +42,11 @@ In the frontend this is defined by these DOM-free TypeScript modules:
 | `FRONTEND/src/content/server.ts` | entry point that bundles content + graders |
 | `FRONTEND/src/adaptive/` | the pure adaptive engine (see §6) |
 
-**Where grading runs in API mode is the backend team's decision.** The options, in no particular order:
+**Where grading runs is the backend team's decision.** The options, in no particular order:
 
 | Option | What it means | Trade-off |
 |---|---|---|
-| **(a) Keep grading in the browser** for the prototype | The client grades with the modules above and sends the result. The backend stores events and serves content. | No server grading work. Reference solutions and hidden tests stay in the downloaded app, and results can be faked by a modified client. |
+| **(a) Keep grading in the browser** | The client grades with the modules above and sends the result. The backend stores events and serves content. | No server grading work. Reference solutions and hidden tests stay in the downloaded app, and results can be altered by a modified client. **The frontend as built does not do this:** it leaves the grading modules out of the app and calls E1. |
 | **(b) The backend calls a separate grading service** | Spring Boot forwards the submission to a service that runs the grading logic and returns an `EvaluationDTO`. | Answers stay on the server. One more service to deploy and operate. |
 | **(c) The backend team re-implements grading** | The interpreter, grader and diagnosis rules are rewritten in the backend's own stack. | Answers stay on the server, with a single stack. It is a large rewrite, and both implementations must give identical results. |
 
@@ -100,7 +100,7 @@ cd FRONTEND && npm run export:content
 
 | # | Method & path | Request | Success | Errors | Screen |
 |---|---|---|---|---|---|
-| A1 | `POST /auth/register` | `RegisterRequest` | `201 RegisterResult` | 409, 422 | Create account; Settings → demo scenarios (sends `demo`) |
+| A1 | `POST /auth/register` | `RegisterRequest` | `201 RegisterResult` | 409, 422 | Create account |
 | A2 | `POST /auth/login` | `LoginRequest` | `200 SessionDTO` | 401 | Sign in |
 | A3 | `POST /auth/logout` | — | `204` | 401 | Settings → Sign out |
 | A4 | `GET /auth/me` | — | `200 StudentDTO` | 401 | App start (restore session) |
@@ -115,18 +115,17 @@ cd FRONTEND && npm run export:content
 
 ```jsonc
 // RegisterRequest
-{ "displayName": "Ana Cruz", "email": "ana@example.com", "password": "min 8 chars",
-  "demo": { "scenario": "C", "title": "Cross-module pointer reinforcement" } }   // demo is optional
+{ "displayName": "Ana Cruz", "email": "ana@example.com", "password": "min 8 chars" }
 // SessionDTO (A2 login; also inside RegisterResult)
 { "token": "<jwt>", "expiresAt": "2026-12-28T00:00:00.000Z",
-  "student": { "id": "uuid", "displayName": "Ana Cruz", "email": "ana@example.com", "createdAt": "…", "demo": null, "emailVerified": false } }
-// RegisterResult (A1). The new student is signed in but unverified; demo accounts may start verified.
+  "student": { "id": "uuid", "displayName": "Ana Cruz", "email": "ana@example.com", "createdAt": "…", "emailVerified": false } }
+// RegisterResult (A1). The new student is signed in but unverified.
 { "status": "pending_verification", "email": "ana@example.com", "session": { /* SessionDTO */ } }
 // A6 responses: 200 { "status": "verified", "session": { /* SessionDTO, student.emailVerified: true */ } } · 409 already verified · 410 expired · 400 invalid or unknown token
 // A5/A8 when rate limited: 429 with header Retry-After: <seconds> and code RATE_LIMITED
 ```
 
-`emailVerified` is **always** present in `StudentDTO` (A2, A4 and inside A1). The frontend treats a missing value as **not verified** when talking to the API.
+`emailVerified` is **always** present in `StudentDTO` (A2, A4 and inside A1). The frontend treats a missing value as **not verified**.
 
 Validation: `displayName` is non-empty, `email` is valid and stored lower-case, and `password` has at least 8 characters.
 
@@ -135,8 +134,6 @@ Validation: `displayName` is non-empty, `email` is valid and stored lower-case, 
 > Draft — to be agreed with the backend team, like the rest of this document.
 
 **Flow.** Register (A1) → the student is signed in but unverified and sees only the Verify page → the student opens the emailed link → the frontend route `/#/verify-email?token=…` calls A6 → the student is signed in and lands on the Dashboard with a short “Email verified” message. Until then the frontend loads no progress, content or settings. Other tabs of the same browser still on the Verify page move on at once; a Verify page on another device notices through A7 within about 5 seconds.
-
-Demo mode (no backend) sends no email, so it skips verification: new accounts start verified and the Verify page and link route are not used.
 
 **Signing in from the link (A6 `session`).** On a valid token, A6 returns a `SessionDTO` for that student, so the link works on any device, including one that was never signed in. Backend requirements:
 
@@ -148,9 +145,9 @@ If A6 returns no `session`, the frontend still works: a browser that is already 
 
 **The frontend guard is UX only, not security.** The backend must refuse every protected request from an unverified account (content, progress, settings, evaluation, tutor: C*, P*, E*, T*) with `403` and code `EMAIL_NOT_VERIFIED`. Only A1–A8 work while unverified. When the client gets this 403 it shows the Verify page.
 
-**Rules the frontend expects** (demo mode uses these values; the backend may choose its own and report them through `Retry-After`):
+**Rules the frontend expects** (the frontend's tests use these values; the backend may choose its own and report them through `Retry-After`):
 
-| Rule | Value in demo mode |
+| Rule | Value the tests use |
 |---|---|
 | Link lifetime | 24 hours, then A6 answers `410` |
 | Resend cooldown | 60 seconds after the last email (`429`, `Retry-After`) |
@@ -255,7 +252,7 @@ An activity is **locked** for a student when:
 - its objective's prerequisites are not yet at Applying Independently (or one below them needs reinforcement); or
 - a remediation is active and the activity is not on that remediation's current path. This includes the original challenge, which stays read-only until the remediation reaches its resume stage.
 
-The reference behaviour is `activityAccess()` in `src/adaptive/queries.ts`, applied to the student's own event log. The mock enforces it before grading. How the backend evaluates it is the backend team's decision (see §0). A refused request records no event. The response is:
+The reference behaviour is `activityAccess()` in `src/adaptive/queries.ts`, applied to the student's own event log. The test reference server enforces it before grading. How the backend evaluates it is the backend team's decision (see §0). A refused request records no event. The response is:
 
 ```json
 HTTP/1.1 403 Forbidden
@@ -273,11 +270,11 @@ HTTP/1.1 403 Forbidden
 | `clientRequestId` | a UUID made by the browser when the student pressed the button. If the server already graded a request with this id for this student, it returns the stored `{ evaluation, event }` with `200` and records nothing new, so retries after a dropped connection are safe. |
 | `clientSubmittedAt` | when the student pressed the button, by the browser's clock. Store it in the attempt; `ts` stays the server's time. |
 
-Store both in the attempt payload (`AttemptPayload.clientRequestId`, `AttemptPayload.clientSubmittedAt`); the mock does. A queued submission keeps the `context` the engine gave it when the button was pressed.
+Store both in the attempt payload (`AttemptPayload.clientRequestId`, `AttemptPayload.clientSubmittedAt`); the test reference server does. A queued submission keeps the `context` the engine gave it when the button was pressed.
 
 The lock check (step 0) runs when the request arrives. If the activity is locked by then, the usual `403` applies, and the frontend drops the queued request and shows the reason.
 
-**E1 server steps** (the mock does exactly this, in `src/services/mock/index.ts`):
+**E1 server steps** (the test reference server does exactly this, in `tests/support/reference-server/index.ts`):
 0. Refuse with `403` (above) if the activity is locked for this student.
 1. Load the activity. Answer `422` if `submission.kind` doesn't match: code/fix → `code`, trace → `trace`, build → `build`, memory → `memory`.
 2. `submissionNo` = the number of earlier `attempt` events for this student and activity, plus 1.
@@ -313,11 +310,11 @@ The lock check (step 0) runs when the request arrives. If the activity is locked
 
 **T2:** answers `403` for Hard activities, because tutor questions are off while working on Hard, and during a verification try (`verificationActivity()` in `queries.ts`; Table 15). Like T1, it appends an `assist` event `{ activityId, kind: "tutor", source: "student" }` and returns it in `TutorAnswerDTO.event`, so a tutor question makes the try guided.
 
-The mock tutor is rule-based (`src/services/mock/tutorRules.ts`). A future server-side AI may replace the text, but it must keep the same no-reveal rules.
+The rule-based tutor text is built by `src/services/mock/tutorRules.ts` (server-only). A future server-side AI may replace the text, but it must keep the same no-reveal rules.
 
 **AI tutor (draft, item 13).** If the backend uses a generative model (Gemini) for T1/T2:
 - Only the server calls the model. Its key never reaches the browser.
-- `HintDTO` and `TutorAnswerDTO` get `source: "ai" | "rules"`. The frontend labels AI text as AI-generated. `simulated` stays `true` only for the rule-based demo tutor.
+- `HintDTO` and `TutorAnswerDTO` get `source: "ai" | "rules"`. The frontend labels AI text as AI-generated. The frontend no longer reads `simulated`; a missing `source` is labelled “Rule-based”.
 - Before returning AI text, the server checks it against the same no-reveal rules: no corrected code, reference solution or expected output. If the check fails, or the model errors or times out, the server answers with the rule-based text and `source: "rules"`, so the student always gets an answer.
 - The allowed levels and the Hard restrictions are unchanged.
 - Too many requests: `429 RATE_LIMITED` with `Retry-After`. The frontend shows when the tutor can be asked again.
@@ -443,7 +440,7 @@ The backend **does not need** to compute any of this for v1. Server-side reporti
 - verification is **offered** when the objective reaches Applying Independently, or at once when the skill check is strong for it (the fast track, which can go straight to Demonstrated);
 - it is **passed** by `verificationActivities` activities of the objective that were **unseen** when it was offered (first opened or attempted after that moment), Medium or Hard with at least one Hard (**all Hard** for an integrated objective), each completed **independently** (§4) within its first `verificationMaxSubmissions` evaluated submissions, with CAR over them of at least `verificationCar` (with today's content every criterion is mandatory, so a pass already meets it);
 - an activity with more submissions, or any help, simply does not count, and another unseen activity can be used. E1 refuses nothing; the client marks tries that can still count as `context: "verification"` and turns help off for them (Table 15).
-- In API mode "unseen" relies on `activity_opened` (P2). A server that does not accept it yet makes "unseen" mean "not attempted before".
+- "Unseen" relies on `activity_opened` (P2). A server that does not accept it yet makes "unseen" mean "not attempted before".
 
 **Rules R4, R14 and R12 (item 6; proposal Table 12)**, computed by the engine from the log:
 - **R4, reduce instructional assistance:** a guided success that used a level 2 or 3 hint keeps the recommended difficulty and lowers the next activity's maximum hint level by one (Easy 3 → 2, Medium 2 → 1), until the next activity of that objective is completed. (Reading chosen: one below the activity's usual maximum. The other reading, one below the level used, differs only for Easy after a level 2 hint.)
@@ -466,7 +463,7 @@ Remediation ids are deterministic (`rem-<id of the attempt event that triggered 
 
 | Data | Notes |
 |---|---|
-| students | id, displayName, email (unique, lower-case), password hash, createdAt, demo tag (nullable) |
+| students | id, displayName, email (unique, lower-case), password hash, createdAt |
 | settings | one JSON document per student (`SettingsDTO`) |
 | progress events | id, studentId, ts, schemaVersion, type, payload (JSON). Append-only, except `DELETE /progress`. |
 | drafts | studentId + activityId → code, updatedAt |

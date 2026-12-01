@@ -244,10 +244,10 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
                 <section ref={memRef} className="cf-panel min-w-0" aria-label="Execution and memory">
                   <div className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-2">
                     <h2 className="text-base font-semibold">Execution and memory</h2>
-                    <span className="text-sm text-ink-muted">Simulated narration; voice is optional</span>
+                    <span className="text-sm text-ink-muted">Step narration; voice is optional</span>
                   </div>
                   <div className="space-y-3 p-4">
-                    {run.runtimeError && <Callout tone="error" title="The simulator stopped the program">{run.runtimeError.msg}</Callout>}
+                    {run.runtimeError && <Callout tone="error" title="The interpreter stopped the program">{run.runtimeError.msg}</Callout>}
                     {memory}
                     {run.warnings.length ? <div className="space-y-1">{run.warnings.map((w, i) => <div key={i} className="code rounded border border-warn bg-warn-soft p-1.5 text-sm text-warn">warning: {w.msg}</div>)}</div> : null}
                   </div>

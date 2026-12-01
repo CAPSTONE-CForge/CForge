@@ -1,5 +1,5 @@
 // Test-only reference server: accounts, sessions and per-student data in a KeyValueStore. It implements the API
-// contract in-process for the unit tests and behind the fake HTTP backend (e2e/fakeApi.ts). Never part of the app.
+// contract in-process for the unit tests and behind the browser tests' backend (e2e/testBackend.ts). Never part of the app.
 import type {
   ApiErrorCode,
   DraftDTO,
@@ -27,7 +27,7 @@ export async function hashPassword(password: string, salt: string): Promise<stri
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** The reference server sends no email: its accounts count as verified (the fake HTTP backend handles verification). */
+/** The reference server sends no email: its accounts count as verified (the browser tests' backend handles verification). */
 export function toStudent(acc: Account): StudentDTO {
   const { passwordHash: _h, salt: _s, ...student } = acc
   return { ...student, emailVerified: true }

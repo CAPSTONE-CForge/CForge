@@ -1,4 +1,4 @@
-// Builds the app in API mode and fails if any answer reaches the browser bundle.
+// Builds the app and fails if any answer reaches the browser bundle.
 //   npm run check:bundle
 // Markers: lines of reference solutions and hidden-test drivers that appear nowhere in the public content
 // (catalog + activity DTOs), so finding one in the built JavaScript means answers shipped.
@@ -24,7 +24,6 @@ for (const a of ALL) {
 if (markers.size < 50) throw new Error(`Only ${markers.size} answer markers found; the check would prove nothing.`)
 
 const dir = mkdtempSync(join(tmpdir(), 'cforge-api-bundle-'))
-process.env.VITE_API_MODE = 'api'
 process.env.VITE_API_BASE_URL ??= 'https://api.example'
 try {
   await build({ logLevel: 'error', build: { outDir: dir, emptyOutDir: true } })
@@ -36,9 +35,9 @@ try {
     if (hit.length) leaks.push(`${f}: ${hit.length} answer lines, e.g. "${hit[0]}"`)
   }
   if (leaks.length) {
-    console.error(`Answers found in the API-mode bundle:\n  ${leaks.join('\n  ')}`)
+    console.error(`Answers found in the app bundle:\n  ${leaks.join('\n  ')}`)
     process.exitCode = 1
-  } else console.log(`API-mode bundle: ${files.length} JS files, none contains any of ${markers.size} answer lines.`)
+  } else console.log(`App bundle: ${files.length} JS files, none contains any of ${markers.size} answer lines.`)
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }

@@ -1,5 +1,5 @@
 // Types and AST for the CForge C-subset interpreter.
-// This is an educational simulator, not a full C compiler. See README "Supported C subset".
+// This is an educational interpreter, not a full C compiler. See README "Supported C subset".
 
 export type Prim = 'int' | 'char' | 'double' | 'float' | 'long' | 'void' | 'bool'
 export type CType =

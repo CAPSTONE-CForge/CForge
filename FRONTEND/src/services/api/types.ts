@@ -1,5 +1,5 @@
 // CForge API DTOs — the single source of truth for docs/API_CONTRACT.md.
-// The backend team implements these shapes; the mock services return exactly the same shapes.
+// The backend team implements these shapes; the test-only reference server (tests/support) returns exactly the same shapes.
 // Contract version: 1 (base path /api/v1) — DRAFT, to be agreed with the backend team.
 // Do not change a shape without updating API_CONTRACT.md.
 
@@ -34,11 +34,9 @@ export type ApiErrorCode =
 export type ApiErrorBody = { error: { code: ApiErrorCode; message: string; details?: Record<string, unknown> } }
 
 // ---------------------------------------------------------------- auth
-/** `demo` is set only for "Demo data — simulated student" accounts created by a demo scenario. */
-export type DemoTag = { scenario: 'A' | 'B' | 'C' | 'D' | 'E'; title: string }
-// emailVerified: the server always sends it. Demo mode treats a missing value on older local accounts as verified; API mode treats it as not verified.
-export type StudentDTO = { id: string; displayName: string; email: string; createdAt: ISODate; demo?: DemoTag | null; emailVerified?: boolean }
-export type RegisterRequest = { displayName: string; email: string; password: string; demo?: DemoTag }
+// emailVerified: the server always sends it; a missing value counts as not verified.
+export type StudentDTO = { id: string; displayName: string; email: string; createdAt: ISODate; emailVerified?: boolean }
+export type RegisterRequest = { displayName: string; email: string; password: string }
 export type LoginRequest = { email: string; password: string }
 export type SessionDTO = { token: string; expiresAt: ISODate; student: StudentDTO }
 // email verification (A1, A5–A8 in docs/API_CONTRACT.md)

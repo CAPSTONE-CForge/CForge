@@ -7,6 +7,6 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: { baseURL: 'http://localhost:5182', ...devices['Desktop Chrome'] },
-  // answered by the test backend (e2e/fakeApi.ts), same origin
-  webServer: { command: 'npx vite --port 5182 --strictPort --bypass-lock', url: 'http://localhost:5182', reuseExistingServer: false, timeout: 120_000, env: { VITE_API_MODE: 'api', VITE_API_BASE_URL: 'http://localhost:5182' } },
+  // answered by the test backend (e2e/testBackend.ts), same origin
+  webServer: { command: 'npx vite --port 5182 --strictPort --bypass-lock', url: 'http://localhost:5182', reuseExistingServer: false, timeout: 120_000, env: { VITE_API_BASE_URL: 'http://localhost:5182' } },
 })

@@ -42,7 +42,7 @@ describe('API mode: AI tutor', () => {
   })
 })
 
-describe('demo mode: the rule-based tutor marks its text as rules', () => {
+describe('the rule-based tutor marks its text as rules', () => {
   it('hint and answer carry source "rules"', async () => {
     const s = createReferenceServices(new MemoryStore())
     await s.auth.register({ displayName: 'Ana', email: 'ana@example.com', password: 'password123' })

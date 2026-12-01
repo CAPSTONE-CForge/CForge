@@ -1,4 +1,4 @@
-// "AI tutor (simulated, rule-based)". Hints and answers are built by rules from the activity, the last
+// Rule-based tutor text, marked source "rules" in the UI. Hints and answers are built by rules from the activity, the last
 // evaluation and the current visualizer step. They never include corrected code or expected output.
 import type { EvaluationDTO, HintDTO, TutorAskRequest } from '../api/types'
 
@@ -18,7 +18,7 @@ export function hintFor(s: Server, a: Act, level: 1 | 2 | 3, ev?: EvaluationDTO,
   if (level === 2) {
     let text = skill ? skill.explanation : base[1]
     const diag = ev?.diagnostics.find((x) => x.severity !== 'warning') ?? ev?.diagnostics[0]
-    if (diag) text += ` The ${diag.severity === 'runtime' ? 'program stopped with' : diag.severity === 'warning' ? 'simulator warned' : 'compiler reported'}: “${diag.message.split(' — ')[0]}”.`
+    if (diag) text += ` The ${diag.severity === 'runtime' ? 'program stopped with' : diag.severity === 'warning' ? 'interpreter warned' : 'compiler reported'}: “${diag.message.split(' — ')[0]}”.`
     else if (failed?.firstMismatch) text += ` For “${failed.name}”, your output first differs from the expected output at line ${failed.firstMismatch.line}.`
     else if (ev?.trace) {
       const wrong = ev.trace.lines.find((l) => l.status !== 'correct')

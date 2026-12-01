@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { ACT } from '../src/content/bank/index'
 import { correctSubmission } from '../tests/support/replay'
 import type { CaseId } from '../tests/support/learner-cases'
-import { apiFor } from './fakeApi'
+import { apiFor } from './testBackend'
 
 const backend = (page: Page) => apiFor(page.context(), test.info().project.use.baseURL!)
 

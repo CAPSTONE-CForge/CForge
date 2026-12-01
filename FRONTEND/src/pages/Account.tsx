@@ -1,5 +1,5 @@
-// Password and profile: forgot password and the reset link (API mode only; demo mode sends no email),
-// and the name and password editors in Settings → Profile (both modes).
+// Password and profile: forgot password and the reset link,
+// and the name and password editors in Settings → Profile.
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { resetPassword, svc, updateName } from '../state/store'

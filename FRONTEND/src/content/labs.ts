@@ -206,7 +206,7 @@ int main(void) {
 }`,
       },
       {
-        id: 'break', title: 'Break it: pointer faults', so: ['3.5'], intro: 'Pick a fault and watch how the simulator detects it.', observe: 'Each fault has a different cause: no address yet, NULL, a dead frame, or a block released twice.', predict: { q: 'The pointer p is declared but never given an address, and then *p = 8 runs. What do you expect to happen?', a: 'The simulator stops the program: p has no address yet, so writing through it is invalid. Try NULL, dangling and double free to see that each cause is detected differently.' },
+        id: 'break', title: 'Break it: pointer faults', so: ['3.5'], intro: 'Pick a fault and watch how the interpreter detects it.', observe: 'Each fault has a different cause: no address yet, NULL, a dead frame, or a block released twice.', predict: { q: 'The pointer p is declared but never given an address, and then *p = 8 runs. What do you expect to happen?', a: 'The interpreter stops the program: p has no address yet, so writing through it is invalid. Try NULL, dangling and double free to see that each cause is detected differently.' },
         controls: [{ key: 'f', label: 'fault', type: 'select', options: [{ value: 'none', label: 'no fault' }, { value: 'uninit', label: 'uninitialized pointer' }, { value: 'null', label: 'NULL dereference' }, { value: 'dangling', label: 'dangling pointer (dead frame)' }, { value: 'double', label: 'double free' }], def: 'uninit' }],
         code: (v) => {
           if (v.f === 'dangling') return `${H}int *make(void) {

@@ -11,7 +11,7 @@ type Account = { id: string; displayName: string; email: string; password: strin
 type Link = { accountId: string; email: string; used: boolean; replaced: boolean; expiresAt: number }
 
 /** `sessionOnVerify`: A6 returns a session (the new contract); false behaves like a server that does not. */
-export async function fakeApi(context: BrowserContext, base: string, opts: { sessionOnVerify?: boolean } = {}) {
+export async function testBackend(context: BrowserContext, base: string, opts: { sessionOnVerify?: boolean } = {}) {
   /** The tutor: `ai` answers as a language model would (source "ai"); `busy` answers 429 with Retry-After. */
   const tutor = { ai: false, busy: false, retryAfterSec: 30 }
   /** `down`: the server cannot be reached (every request fails like a dropped connection). */
@@ -20,7 +20,7 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
   /** Make the reference server act for this account (same id, so its events and drafts are this student's). */
   const bind = (a: Account) => {
     const list = ref.db.accounts().filter((x) => x.id !== a.id)
-    ref.db.saveAccounts([...list, { id: a.id, displayName: a.displayName, email: a.email, createdAt: a.createdAt, demo: null, emailVerified: true, salt: '', passwordHash: '' }])
+    ref.db.saveAccounts([...list, { id: a.id, displayName: a.displayName, email: a.email, createdAt: a.createdAt, emailVerified: true, salt: '', passwordHash: '' }])
     ref.db.setSession({ token: 'reference', studentId: a.id, expiresAt: new Date(Date.now() + 864e5).toISOString() })
   }
   const accounts: Account[] = []
@@ -30,7 +30,7 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
   const sent: Record<string, number[]> = {}
   const calls: string[] = []
   let n = 0
-  const student = (a: Account) => ({ id: a.id, displayName: a.displayName, email: a.email, createdAt: a.createdAt, demo: null, emailVerified: a.verified })
+  const student = (a: Account) => ({ id: a.id, displayName: a.displayName, email: a.email, createdAt: a.createdAt, emailVerified: a.verified })
   const session = (a: Account) => {
     const token = `session-${++n}`
     sessions.set(token, a.id)
@@ -213,9 +213,9 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
   return api
 }
 
-export type FakeApi = Awaited<ReturnType<typeof fakeApi>>
-const installed = new WeakMap<BrowserContext, FakeApi>()
-/** The fake backend of this browser context, installed on first use. */
-export async function apiFor(context: BrowserContext, base: string): Promise<FakeApi> {
-  return installed.get(context) ?? fakeApi(context, base)
+export type TestBackend = Awaited<ReturnType<typeof testBackend>>
+const installed = new WeakMap<BrowserContext, TestBackend>()
+/** The test backend of this browser context, installed on first use. */
+export async function apiFor(context: BrowserContext, base: string): Promise<TestBackend> {
+  return installed.get(context) ?? testBackend(context, base)
 }

@@ -299,7 +299,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
     </button>
   ) : (
     <div className="cf-notice" data-tone={isError ? 'error' : 'info'} aria-live="polite">
-      <b className="cf-notice-title">Line {snap.line} · in {snap.fn}() · simulated narration</b>
+      <b className="cf-notice-title">Line {snap.line} · in {snap.fn}() · step narration</b>
       {snap.narration.length ? snap.narration.map((n, i) => <div key={i}>{n}</div>) : <div className="text-ink-muted">Executed line {snap.line}.</div>}
     </div>
   )

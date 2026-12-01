@@ -1,6 +1,6 @@
 // Test-only reference server: every service of the API contract (same DTOs, same errors, the single write path for
 // attempts, the lock check), in-process, using the server-only content and graders. Used by the unit tests directly and
-// by the fake HTTP backend for the browser tests (e2e/fakeApi.ts). Never part of the app.
+// by the browser tests' backend for the browser tests (e2e/testBackend.ts). Never part of the app.
 import type {
   AttemptPayload,
   CatalogDTO,
@@ -52,8 +52,8 @@ class RefAuth implements AuthService {
     const accounts = this.db.accounts()
     if (accounts.some((a) => a.email === email)) this.db.fail('CONFLICT', 'An account with this email already exists. Sign in instead.', 409)
     const salt = uuid()
-    // demo mode sends no email, so a new account counts as verified at once
-    const student: StudentDTO = { id: uuid(), displayName, email, createdAt: new Date().toISOString(), demo: req.demo ?? null, emailVerified: true }
+    // the reference server sends no email, so a new account counts as verified at once
+    const student: StudentDTO = { id: uuid(), displayName, email, createdAt: new Date().toISOString(), emailVerified: true }
     accounts.push({ ...student, salt, passwordHash: await hashPassword(req.password, salt) })
     this.db.saveAccounts(accounts)
     return { status: 'verified', email, session: this.start(student) }
@@ -73,13 +73,13 @@ class RefAuth implements AuthService {
   async logout() { this.db.setSession(null) }
   async current() { return this.db.currentStudent() }
 
-  // demo mode: accounts are always verified, so there is nothing to send, check or change
+  // accounts are always verified here, so there is nothing to send, check or change
   async resendVerification(): Promise<ResendResult> { return { status: 'ok' } }
   async verifyEmail(): Promise<VerifyResult> { return { status: 'already_verified' } }
   async getVerificationStatus() { return { verified: true } }
   async changePendingEmail(): Promise<ResendResult> { return this.db.fail('ALREADY_VERIFIED', 'This email address is already verified.', 409) }
-  // demo mode sends no email, so there is no reset link (the app does not offer it in demo mode)
-  async requestPasswordReset(): Promise<ResendResult> { return this.db.fail('VALIDATION', 'Password reset needs email, which demo mode does not send.', 422) }
+  // no email here, so there is no reset link (the browser tests' backend, e2e/testBackend.ts, covers it)
+  async requestPasswordReset(): Promise<ResendResult> { return this.db.fail('VALIDATION', 'Password reset needs email, which the reference server does not send.', 422) }
   async resetPassword(): Promise<ResetResult> { return { status: 'invalid' } }
   async updateName(displayName: string): Promise<StudentDTO> {
     const name = displayName.trim()
@@ -259,5 +259,5 @@ class RefTutor implements TutorService {
 
 export function createReferenceServices(kv: KeyValueStore = new MemoryStore()): Services & { auth: RefAuth; content: RefContent; db: ReferenceDb } {
   const db = new ReferenceDb(kv)
-  return { mode: 'mock', db, auth: new RefAuth(db), content: new RefContent(db), progress: new RefProgress(db), evaluation: new RefEvaluation(db), tutor: new RefTutor(db) }
+  return { db, auth: new RefAuth(db), content: new RefContent(db), progress: new RefProgress(db), evaluation: new RefEvaluation(db), tutor: new RefTutor(db) }
 }

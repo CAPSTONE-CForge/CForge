@@ -11,7 +11,6 @@ const MC_STATE: Record<MisconceptionState, string> = { suspected: 'Suspected', p
 export default function Analytics() {
   const model = useApp((s) => s.model)!
   const content = useApp((s) => s.content)!
-  const student = useApp((s) => s.student)!
   const [allHistory, setAllHistory] = useState(false)
   const ind = indicators(model, content)
   const pri = primaryIndicators(model, content)
@@ -56,7 +55,7 @@ export default function Analytics() {
   const rows = allHistory ? [...at].reverse() : [...at].reverse().slice(0, 8)
   return (
     <div className="space-y-8">
-      <PageHeader title="Learning Analytics" summary={`Computed only from your recorded work: ${at.length} graded submissions, ${model.diagnostic.responses.length} skill-check answers and ${model.labRuns} lab runs${student.demo ? '. This is a simulated demo profile' : ''}. Compiling is never counted as competency. Percentages are indicators from real counts, not validated measures of competency.`} />
+      <PageHeader title="Learning Analytics" summary={`Computed only from your recorded work: ${at.length} graded submissions, ${model.diagnostic.responses.length} skill-check answers and ${model.labRuns} lab runs. Compiling is never counted as competency. Percentages are indicators from real counts, not validated measures of competency.`} />
 
       <Panel title="Primary indicators" aside={<span className="text-sm text-ink-muted">Proposal Table 22; benchmarks are provisional</span>} testId="primary-indicators">
         <dl className="grid divide-y divide-line sm:grid-cols-3 sm:divide-y-0">
