@@ -1,5 +1,5 @@
 // Screenshots of every page for docs/ui/<before|after>/. Run: UI_LABEL=before npm run ui:shots -- pages
-// A demo student (Scenario C) gives every page real data. Output: <page>-<light|dark>-<width>.png
+// A student with learner case C's history gives every page real data. Output: <page>-<light|dark>-<width>.png
 import { test, } from '../e2e/fixtures'
 import type { Page } from '@playwright/test'
 import { startCase, registerNewStudent } from '../e2e/util'
@@ -26,7 +26,7 @@ const PAGES: { name: string; route: string; setup?: Setup; full?: boolean }[] = 
   { name: 'analytics', route: '/#/analytics' },
   { name: 'settings', route: '/#/settings' },
 ]
-// UI_SHOTS='light:1366,dark:820' overrides the default set; UI_STUDENT=new skips the demo history
+// UI_SHOTS='light:1366,dark:820' overrides the default set; UI_STUDENT=new skips the learner-case history
 const SHOTS = (process.env.UI_SHOTS ?? 'light:1280,dark:1280,light:375').split(',').map((x) => { const [mode, w] = x.split(':'); return { mode, w: +w, h: +w < 600 ? 812 : 900 } })
 
 test('page screenshots', async ({ page }) => {

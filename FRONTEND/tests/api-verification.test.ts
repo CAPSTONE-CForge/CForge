@@ -1,4 +1,4 @@
-// API mode, with fetch mocked (no backend): how the client and the store handle email verification answers.
+// The API client with fetch stubbed (no backend): how the client and the store handle email verification answers.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApiServices } from '../src/services/api'
 import { buildCatalog } from '../src/content/catalog'
@@ -60,7 +60,7 @@ describe('API mode: the link (A6)', () => {
 })
 
 describe('API mode: 403 EMAIL_NOT_VERIFIED sends the student to the Verify page', () => {
-  const student = (emailVerified?: boolean) => ({ id: 's1', displayName: 'Ana', email: 'ana@example.com', createdAt: '2026-11-29T00:00:00Z', demo: null, ...(emailVerified === undefined ? {} : { emailVerified }) })
+  const student = (emailVerified?: boolean) => ({ id: 's1', displayName: 'Ana', email: 'ana@example.com', createdAt: '2026-11-29T00:00:00Z', ...(emailVerified === undefined ? {} : { emailVerified }) })
   const session = (emailVerified?: boolean) => ({ token: 'jwt', expiresAt: '2026-12-29T00:00:00Z', student: student(emailVerified) })
   const data = () => ({
     'GET /content/catalog': { status: 200, body: buildCatalog() },

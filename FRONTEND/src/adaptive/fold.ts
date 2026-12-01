@@ -234,7 +234,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
     levelRun[rem.objective] = []
     log({ ts, kind: 'revisit_prerequisite', objective: rem.objective, subSkill: rem.subSkill, remediationId: rem.id, reason: `Weakness confirmed: “${label(rem.subSkill)}” (${title(rem.objective)}). Progress is paused while you develop only this sub-skill — not the whole module. Your original challenge and code are saved.` })
     log({ ts, kind: 'explain_concept', objective: rem.objective, subSkill: rem.subSkill, remediationId: rem.id, reason: `A targeted explanation of “${label(rem.subSkill)}” is shown before the reinforcement activities.` })
-    if (content.subSkills[rem.subSkill]?.demo) log({ ts, kind: 'interactive_demo', objective: rem.objective, subSkill: rem.subSkill, remediationId: rem.id, reason: `An interactive demonstration (laboratory) for “${label(rem.subSkill)}” is available as part of the reinforcement.` })
+    if (content.subSkills[rem.subSkill]?.demo) log({ ts, kind: 'interactive_demo', objective: rem.objective, subSkill: rem.subSkill, remediationId: rem.id, reason: `An interactive walkthrough (laboratory) for “${label(rem.subSkill)}” is available as part of the reinforcement.` })
   }
 
   const finishReinforcement = (rem: Remediation, ts: string, outcome: string) => {
@@ -594,7 +594,7 @@ export function buildModel(events: ProgressEventDTO[], content: EngineContent, T
             levelRun[o] = []
             log({ ts, kind: 'easier_activities', objective: o, reason: `${T.failsToStepDown} unsuccessful ${DIFFS[di]} attempts in a row on ${title(o)} → recommending ${rec.recommendedDifficulty} activities with more guidance.` })
             log({ ts, kind: 'explain_concept', objective: o, reason: `A conceptual explanation of ${title(o)} is shown before the next activity.` })
-            log({ ts, kind: 'interactive_demo', objective: o, reason: `An interactive demonstration in the laboratory is recommended for ${title(o)}.` })
+            log({ ts, kind: 'interactive_demo', objective: o, reason: `An interactive walkthrough in the laboratory is recommended for ${title(o)}.` })
           } else if (di < 2 && lastWins.length === T.successesToStepUp && lastWins.every((x) => x.independent)) {
             rec.recommendedDifficulty = DIFFS[di + 1]
             levelRun[o] = []

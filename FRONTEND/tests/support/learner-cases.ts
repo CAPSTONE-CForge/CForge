@@ -79,7 +79,7 @@ export const LEARNER_CASES: Record<CaseId, { title: string; story: string; build
   },
   B: {
     title: 'Adaptive difficulty',
-    story: 'Two independent Easy successes raise 1.4 to Medium; two unsuccessful Medium attempts bring it back to Easy with an explanation and an interactive demonstration.',
+    story: 'Two independent Easy successes raise 1.4 to Medium; two unsuccessful Medium attempts bring it back to Easy with an explanation and an interactive walkthrough.',
     build: async (l) => {
       await pass(l, ['1.1-M1', '1.1-M2', '1.2-M1', '1.2-M2', '1.4-E2', '1.4-E3'])
       for (const id of ['1.4-M1', '1.4-M2']) await submit(l, id, { kind: 'code', code: ACT[id].starter })

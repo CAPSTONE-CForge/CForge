@@ -102,7 +102,7 @@ The tests/feedback panel stays a plain region (not a Vaul drawer); see `PROGRESS
 
 ## Screens in the plan
 
-Step 3 order: Shell → Learning Path → Objective → Workspace → Skill check, Quick check and Remediation flow → Labs → Integrated → Analytics → Settings → Login and sign-up. Each gets its own commit with before (`docs/ui/v2-before`, captured before Step 2) and after screenshots.
+Step 3 order: Shell → Learning Path → Objective → Workspace → Skill check, Quick check and Remediation flow → Labs → Integrated → Analytics → Settings → Login and sign-up. Each got its own commit with before and after screenshots (the before set, `docs/ui/v2-before`, was removed on 2026-12-01: it showed the removed in-browser mode).
 
 ## Workspace: layout per width (after, measured)
 

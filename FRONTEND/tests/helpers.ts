@@ -1,4 +1,4 @@
-// Test helpers: drive the REAL mock services (grader + event log) and the REAL adaptive engine.
+// Test helpers: drive the test reference server (real grader + event log) and the REAL adaptive engine.
 // "Passing" an activity means submitting its reference solution (or the correct prediction), so every
 // status in a test is produced by actual graded submissions, never set directly.
 import { createReferenceServices } from './support/reference-server'

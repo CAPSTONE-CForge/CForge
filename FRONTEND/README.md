@@ -80,7 +80,7 @@ The tests do not need the backend. `tests/support/reference-server` is a test-on
 | Case | What it checks |
 |---|---|
 | A | Personalized path: strong 1.1/1.2 are verified, then weak 1.4 comes before 1.3. |
-| B | Adaptive difficulty: Easy → Medium → back to Easy with an explanation and an interactive demonstration. |
+| B | Adaptive difficulty: Easy → Medium → back to Easy with an explanation and an interactive walkthrough. |
 | C | Cross-module pointer remediation (`int old = update(score);` → 3.1). |
 | D | Cross-module return-value remediation (`update(&score);` → 1.4). |
 | E | Integration: everything demonstrated; a mixed problem fails on one tagged sub-skill, and only that sub-skill is revisited. |

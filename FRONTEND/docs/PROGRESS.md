@@ -130,7 +130,7 @@ The trade-offs are listed in the contract (§0). The decision belongs to the bac
   - build answers available, and memory answers re-computed;
   - ≥2 diagnostic items per sub-topic, a quick check for every suspectable sub-skill, all 7 item types;
   - every item answer: repair code really broken, mini-task references pass, memory and arrow answers probed with the interpreter, order answers matched against real program output;
-  - lab demonstrations that exist.
+  - lab walkthroughs that exist.
 - **Disclosures:** tags are rule-inferred and hints are generated; both need instructor review.
 
 **Checks:** typecheck ✔ · lint 0 errors ✔ · Vitest 37/37 ✔ (including the validator as a test) · content validator 0 problems ✔ · build ✔ · Playwright 3/3 ✔
@@ -161,7 +161,7 @@ The trade-offs are listed in the contract (§0). The decision belongs to the bac
 - **The full §8 order is now active:** diagnostics → test tags → check tags → divergence → signature, then an honest "could not identify a specific sub-skill".
 - **Slip branch:** after a passed quick check, the Workspace opens the tutor with the targeted Level 1 hint already fetched, and the next try counts as guided. On Hard activities no hint is given, because Hard has none.
 - **Tests:** 31 new unit tests.
-  - `tests/adaptive.test.ts`: status rules, no single response, Applying/Demonstrated, verification rule, guided vs independent, Hard without hints, difficulty down/up with explanation and demonstration, regression locking dependents, diagnostic never marking mastery, paths differing between students A and B, the trace reveal rule, visualizer-before-pass, remediation locking, contextual pool, integration branch, slip rule.
+  - `tests/adaptive.test.ts`: status rules, no single response, Applying/Demonstrated, verification rule, guided vs independent, Hard without hints, difficulty down/up with explanation and walkthrough, regression locking dependents, diagnostic never marking mastery, paths differing between students A and B, the trace reveal rule, visualizer-before-pass, remediation locking, contextual pool, integration branch, slip rule.
   - `tests/diagnosis.test.ts`: all five signals plus the honest fallback, on real wrong submissions.
 
 **How the rules work now (for the review)**
@@ -282,7 +282,7 @@ This phase added:
 **What changed**
 - **Learner cases A, B and E** added (C and D came after Phase 4). All five replay real submissions through the store, grader and engine into a separate, labelled account (since 2026-12-01 they are test fixtures only, `tests/support/learner-cases.ts`):
   - **A:** skill check strong in 1.1/1.2 and weak in 1.4. Both strong skills are verified with one Hard each, then 1.4 is recommended before 1.3.
-  - **B:** two independent Easy passes raise 1.4 to Medium; two Medium failures bring it back to Easy with an explanation and an interactive demonstration.
+  - **B:** two independent Easy passes raise 1.4 to Medium; two Medium failures bring it back to Easy with an explanation and an interactive walkthrough.
   - **E:** all 17 technical objectives demonstrated. The mixed problem 2.7-M1 (min/max through pointers, average through return; its tests are hand-tagged) is answered with the pointers aimed at local copies. Only “writes *param, not param” is revisited.
 - **Diagnosis fix:** harness *warnings* (such as an uninitialized read caused by the student's mistake) no longer block the test-tag signal. Only harness *errors* indicate a signature mismatch.
 - **`Link` passes `data-testid` through.** Two test ids were silently dropped before.
@@ -319,7 +319,7 @@ This phase added:
 
 ## UI pass (in progress) — design tokens, shared components, Workspace
 
-Visual direction: a calm paper-and-ink study tool. Colour carries meaning only (difficulty, competency status, errors, valid or invalid pointer arrows) and is always paired with text. Tokens live in `src/styles/tokens.css` (light and dark); the approved preview is `docs/ui/tokens.png` (dev-only route `#/tokens`, `npm run ui:shots` regenerates it). Before and after screenshots are in `docs/ui/before` and `docs/ui/after`.
+Visual direction: a calm paper-and-ink study tool. Colour carries meaning only (difficulty, competency status, errors, valid or invalid pointer arrows) and is always paired with text. Tokens live in `src/styles/tokens.css` (light and dark); the approved preview is `docs/ui/tokens.png` (dev-only route `#/tokens`, `npm run ui:shots` regenerates it). Screenshots are in `docs/ui/after` (the `before` set was removed on 2026-12-01: it showed the removed in-browser mode).
 
 **New packages and why**
 
@@ -344,7 +344,7 @@ Visual direction: a calm paper-and-ink study tool. Colour carries meaning only (
 
 ### UI pass — complete (all pages), with the ux-audit result
 
-All pages are on the tokens: Workspace and Visualizer, Dashboard, Learning Path, Objective/Module, Labs, Analytics, Settings (plus Auth, Diagnostic, Quick check and Integrated). Each page has its own commit; before/after screenshots (light 1280, dark 1280, light 375) are in `docs/ui/before` and `docs/ui/after`. `npm run ui:shots` regenerates them; `ui-shots/audit.spec.ts` prints the measured checks below.
+All pages are on the tokens: Workspace and Visualizer, Dashboard, Learning Path, Objective/Module, Labs, Analytics, Settings (plus Auth, Diagnostic, Quick check and Integrated). Each page has its own commit; the screenshots (light 1280, dark 1280, light 375) are in `docs/ui/after` (the `before` set was removed on 2026-12-01). `npm run ui:shots` regenerates them; `ui-shots/audit.spec.ts` prints the measured checks below.
 
 **ux-audit (measured in a browser at 375 and 1280, 10 pages):**
 - **Hard-rule fail found and fixed:** page-level horizontal overflow at 375px on the Dashboard (252px), the Pointer lab (80px) and Analytics (77px). Cause: grid children that could not shrink (a card header that did not wrap, a tile row of eight fixed tiles). Fixed in the shared `Card` and the Dashboard tile row. Re-measured: 0px overflow on every page.
@@ -387,7 +387,7 @@ All pages are on the tokens: Workspace and Visualizer, Dashboard, Learning Path,
 - Every one of the 17 technical subtopics now has an experiment of its own (17 in total).
 - **SO 1.1, “Declare before you call”** (`functions/proto`): main calls area(); the student chooses how area() is announced (a prototype above main, the whole definition above main, or nothing) and whether the call passes two arguments or one. “Nothing” stops at `E_NO_PROTOTYPE`; one argument stops at `E_ARG_COUNT` (learn by breaking).
 - **SO 2.1, “Copies stay in the function”** (`params/value`): pass by value only, no pointers. doubleIt() either changes its copy or returns the new value, and its parameter can share main’s variable name. main prints 7 after the copy is doubled; with “returns the new value” it stores 14.
-- “Copy or address?” now belongs to SO 2.2 only. The sub-skills 1.1.prototype, 1.1.signature-match, 2.1.copy-semantics and 2.1.return-new-value open the new experiments as their interactive demonstration; 2.1.value-or-address keeps “Copy or address?”, which is that choice.
+- “Copy or address?” now belongs to SO 2.2 only. The sub-skills 1.1.prototype, 1.1.signature-match, 2.1.copy-semantics and 2.1.return-new-value open the new experiments as their interactive walkthrough; 2.1.value-or-address keeps “Copy or address?”, which is that choice.
 - Not supported by the interpreter, so not offered: a prototype whose parameters differ from the definition (not detected).
 - **Tests:** `tests/labs.test.ts` checks both predict-first answers against real runs, both compile errors, and that the 2.1 programs use no pointers. **Screenshots:** `docs/ui/v2-labs-new/`.
 - **Backend:** recopy `content/labs.ts` and `content/subskills.ts` into the grading service; until then its catalog links those sub-skills to the older experiments, which still exist.

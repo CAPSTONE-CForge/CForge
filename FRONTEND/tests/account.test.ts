@@ -1,4 +1,4 @@
-// Password and profile (A9-A12): the demo-mode services, and how the API client maps the server's answers.
+// Password and profile (A9-A12): the reference server, and how the API client maps the server's answers.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createReferenceServices } from './support/reference-server'
 import { MemoryStore } from '../src/services/storage'

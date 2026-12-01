@@ -71,10 +71,10 @@ export default function QuickCheckPage() {
         <section className="cf-panel space-y-3 p-5 shadow-[inset_4px_0_0_var(--warn),var(--shadow-rest)]">
           <h2 className="text-lg font-semibold">Weakness confirmed: “{sk?.label}”</h2>
           <p className="text-[15px] text-ink-muted">{last?.text ?? sk?.explanation}</p>
-          <p className="text-[15px] text-ink-muted">CForge reinforces only this sub-skill: an explanation, an interactive demonstration, a short round of 1–3 activities (hints are fine), then one check on an activity you have not seen, without help. Progress elsewhere is paused until it is developed. Then you resume your saved challenge.</p>
+          <p className="text-[15px] text-ink-muted">CForge reinforces only this sub-skill: an explanation, an interactive walkthrough, a short round of 1–3 activities (hints are fine), then one check on an activity you have not seen, without help. Progress elsewhere is paused until it is developed. Then you resume your saved challenge.</p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
             {first && <Link to={`/activity/${first.id}`} className="btn btn-primary" data-testid="start-reinforcement">Start reinforcement</Link>}
-            {sk?.demo && <Link to={`/labs/${sk.demo}`} className="btn btn-outline">Interactive demonstration</Link>}
+            {sk?.demo && <Link to={`/labs/${sk.demo}`} className="btn btn-outline">Interactive walkthrough</Link>}
             <Link to={`/so/${shown.objective}`} className="text-sm font-medium text-accent hover:underline">Explanation and path</Link>
           </div>
           {first && <p className="text-sm text-ink-muted">First activity: {first.title}</p>}

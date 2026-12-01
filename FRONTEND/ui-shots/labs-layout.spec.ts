@@ -22,7 +22,12 @@ test('lab layout', async ({ page }) => {
       await page.waitForTimeout(250)
       const name = e.replace('/', '-')
       if (SHOT.has(e)) await page.screenshot({ path: `docs/ui/v2-labs-fix/${name}-top-${s.w}.png` })
-      if (hasBar) await page.getByRole('button', { name: 'Last step' }).click()
+      if (hasBar) { // below 1024px the compact bar keeps Last step under More
+        const last = page.getByRole('button', { name: 'Last step' })
+        if (!(await last.isVisible())) await page.getByRole('button', { name: 'More' }).click()
+        await last.click()
+        await page.keyboard.press('Escape')
+      }
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
       await page.waitForTimeout(350)
       const m = await page.evaluate(() => {

@@ -74,7 +74,7 @@ export default function AuthPage() {
   const err1 = (f: Field) => shown(f) && <p id={`${f}-err`} className="mt-1 text-sm text-error">{shown(f)}</p>
   return (
     <AuthFrame>
-      <main id="main" className="mx-auto grid max-w-[1200px] gap-x-16 gap-y-8 px-4 pb-10 pt-4 sm:px-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:pb-6 lg:pt-6">
+      <main id="main" className="mx-auto grid max-w-[1200px] gap-x-16 gap-y-8 px-4 pb-10 pt-4 sm:px-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:pb-6 lg:pt-2">
         <section className="auth-enter space-y-5">
           <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em] sm:text-[2rem]">C practice that starts from what you already know</h1>
           <div>

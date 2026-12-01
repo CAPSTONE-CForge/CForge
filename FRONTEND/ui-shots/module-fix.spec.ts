@@ -19,6 +19,6 @@ test('modules', async ({ page }) => {
   await shoot('new', 'functions')
   await page.setViewportSize({ width: 1366, height: 768 })
   await startCase(page, 'E')
-  await shoot('caseE', 'functions')
-  await shoot('caseE', 'params')
+  await shoot('all-demonstrated', 'functions')
+  await shoot('all-demonstrated', 'params')
 })

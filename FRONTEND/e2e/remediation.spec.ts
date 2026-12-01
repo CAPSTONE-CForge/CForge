@@ -6,7 +6,7 @@ test('Scenario C in the browser: quick check without skip, locks, banner, reinfo
   await registerNewStudent(page, 'Remediation Student')
   await startCase(page, 'C')
 
-  // the repeated mistake (the demo already replayed the first one) opens the quick check
+  // the repeated mistake (learner case C already replayed the first one) opens the quick check
   await expect(page.locator('.cm-content')).toContainText('int old = update(score);')
   await page.getByTestId('check-skill').click()
   await expect(page.getByTestId('diagnosis-reason')).toContainText('gets an address with &')

@@ -50,7 +50,7 @@ describe('competency status rules', () => {
 })
 
 describe('difficulty adapts to demonstrated competency', () => {
-  it('raises after 2 independent successes and lowers after 2 failures, with explanation and demo', async () => {
+  it('raises after 2 independent successes and lowers after 2 failures, with explanation and walkthrough', async () => {
     const st = await newStudent()
     expect((await st.model()).objectives['1.1'].recommendedDifficulty).toBe('easy')
     await submit(st, '1.1-E2')

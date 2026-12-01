@@ -4,7 +4,7 @@ import { startCase, registerNewStudent } from '../e2e/util'
 
 test('primary indicators', async ({ browser }) => {
   test.setTimeout(180_000)
-  // the demo helper expects the desktop header, so the flow runs wide and the page is then narrowed
+  // the learner-case helper expects the desktop header, so the flow runs wide and the page is then narrowed
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } })
   const page = await ctx.newPage()
   await registerNewStudent(page, 'Shot Student')

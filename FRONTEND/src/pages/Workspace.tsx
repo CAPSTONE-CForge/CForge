@@ -19,7 +19,7 @@ import { MemoryBoxes, TokenBuilder } from '../components/DiagItems'
 
 const KIND_LABEL: Record<ActivityDTO['kind'], string> = { code: 'Write code', fix: 'Debug and repair', trace: 'Trace and predict', build: 'Build a construction', memory: 'Predict memory' }
 const ASSIST: Record<ActivityDTO['difficulty'], string> = {
-  easy: 'Full: interactive demonstrations, step-by-step visualization, voiceover, concept references, hints 1–3, immediate explanatory feedback.',
+  easy: 'Full: interactive walkthroughs, step-by-step visualization, voiceover, concept references, hints 1–3, immediate explanatory feedback.',
   medium: 'Reduced: visualizer, compiler diagnostics, hints 1–2, independent debugging.',
   hard: 'Independent: visualizer and compiler messages, a Level 1 hint only (using it makes the try guided), no voiceover or concept references, hidden tests.',
 }

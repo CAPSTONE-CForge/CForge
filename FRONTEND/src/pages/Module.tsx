@@ -133,7 +133,7 @@ export function ObjectivePage({ so }: { so: ObjectiveId }) {
           <p className="text-[15px]">Strengthen only this sub-skill, not the whole module: a short round (hints are fine), then one check on an activity you have not seen, without help{rem.failedCycles ? ` (cycle ${rem.failedCycles + 1})` : ''}. Then you resume your saved challenge.</p>
           <div className="flex flex-wrap gap-2">
             {path.map((a, i) => <Link key={a.id} to={`/activity/${a.id}`} className={`btn btn-sm ${i === 0 ? 'btn-primary' : 'btn-outline'}`}>{a.title}</Link>)}
-            {content.subSkills[rem.subSkill]?.demo && <Link to={`/labs/${content.subSkills[rem.subSkill]!.demo}`} className="btn btn-outline btn-sm">Interactive demonstration (lab)</Link>}
+            {content.subSkills[rem.subSkill]?.demo && <Link to={`/labs/${content.subSkills[rem.subSkill]!.demo}`} className="btn btn-outline btn-sm">Interactive walkthrough (lab)</Link>}
           </div>
         </section>
       )}
