@@ -3,13 +3,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildCatalog } from '../src/content/catalog'
 import { DEFAULT_SETTINGS } from '../src/services/api/types'
-import { createMockServices } from '../src/services/mock'
-import { MemoryStore } from '../src/services/mock/db'
+import { createMemoryServices } from './support/memoryServices'
 import { correctSubmission } from './helpers'
 
 type Reply = { status: number; body?: unknown }
 const err = (status: number, code: string, message = `${code} from the server`) => ({ status, body: { error: { code, message } } })
-const student = { id: 's1', displayName: 'Ana', email: 'ana@example.com', createdAt: '2026-11-30T00:00:00Z', demo: null, emailVerified: true }
+const student = { id: 's1', displayName: 'Ana', email: 'ana@example.com', createdAt: '2026-11-30T00:00:00Z', emailVerified: true }
 
 /** A server that can be switched off; records every request with its body. */
 function server(extra: Record<string, (body: Record<string, unknown>) => Reply> = {}) {
@@ -48,7 +47,6 @@ const attempt = (clientRequestId: unknown) => ({
 describe('API mode: work kept on this device', () => {
   beforeEach(() => {
     vi.resetModules()
-    vi.stubEnv('VITE_API_MODE', 'api')
     vi.stubEnv('VITE_API_BASE_URL', 'https://api.example')
     const et = new EventTarget()
     vi.stubGlobal('addEventListener', et.addEventListener.bind(et))
@@ -114,9 +112,9 @@ describe('API mode: work kept on this device', () => {
   })
 })
 
-describe('demo-mode services follow the same contract', () => {
+describe('the in-memory test server follows the same contract', () => {
   const signedUp = async () => {
-    const s = createMockServices(new MemoryStore())
+    const s = createMemoryServices()
     await s.auth.register({ displayName: 'Ana', email: 'ana@example.com', password: 'password123' })
     return s
   }

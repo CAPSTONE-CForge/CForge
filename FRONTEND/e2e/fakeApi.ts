@@ -9,8 +9,8 @@ import { DEFAULT_SETTINGS } from '../src/services/api/types'
 type Account = { id: string; displayName: string; email: string; password: string; verified: boolean; createdAt: string }
 type Link = { accountId: string; email: string; used: boolean; replaced: boolean; expiresAt: number }
 
-/** `sessionOnVerify`: A6 returns a session (the new contract); false behaves like a server that does not. */
-export async function fakeApi(context: BrowserContext, base: string, opts: { sessionOnVerify?: boolean } = {}) {
+/** `sessionOnVerify` / `sessionOnReset`: A6 / A10 return a session (the contract); false behaves like a server that does not. */
+export async function fakeApi(context: BrowserContext, base: string, opts: { sessionOnVerify?: boolean; sessionOnReset?: boolean } = {}) {
   /** The AI tutor's state: `busy` answers 429 with Retry-After. */
   const tutor = { busy: false, retryAfterSec: 30 }
   /** `down`: the server cannot be reached (every request fails like a dropped connection). */
@@ -101,9 +101,10 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
       if (Date.now() > r.expiresAt) return fail(410, 'BAD_REQUEST', 'This reset link has expired.')
       if ((body.newPassword ?? '').length < 8) return fail(422, 'VALIDATION', 'Use at least 8 characters.')
       r.used = true
-      accounts.find((a) => a.id === r.accountId)!.password = body.newPassword
-      for (const [t, id] of sessions) if (id === r.accountId) sessions.delete(t) // every session ends
-      return send(204)
+      const a = accounts.find((x) => x.id === r.accountId)!
+      a.password = body.newPassword
+      for (const [t, id] of sessions) if (id === r.accountId) sessions.delete(t) // every older session ends
+      return opts.sessionOnReset === false ? send(204) : send(200, { status: 'ok', session: session(a) })
     }
     if (!me) return fail(401, 'UNAUTHORIZED', 'Please sign in again.')
     if (key === 'POST /auth/logout') { sessions.delete((req.headers().authorization ?? '').replace(/^Bearer /, '')); return send(204) }

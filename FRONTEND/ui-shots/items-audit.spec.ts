@@ -1,9 +1,9 @@
 // Skill check item types (build, order, memory, arrow, repair, params, minitask): wrong and right, at 1366x768 and 820. Dark.
 // Output: docs/ui/v2-fix/items/<type>-<wrong|right>-<width>.png and one measurement line per shot (is the feedback and its Next button in view?).
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '../e2e/fixtures'
 import { DIAG_ITEMS } from '../src/content/diagnostic'
 import { EXTRA_DIAGNOSTIC } from '../src/content/quickchecks'
-import { correctItemResponse, wrongItemResponse } from '../src/demo/replay'
+import { correctItemResponse, wrongItemResponse } from '../tests/support/replay'
 import { registerNewStudent } from '../e2e/util'
 
 test.use({ actionTimeout: 8000 })

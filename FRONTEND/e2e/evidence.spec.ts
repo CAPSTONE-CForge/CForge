@@ -1,6 +1,6 @@
 // Evidence records (item 11) through the real pages: an identical resubmission is counted once,
 // leaving an unfinished activity is recorded as abandoned, and Analytics shows both.
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { registerNewStudent } from './util'
 
 test('identical resubmission and abandonment are recorded and shown in Analytics', async ({ page }) => {

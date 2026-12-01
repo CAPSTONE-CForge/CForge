@@ -28,17 +28,15 @@ npm run dev        # http://localhost:5173
 | `npm run export:content` | writes `export/` JSON for the backend (public catalogue + server-only content) |
 | `npm run build:single` | one self-contained `dist/index.html` |
 
-## Mock mode vs API mode
+## Connecting to the backend
 
-Copy `.env.example` to `.env` (never commit `.env`):
+The app always talks to the CForge backend; it does not run without it. Copy `.env.example` to `.env` (never commit `.env`):
 
 ```
-VITE_API_MODE=mock          # default: everything runs in this browser (localStorage)
-VITE_API_MODE=api           # use the team's backend
 VITE_API_BASE_URL=http://localhost:8080
 ```
 
-Components never call `localStorage` or `fetch`. Everything goes through `src/services` (Auth, Content, Progress, Evaluation and Tutor, each with a Mock and an Api implementation).
+Components never call `localStorage` or `fetch`. Everything goes through `src/services` (Auth, Content, Progress, Evaluation and Tutor). The unit and end-to-end tests use an in-memory stand-in for the backend (`tests/support`), so they need no server.
 
 ## Structure
 
@@ -50,21 +48,21 @@ See [`docs/FRONTEND_ARCHITECTURE.md`](docs/FRONTEND_ARCHITECTURE.md). In short:
 | `src/engine/grading` | grading and sub-skill diagnosis |
 | `src/adaptive` | the pure adaptive engine |
 | `src/content` | objectives, sub-skills, the 345 activities, items, labs |
-| `src/services` | mock and API services |
+| `src/services` | the API services |
+| `tests/support` | the in-memory test server and test scenarios |
 | `src/pages`, `src/components` | the UI |
 
 ## What is simulated
 
 See [`docs/SIMULATED_FEATURES.md`](docs/SIMULATED_FEATURES.md), which is also in the app under Profile and Settings. In brief:
 - **C execution** is real, but a teaching subset with simulated addresses.
-- **The AI tutor** is rule-based in mock mode.
-- **The backend** is mocked until the team's API is connected.
+- **The AI tutor** is provided by the backend; AI-written text is labelled.
 - **The thresholds** are provisional.
 - **The content** needs instructor review.
 
-## Demo scenarios
+## Test scenarios
 
-Go to Profile and Settings → Demonstration scenarios. Each scenario creates a separate account labelled "Demo data — simulated student" and builds its history by replaying real submissions through the grader and the adaptive engine. Mock mode only.
+The tests build some student histories by replaying real submissions through the grader and the adaptive engine on the in-memory test server (`tests/support/scenarios.ts`; e2e specs call `seedScenario`).
 
 | Scenario | What it shows |
 |---|---|
@@ -74,13 +72,11 @@ Go to Profile and Settings → Demonstration scenarios. Each scenario creates a 
 | D | Cross-module return-value remediation (`update(&score);` → 1.4). |
 | E | Integration: everything demonstrated; a mixed problem fails on one tagged sub-skill, and only that sub-skill is revisited. |
 
-For C, D and E, press **Check My Skill** once more. Because the prerequisite is already applied, it is the repeated mistake that opens the quick check.
-
 ## Tests
 
 | Suite | What it checks |
 |---|---|
-| `npm test` (Vitest) | Interpreter; grading and the five diagnosis signals; no-reveal rules; status, difficulty, unlocking, escalation and remediation rules; demos; the content validator (all 345 reference solutions) |
+| `npm test` (Vitest) | Interpreter; grading and the five diagnosis signals; no-reveal rules; status, difficulty, unlocking, escalation and remediation rules; test scenarios; the content validator (all 345 reference solutions) |
 | `npm run test:e2e` (Playwright, Chromium) | New-student state; Workspace; predict-first; trace and memory visualizer locks; diagnostic → personalized path; Scenario C full loop and its slip branch; Scenarios D and E; reset progress |
 
 ## Progress

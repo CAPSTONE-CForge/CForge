@@ -1,13 +1,14 @@
 // Item 8: the integrated challenges on the Integrated page, at 1366 and 375 wide. Output: docs/ui/v2-challenges/<state>-<width>.png
-import { expect, test } from '@playwright/test'
-import { launchDemo, registerNewStudent } from '../e2e/util'
+import { expect, test, serveMemoryApi } from '../e2e/fixtures'
+import { seedScenario, registerNewStudent } from '../e2e/util'
 
 test('integrated challenges', async ({ browser }) => {
   test.setTimeout(180_000)
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } })
+  await serveMemoryApi(ctx)
   const page = await ctx.newPage()
   await registerNewStudent(page, 'Shot Student')
-  await launchDemo(page, 'C') // prerequisites applied: IC-1 and the non-heap IC-2 challenge are open
+  await seedScenario(page, 'C') // prerequisites applied: IC-1 and the non-heap IC-2 challenge are open
   await page.goto('/#/integrated')
   await expect(page.getByTestId('ic-challenges')).toBeVisible()
   for (const s of [{ w: 1366, h: 768 }, { w: 375, h: 740 }]) {

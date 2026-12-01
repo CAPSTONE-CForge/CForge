@@ -1,5 +1,5 @@
 // Interactive item widgets (diagnostic and quick check). They collect a response; grading happens in
-// EvaluationService, so no answer is present in the browser in API mode.
+// EvaluationService, so no answer is present in the browser.
 import { useState } from 'react'
 import type { ItemDTO, ItemResponse } from '../services/api/types'
 import { runC } from '../engine/c/interpreter'

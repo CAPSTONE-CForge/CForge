@@ -1,10 +1,10 @@
 // Measures the Workspace layout per width (for DESIGN_DIRECTION.md) and saves a screenshot of each.
-import { test } from '@playwright/test'
-import { launchDemo, registerNewStudent } from '../e2e/util'
+import { test } from '../e2e/fixtures'
+import { seedScenario, registerNewStudent } from '../e2e/util'
 
 test('workspace widths', async ({ page }) => {
   await registerNewStudent(page, 'Width Student')
-  await launchDemo(page, 'C')
+  await seedScenario(page, 'C')
   const out = process.env.UI_LABEL ?? 'v2-before'
   for (const w of [1366, 1280, 1024, 820, 768, 375]) {
     await page.setViewportSize({ width: w, height: 900 })

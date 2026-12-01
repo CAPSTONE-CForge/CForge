@@ -1,8 +1,8 @@
 // "AI tutor (simulated, rule-based)". Hints and answers are built by rules from the activity, the last
 // evaluation and the current visualizer step. They never include corrected code or expected output.
-import type { EvaluationDTO, HintDTO, TutorAskRequest } from '../api/types'
+import type { EvaluationDTO, HintDTO, TutorAskRequest } from '../../src/services/api/types'
 
-type Server = typeof import('../../content/server')
+type Server = typeof import('../../src/content/server')
 type Act = Server['ACT'][string]
 
 export function hintFor(s: Server, a: Act, level: 1 | 2 | 3, ev?: EvaluationDTO, line?: number): HintDTO {

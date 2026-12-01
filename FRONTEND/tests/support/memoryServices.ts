@@ -1,5 +1,5 @@
-// Mock implementations of every service. They behave like the real API (same DTOs, same errors, same
-// single write path for attempts) but store everything in this browser.
+// In-memory stand-in for the CForge backend, for tests only (unit tests call it directly; e2e/memoryApi.ts serves it
+// over HTTP to the browser). Same DTOs, same errors, same single write path for attempts as docs/API_CONTRACT.md.
 import type {
   AttemptPayload,
   CatalogDTO,
@@ -23,26 +23,26 @@ import type {
   StudentDTO,
   TutorAnswerDTO,
   TutorAskRequest,
-} from '../api/types'
-import { THRESHOLDS } from '../api/types'
-import type { AuthService, ContentService, EvaluationService, ProgressService, Services, TutorService } from '../interfaces'
-import { computeAssistance } from '../assistance'
-import { MockDb, browserStore, hashPassword, toStudent, uuid, type KeyValueStore } from './db'
+} from '../../src/services/api/types'
+import { THRESHOLDS } from '../../src/services/api/types'
+import type { AuthService, ContentService, EvaluationService, ProgressService, Services, TutorService } from '../../src/services/interfaces'
+import { computeAssistance } from '../../src/services/assistance'
+import { MemoryDb, MemoryStore, hashPassword, toStudent, uuid, type KeyValueStore } from './memoryDb'
 import { hintFor, answerFor } from './tutorRules'
-import { activityAccess, buildModel, hintCap, indexContent, reinforcementCheck, verificationActivity, type EngineContent } from '../../adaptive'
-import { LABS } from '../../content/labs'
-import { submissionHash } from '../submissions'
+import { activityAccess, buildModel, hintCap, indexContent, reinforcementCheck, verificationActivity, type EngineContent } from '../../src/adaptive'
+import { LABS } from '../../src/content/labs'
+import { submissionHash } from '../../src/services/submissions'
 
-type Server = typeof import('../../content/server')
+type Server = typeof import('../../src/content/server')
 let serverP: Promise<Server> | undefined
-const server = () => (serverP ??= import('../../content/server'))
+const server = () => (serverP ??= import('../../src/content/server'))
 
 const CLIENT_EVENTS = new Set(['assist', 'diagnostic_completed', 'diagnostic_reset', 'lab_run', 'activity_opened', 'activity_left'])
 const SESSION_DAYS = 30
 
-class MockAuth implements AuthService {
-  db: MockDb
-  constructor(db: MockDb) { this.db = db }
+class MemoryAuth implements AuthService {
+  db: MemoryDb
+  constructor(db: MemoryDb) { this.db = db }
   async register(req: RegisterRequest): Promise<RegisterResult> {
     const email = req.email.trim().toLowerCase()
     const displayName = req.displayName.trim()
@@ -51,8 +51,8 @@ class MockAuth implements AuthService {
     const accounts = this.db.accounts()
     if (accounts.some((a) => a.email === email)) this.db.fail('CONFLICT', 'An account with this email already exists. Sign in instead.', 409)
     const salt = uuid()
-    // demo mode sends no email, so a new account counts as verified at once
-    const student: StudentDTO = { id: uuid(), displayName, email, createdAt: new Date().toISOString(), demo: req.demo ?? null, emailVerified: true }
+    // the test server sends no email, so a new account counts as verified at once
+    const student: StudentDTO = { id: uuid(), displayName, email, createdAt: new Date().toISOString(), emailVerified: true }
     accounts.push({ ...student, salt, passwordHash: await hashPassword(req.password, salt) })
     this.db.saveAccounts(accounts)
     return { status: 'verified', email, session: this.start(student) }
@@ -72,13 +72,13 @@ class MockAuth implements AuthService {
   async logout() { this.db.setSession(null) }
   async current() { return this.db.currentStudent() }
 
-  // demo mode: accounts are always verified, so there is nothing to send, check or change
+  // accounts are always verified here, so there is nothing to send, check or change
   async resendVerification(): Promise<ResendResult> { return { status: 'ok' } }
   async verifyEmail(): Promise<VerifyResult> { return { status: 'already_verified' } }
   async getVerificationStatus() { return { verified: true } }
   async changePendingEmail(): Promise<ResendResult> { return this.db.fail('ALREADY_VERIFIED', 'This email address is already verified.', 409) }
-  // demo mode sends no email, so there is no reset link (the app does not offer it in demo mode)
-  async requestPasswordReset(): Promise<ResendResult> { return this.db.fail('VALIDATION', 'Password reset needs email, which demo mode does not send.', 422) }
+  // the test server sends no email, so there is no reset link
+  async requestPasswordReset(): Promise<ResendResult> { return this.db.fail('VALIDATION', 'Password reset needs email, which the test server does not send.', 422) }
   async resetPassword(): Promise<ResetResult> { return { status: 'invalid' } }
   async updateName(displayName: string): Promise<StudentDTO> {
     const name = displayName.trim()
@@ -102,10 +102,10 @@ class MockAuth implements AuthService {
   }
 }
 
-class MockContent implements ContentService {
-  db: MockDb
+class MemoryContent implements ContentService {
+  db: MemoryDb
   private cache?: CatalogDTO
-  constructor(db: MockDb) { this.db = db }
+  constructor(db: MemoryDb) { this.db = db }
   async catalog() {
     if (!this.cache) this.cache = (await server()).buildCatalog()
     return this.cache
@@ -119,9 +119,9 @@ class MockContent implements ContentService {
   async labs() { return LABS }
 }
 
-class MockProgress implements ProgressService {
-  db: MockDb
-  constructor(db: MockDb) { this.db = db }
+class MemoryProgress implements ProgressService {
+  db: MemoryDb
+  constructor(db: MemoryDb) { this.db = db }
   async events() { return this.db.events(this.db.requireStudent().id) }
   async append(list: ClientEventInput[]): Promise<ProgressEventDTO[]> {
     const id = this.db.requireStudent().id
@@ -148,10 +148,10 @@ class MockProgress implements ProgressService {
 
 const SUBMISSION_FOR: Record<string, string> = { code: 'code', fix: 'code', trace: 'trace', build: 'build', memory: 'memory' }
 
-class MockEvaluation implements EvaluationService {
-  db: MockDb
+class MemoryEvaluation implements EvaluationService {
+  db: MemoryDb
   private index?: EngineContent
-  constructor(db: MockDb) { this.db = db }
+  constructor(db: MemoryDb) { this.db = db }
   async evaluate(req: EvaluationRequest): Promise<EvaluationResponse> {
     const student = this.db.requireStudent()
     const s = await server()
@@ -220,10 +220,10 @@ class MockEvaluation implements EvaluationService {
   }
 }
 
-class MockTutor implements TutorService {
-  db: MockDb
+class MemoryTutor implements TutorService {
+  db: MemoryDb
   private index?: EngineContent
-  constructor(db: MockDb) { this.db = db }
+  constructor(db: MemoryDb) { this.db = db }
   /** What the engine allows on this activity now (contract T1/T2: hint cap, no help during verification). */
   private async allowed(studentId: string, activityId: string) {
     this.index ??= indexContent((await server()).buildCatalog())
@@ -256,7 +256,7 @@ class MockTutor implements TutorService {
   }
 }
 
-export function createMockServices(kv: KeyValueStore = browserStore()): Services & { auth: MockAuth; content: MockContent; db: MockDb } {
-  const db = new MockDb(kv)
-  return { mode: 'mock', db, auth: new MockAuth(db), content: new MockContent(db), progress: new MockProgress(db), evaluation: new MockEvaluation(db), tutor: new MockTutor(db) }
+export function createMemoryServices(kv: KeyValueStore = new MemoryStore()): Services & { auth: MemoryAuth; content: MemoryContent; db: MemoryDb } {
+  const db = new MemoryDb(kv)
+  return { db, auth: new MemoryAuth(db), content: new MemoryContent(db), progress: new MemoryProgress(db), evaluation: new MemoryEvaluation(db), tutor: new MemoryTutor(db) }
 }

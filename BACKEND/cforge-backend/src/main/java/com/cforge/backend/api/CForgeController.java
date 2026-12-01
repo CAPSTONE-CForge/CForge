@@ -85,9 +85,8 @@ public class CForgeController {
     }
 
     @PostMapping("/auth/password/reset")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void resetPassword(@RequestBody JsonNode input) {
-        passwords.reset(input);
+    public JsonNode resetPassword(@RequestBody JsonNode input) {
+        return auth.resetPassword(input);
     }
 
     @PatchMapping("/me")

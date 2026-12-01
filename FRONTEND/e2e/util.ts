@@ -1,6 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 import { ACT } from '../src/content/bank/index'
-import { correctSubmission } from '../src/demo/replay'
+import { correctSubmission } from '../tests/support/replay'
+import type { ScenarioId } from '../tests/support/scenarios'
+import { memoryApiOf } from './memoryApi'
 
 export async function registerNewStudent(page: Page, name = 'Ana Student') {
   await page.goto('/')
@@ -10,17 +12,16 @@ export async function registerNewStudent(page: Page, name = 'Ana Student') {
   await page.getByLabel('Password', { exact: true }).fill('password123')
   await page.getByLabel('Confirm password').fill('password123')
   await page.getByRole('button', { name: 'Create my account' }).click()
-  // demo mode sends no email, so a new account goes straight to the Dashboard
+  // the in-memory test server sends no email, so a new account goes straight to the Dashboard
   await expect(page.getByRole('heading', { name: new RegExp(`Welcome, ${name}`) })).toBeVisible()
 }
 
-/** Launch a demo scenario from Settings (it replays real submissions) and wait for its activity. */
-export async function launchDemo(page: Page, id: 'A' | 'B' | 'C' | 'D' | 'E', route: RegExp = /#\/activity\/2\.2-E1$/) {
-  await page.goto('/#/settings')
-  await page.getByTestId(`launch-demo-${id}`).click()
-  await page.getByRole('button', { name: 'Continue' }).click()
-  await expect(page).toHaveURL(route, { timeout: 90_000 })
-  await expect(page.getByText('Demo data — simulated student', { exact: false }).first()).toBeVisible()
+/** Build a test scenario's history for the signed-in student (server side, by replaying real submissions), then open it. */
+export async function seedScenario(page: Page, id: ScenarioId, route: RegExp = /#\/activity\/2\.2-E1$/) {
+  const to = await memoryApiOf(page.context()).seed(id)
+  await page.goto(`/#${to}`)
+  await page.reload() // the app loads the new history
+  await expect(page).toHaveURL(route)
 }
 
 export const currentActivity = (page: Page) => decodeURIComponent(/#\/activity\/([^?]+)/.exec(page.url())![1])

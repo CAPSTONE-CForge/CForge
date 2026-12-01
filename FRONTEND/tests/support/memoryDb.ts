@@ -1,5 +1,5 @@
-// The mock "server": accounts, sessions and per-student data, persisted through a KeyValueStore.
-// Only services/mock touches storage. Not secure — passwords are salted SHA-256 hashes in the browser.
+// The in-memory test server's data: accounts, sessions and per-student data, persisted through a KeyValueStore.
+// For tests only; not secure (passwords are salted SHA-256 hashes).
 import type {
   ApiErrorCode,
   DraftDTO,
@@ -9,41 +9,18 @@ import type {
   ProgressEventType,
   SettingsDTO,
   StudentDTO,
-} from '../api/types'
-import { DEFAULT_SETTINGS } from '../api/types'
-import { ServiceError } from '../errors'
+} from '../../src/services/api/types'
+import { DEFAULT_SETTINGS } from '../../src/services/api/types'
+import { ServiceError } from '../../src/services/errors'
+import { uuid, type KeyValueStore } from '../../src/services/storage'
 
-export interface KeyValueStore {
-  get(key: string): string | null
-  set(key: string, value: string): void
-  remove(key: string): void
-}
-
-export class MemoryStore implements KeyValueStore {
-  private m = new Map<string, string>()
-  get(k: string) { return this.m.get(k) ?? null }
-  set(k: string, v: string) { this.m.set(k, v) }
-  remove(k: string) { this.m.delete(k) }
-}
-
-/** localStorage when available, otherwise memory (private mode, tests). */
-export function browserStore(): KeyValueStore {
-  try {
-    const ls = globalThis.localStorage
-    const probe = '__cforge_probe__'
-    ls.setItem(probe, '1')
-    ls.removeItem(probe)
-    return { get: (k) => ls.getItem(k), set: (k, v) => ls.setItem(k, v), remove: (k) => ls.removeItem(k) }
-  } catch {
-    return new MemoryStore()
-  }
-}
+export { MemoryStore, type KeyValueStore } from '../../src/services/storage'
+export { uuid }
 
 type Account = StudentDTO & { passwordHash: string; salt: string }
 type Session = { token: string; studentId: string; expiresAt: string }
 
 const P = 'cforge:v2:'
-export const uuid = () => globalThis.crypto?.randomUUID?.() ?? `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 
 export async function hashPassword(password: string, salt: string): Promise<string> {
   const data = new TextEncoder().encode(`${salt}:${password}`)
@@ -51,13 +28,13 @@ export async function hashPassword(password: string, salt: string): Promise<stri
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** Demo mode sends no email: every local account counts as verified (older ones too). */
+/** The test server sends no email: every account counts as verified. */
 export function toStudent(acc: Account): StudentDTO {
   const { passwordHash: _h, salt: _s, ...student } = acc
   return { ...student, emailVerified: true }
 }
 
-export class MockDb {
+export class MemoryDb {
   kv: KeyValueStore
   private lastTs = 0
   constructor(kv: KeyValueStore) { this.kv = kv }

@@ -1,6 +1,6 @@
 // Measured UX checks per page: horizontal overflow at 375px, hit targets, unlabelled controls, tiny text.
-import { test } from '@playwright/test'
-import { launchDemo, registerNewStudent } from '../e2e/util'
+import { test } from '../e2e/fixtures'
+import { seedScenario, registerNewStudent } from '../e2e/util'
 
 const ROUTES = process.env.UI_ROUTES?.split(',') ?? ['/#/activity/2.2-M1', '/#/', '/#/path', '/#/so/2.2', '/#/module/params', '/#/module/functions', '/#/labs', '/#/labs/pointers/aim', '/#/analytics', '/#/settings', '/#/integrated']
 const WIDTHS = (process.env.UI_WIDTHS ?? '375,1280').split(',').map(Number)
@@ -9,7 +9,7 @@ test.use({ hasTouch: !!process.env.UI_TOUCH, isMobile: !!process.env.UI_TOUCH })
 
 test('measured audit', async ({ page }) => {
   await registerNewStudent(page, 'Audit Student')
-  if (process.env.UI_STUDENT !== 'new') await launchDemo(page, 'C')
+  if (process.env.UI_STUDENT !== 'new') await seedScenario(page, 'C')
   for (const w of WIDTHS) {
     await page.setViewportSize({ width: w, height: 800 })
     for (const r of ROUTES) {

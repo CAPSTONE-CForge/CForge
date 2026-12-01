@@ -1,5 +1,5 @@
 // Independent Competency Verification (item 4b) in the Workspace: offered at Applying Independently, no help, three tries.
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { registerNewStudent, solveCurrent } from './util'
 
 test('after Applying Independently, an unseen Hard activity is a verification try with no help', async ({ page }) => {
@@ -14,7 +14,7 @@ test('after Applying Independently, an unseen Hard activity is a verification tr
   const bar = page.getByTestId('skill-bar')
   await expect(bar).toContainText('Verification · try 1 of 3')
   await expect(page.getByTestId('hints-remaining')).toHaveText('Hints left: none (verification)')
-  await page.getByRole('tab', { name: 'AI tutor (simulated)' }).click()
+  await page.getByRole('tab', { name: 'AI tutor' }).click()
   await expect(page.getByText(/No help on this try \(a verification or check try\): hints, tutor questions, narration and concept references are off/)).toBeVisible()
   await expect(page.getByText('Concept reference:')).toHaveCount(0)
 })

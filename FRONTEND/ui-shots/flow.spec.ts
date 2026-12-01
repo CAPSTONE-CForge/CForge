@@ -1,6 +1,6 @@
 // Screenshots of the flow screens (login, skill check, remediation) for before/after comparisons.
-import { expect, test, type Page } from '@playwright/test'
-import { launchDemo, registerNewStudent, solveCurrent } from '../e2e/util'
+import { expect, test, type Page } from '../e2e/fixtures'
+import { seedScenario, registerNewStudent, solveCurrent } from '../e2e/util'
 
 const label = process.env.UI_LABEL ?? 'after'
 const SHOTS = (process.env.UI_SHOTS ?? 'light:1366,dark:1366,light:820').split(',').map((x) => { const [mode, w] = x.split(':'); return { mode, w: +w } })
@@ -27,7 +27,7 @@ test('flow screens', async ({ page }) => {
   const begin = page.getByRole('button', { name: 'Begin' })
   if (await begin.count()) { await begin.click(); await page.waitForTimeout(400); await shoot(page, 'skillcheck-item') }
 
-  await launchDemo(page, 'C')
+  await seedScenario(page, 'C')
   await page.getByTestId('check-skill').click()
   await expect(page.getByTestId('diagnosis-reason')).toBeVisible()
   await shoot(page, 'remediation-1-suspect', false)

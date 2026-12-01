@@ -1,5 +1,5 @@
 // Keyboard check: the lock note's "Why?" popover opens with Enter, closes with Esc, and returns focus.
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../e2e/fixtures'
 import { registerNewStudent } from '../e2e/util'
 test('Why? popover by keyboard', async ({ page }) => {
   await registerNewStudent(page, 'Keys Student')

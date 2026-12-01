@@ -1,6 +1,6 @@
 // Module page after the polish: dark, 1920x1080, 1366x768, 820. Output: docs/ui/v2-fix/modules/<student>-<module>-<width>.png
-import { test } from '@playwright/test'
-import { launchDemo, registerNewStudent } from '../e2e/util'
+import { test } from '../e2e/fixtures'
+import { seedScenario, registerNewStudent } from '../e2e/util'
 
 const SIZES = [{ w: 1920, h: 1080 }, { w: 1366, h: 768 }, { w: 820, h: 1180 }]
 
@@ -18,7 +18,7 @@ test('modules', async ({ page }) => {
   await registerNewStudent(page, 'Module Student')
   await shoot('new', 'functions')
   await page.setViewportSize({ width: 1366, height: 768 })
-  await launchDemo(page, 'E', /#\/activity\/2\.7-M1$/)
+  await seedScenario(page, 'E', /#\/activity\/2\.7-M1$/)
   await shoot('demoE', 'functions')
   await shoot('demoE', 'params')
 })

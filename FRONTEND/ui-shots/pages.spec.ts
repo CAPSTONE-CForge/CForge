@@ -1,7 +1,7 @@
 // Screenshots of every page for docs/ui/<before|after>/. Run: UI_LABEL=before npm run ui:shots -- pages
 // A demo student (Scenario C) gives every page real data. Output: <page>-<light|dark>-<width>.png
-import { test, type Page } from '@playwright/test'
-import { launchDemo, registerNewStudent } from '../e2e/util'
+import { test, type Page } from '../e2e/fixtures'
+import { seedScenario, registerNewStudent } from '../e2e/util'
 
 const label = process.env.UI_LABEL ?? 'after'
 const only = process.env.UI_PAGES?.split(',')
@@ -30,7 +30,7 @@ const SHOTS = (process.env.UI_SHOTS ?? 'light:1280,dark:1280,light:375').split('
 
 test('page screenshots', async ({ page }) => {
   await registerNewStudent(page, 'Screenshot Student')
-  if (process.env.UI_STUDENT !== 'new') await launchDemo(page, 'C')
+  if (process.env.UI_STUDENT !== 'new') await seedScenario(page, 'C')
   for (const pg of PAGES.filter((x) => !only || only.includes(x.name))) {
     for (const s of SHOTS) {
       await page.setViewportSize({ width: s.w, height: s.h })

@@ -1,6 +1,6 @@
 // Every email-verification state at 1366x768 and 375x740, in API mode against e2e/fakeApi.ts.
 // Output: docs/ui/v2-verify/<state>-<width>.png
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '../e2e/fixtures'
 import { fakeApi } from '../e2e/fakeApi'
 
 const API = 'http://localhost:5182' // the API-mode server in playwright.ui.config.ts

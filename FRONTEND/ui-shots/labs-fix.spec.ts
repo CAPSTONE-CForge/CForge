@@ -1,5 +1,5 @@
 // Laboratories after the layout fix: dark, 1920x1080, 1366x768, 820, after a run. Output: docs/ui/v2-fix/labs/<experiment>-<width>.png
-import { test } from '@playwright/test'
+import { test } from '../e2e/fixtures'
 import { registerNewStudent } from '../e2e/util'
 
 const SIZES = [{ w: 1920, h: 1080 }, { w: 1366, h: 768 }, { w: 820, h: 1180 }]

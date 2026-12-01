@@ -1,6 +1,6 @@
 // Lab layout, all 15 experiments: no inner scrollbars, and the playback bar stays under the top bar while the page scrolls.
 // Screenshots for one experiment per lab (top of page, then scrolled down): docs/ui/v2-labs-fix/<experiment>-<top|scrolled>-<width>.png. Dark.
-import { test } from '@playwright/test'
+import { test } from '../e2e/fixtures'
 import { LABS } from '../src/content/labs'
 import { registerNewStudent } from '../e2e/util'
 

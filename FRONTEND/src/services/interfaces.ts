@@ -1,6 +1,5 @@
 // Service interfaces. Components and the store depend only on these — never on localStorage or fetch.
-// Each has a Mock… implementation (services/mock) and an Api… implementation (services/api),
-// chosen by VITE_API_MODE in services/index.ts.
+// The app uses the Api… implementations (services/api); tests use an in-memory server (tests/support).
 import type {
   ActivityDTO,
   CatalogDTO,
@@ -30,7 +29,7 @@ import type { LABS } from '../content/labs'
 export type Labs = typeof LABS
 
 export interface AuthService {
-  /** Signs the new student in. In API mode a new account starts unverified; demo mode sends no email, so accounts start verified. */
+  /** Signs the new student in. A new account starts unverified until its email is verified. */
   register(req: RegisterRequest): Promise<RegisterResult>
   login(req: LoginRequest): Promise<SessionDTO>
   logout(): Promise<void>
@@ -43,9 +42,9 @@ export interface AuthService {
   getVerificationStatus(): Promise<{ verified: boolean }>
   /** Only while unverified: replaces the pending email and sends a new link. Rejects an email that belongs to another account. */
   changePendingEmail(newEmail: string): Promise<ResendResult>
-  /** A9: emails a reset link. Answers ok whether or not an account has this email. API mode only (demo mode sends no email). */
+  /** A9: emails a reset link. Answers ok whether or not an account has this email. */
   requestPasswordReset(email: string): Promise<ResendResult>
-  /** A10: sets a new password from a reset link; works signed in or not. API mode only. */
+  /** A10: sets a new password from a reset link; works signed in or not. */
   resetPassword(token: string, newPassword: string): Promise<ResetResult>
   /** A11: renames the signed-in student. */
   updateName(displayName: string): Promise<StudentDTO>
@@ -56,7 +55,7 @@ export interface AuthService {
 export interface ContentService {
   catalog(): Promise<CatalogDTO>
   activity(id: string): Promise<ActivityDTO>
-  /** Laboratory experiments. Bundled with the frontend in both modes (their code is generated in the browser). */
+  /** Laboratory experiments. Bundled with the frontend (their code is generated in the browser). */
   labs(): Promise<Labs>
 }
 
@@ -87,7 +86,6 @@ export interface TutorService {
 }
 
 export type Services = {
-  mode: 'mock' | 'api'
   auth: AuthService
   content: ContentService
   progress: ProgressService

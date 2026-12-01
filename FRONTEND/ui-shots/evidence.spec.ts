@@ -1,14 +1,15 @@
 // Item 11: the Evidence records panel in Analytics, at 1366 and 375 wide. Output: docs/ui/v2-evidence/<state>-<width>.png
-import { expect, test } from '@playwright/test'
-import { launchDemo, registerNewStudent } from '../e2e/util'
+import { expect, test, serveMemoryApi } from '../e2e/fixtures'
+import { seedScenario, registerNewStudent } from '../e2e/util'
 
 test('evidence records', async ({ browser }) => {
   test.setTimeout(180_000)
-  // the demo helper expects the desktop header, so the flow runs wide and the page is then narrowed
+  // the scenario helper expects the desktop header, so the flow runs wide and the page is then narrowed
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } })
+  await serveMemoryApi(ctx)
   const page = await ctx.newPage()
   await registerNewStudent(page, 'Shot Student')
-  await launchDemo(page, 'C') // the first mistake is replayed; the editor holds the second try
+  await seedScenario(page, 'C') // the first mistake is replayed; the editor holds the second try
   await page.getByTestId('check-skill').click()
   await expect(page.getByTestId('remediation-banner')).toBeVisible()
   await page.goto('/#/analytics')

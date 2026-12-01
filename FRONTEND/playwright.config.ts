@@ -9,8 +9,9 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:5179', trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
-    { command: 'npx vite --port 5179 --strictPort --bypass-lock', url: 'http://localhost:5179', reuseExistingServer: false, timeout: 120_000, env: { VITE_API_MODE: 'mock' } },
-    // API mode for e2e/verify.spec.ts; the tests answer /api/v1 themselves (e2e/fakeApi.ts), same origin
-    { command: 'npx vite --port 5180 --strictPort --bypass-lock', url: 'http://localhost:5180', reuseExistingServer: false, timeout: 120_000, env: { VITE_API_MODE: 'api', VITE_API_BASE_URL: 'http://localhost:5180' } },
+    // the tests answer /api/v1 themselves on the same origin: the in-memory test server (e2e/memoryApi.ts, every spec)
+    { command: 'npx vite --port 5179 --strictPort --bypass-lock', url: 'http://localhost:5179', reuseExistingServer: false, timeout: 120_000, env: { VITE_API_BASE_URL: 'http://localhost:5179' } },
+    // ... or the scripted stand-in for email verification and failures (e2e/fakeApi.ts)
+    { command: 'npx vite --port 5180 --strictPort --bypass-lock', url: 'http://localhost:5180', reuseExistingServer: false, timeout: 120_000, env: { VITE_API_BASE_URL: 'http://localhost:5180' } },
   ],
 })

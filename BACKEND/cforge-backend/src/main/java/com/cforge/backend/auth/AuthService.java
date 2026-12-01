@@ -27,14 +27,17 @@ public class AuthService {
     private final ObjectMapper json;
     private final TokenService tokens;
     private final VerificationService verification;
+    private final PasswordResetService passwordResets;
     private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(12);
     private final String dummyHash = passwords.encode(UUID.randomUUID().toString());
 
-    public AuthService(JdbcTemplate db, ObjectMapper json, TokenService tokens, VerificationService verification) {
+    public AuthService(JdbcTemplate db, ObjectMapper json, TokenService tokens, VerificationService verification,
+                       PasswordResetService passwordResets) {
         this.db = db;
         this.json = json;
         this.tokens = tokens;
         this.verification = verification;
+        this.passwordResets = passwordResets;
     }
 
     private ObjectNode student(ResultSet row) throws SQLException {
@@ -107,6 +110,16 @@ public class AuthService {
         }
         ObjectNode result = json.createObjectNode().put("status", "verified");
         result.set("session", start(student));
+        return result;
+    }
+
+    // A10: the new password, the end of every older session and the new session for this browser share one
+    // database transaction, so the student is signed in only if the reset itself succeeded.
+    @Transactional
+    public ObjectNode resetPassword(JsonNode input) {
+        UUID studentId = passwordResets.reset(input);
+        ObjectNode result = json.createObjectNode().put("status", "ok");
+        result.set("session", start(loadStudent(studentId)));
         return result;
     }
 

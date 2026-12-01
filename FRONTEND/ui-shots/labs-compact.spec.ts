@@ -1,5 +1,5 @@
 // Below 1024px the sticky playback bar is compact (about 90px); params/const says its compile error is expected. Dark. Output: docs/ui/v2-labs-fix/bar-compact-*.png
-import { test } from '@playwright/test'
+import { test } from '../e2e/fixtures'
 import { registerNewStudent } from '../e2e/util'
 test('compact playback bar and the expected compile error', async ({ page }) => {
   await registerNewStudent(page, 'Lab Student')

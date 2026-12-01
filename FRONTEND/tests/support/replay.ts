@@ -1,10 +1,10 @@
-// The correct submission for an activity: what "passing it" means when demos or tests replay real work.
+// The correct submission for an activity: what "passing it" means when tests replay real work.
 // Needs the internal content (reference solutions), so it is only usable where that content is loaded.
-import type { Submission } from '../services/api/types'
-import type { Activity } from '../content/dsl'
-import { referenceRun } from '../engine/grading/evaluate'
-import type { ItemResponse } from '../services/api/types'
-import type { Item } from '../content/items'
+import type { Submission } from '../../src/services/api/types'
+import type { Activity } from '../../src/content/dsl'
+import { referenceRun } from '../../src/engine/grading/evaluate'
+import type { ItemResponse } from '../../src/services/api/types'
+import type { Item } from '../../src/content/items'
 
 export function correctSubmission(a: Activity): Submission {
   if (a.kind === 'trace') return { kind: 'trace', lines: referenceRun(a).output.replace(/\n+$/, '').split('\n') }

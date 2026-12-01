@@ -1,5 +1,5 @@
 // Password and profile screens (item 3) at 1366x768 and 375x740. Output: docs/ui/v2-account/<state>-<width>.png
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, serveMemoryApi } from '../e2e/fixtures'
 import { fakeApi } from '../e2e/fakeApi'
 
 const API = 'http://localhost:5182' // the API-mode server in playwright.ui.config.ts
@@ -10,8 +10,9 @@ const shoot = (page: Page, name: string, w: number) => page.waitForTimeout(350).
 test('account screens', async ({ browser }) => {
   test.setTimeout(180_000)
   for (const s of SIZES) {
-    // demo mode: confirm password on sign-up, then the profile editors
+    // confirm password on sign-up, then the profile editors
     const demo = await browser.newContext({ viewport: { width: s.w, height: s.h } })
+    await serveMemoryApi(demo)
     const page = await demo.newPage()
     await page.goto('/')
     await page.getByLabel('Name').fill('Lia Student')
@@ -57,8 +58,8 @@ test('account screens', async ({ browser }) => {
     await shoot(p, '5-new-password', s.w)
     await p.getByLabel('Confirm new password').fill('fresh-pass1')
     await p.getByRole('button', { name: 'Save new password' }).click()
-    await expect(p.getByText('Password changed. Sign in with your new password.')).toBeVisible()
-    await shoot(p, '6-sign-in-after-reset', s.w)
+    await expect(p.getByRole('heading', { name: /Welcome, Mia Student/ })).toBeVisible()
+    await shoot(p, '6-dashboard-after-reset', s.w)
     await p.goto(link) // used
     await p.getByLabel('New password', { exact: true }).fill('fresh-pass1')
     await p.getByLabel('Confirm new password').fill('fresh-pass1')

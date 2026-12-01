@@ -5,12 +5,10 @@ import { navigate } from '../components/primitives'
 import { Callout, PageHeader } from '../components/ui'
 import { SimulatedDisclosure } from './Simulated'
 import { ChangePassword, NameEditor } from './Account'
-import { DEMOS, launchDemo } from '../demo/scenarios'
 
 const SECTIONS = [
   { id: 'profile', label: 'Profile' },
   { id: 'appearance', label: 'Appearance and voice' },
-  { id: 'demos', label: 'Demonstration scenarios' },
   { id: 'data', label: 'Your data' },
   { id: 'danger', label: 'Danger zone' },
 ] as const
@@ -20,9 +18,7 @@ const pressed = 'btn btn-outline btn-sm aria-pressed:border-accent aria-pressed:
 export default function Settings() {
   const student = useApp((s) => s.student)!
   const settings = useApp((s) => s.settings)
-  const mode = useApp((s) => s.mode)
   const [copied, setCopied] = useState('')
-  const [demoBusy, setDemoBusy] = useState('')
   const exportData = async () => {
     const s = getState()
     try {
@@ -40,7 +36,7 @@ export default function Settings() {
   }
   return (
     <div className="space-y-8">
-      <PageHeader title="Profile and Settings" summary={`Your account, how CForge looks and sounds, and ${mode === 'mock' ? 'the data it keeps in this browser' : 'your data'}.`} />
+      <PageHeader title="Profile and Settings" summary="Your account, how CForge looks and sounds, and your data." />
       <div className="grid gap-8 lg:grid-cols-[200px_minmax(0,1fr)]">
         <nav aria-label="Settings sections" className="lg:sticky lg:top-20 lg:self-start">
           <ul className="flex flex-wrap gap-2 lg:flex-col lg:gap-1">
@@ -87,30 +83,6 @@ export default function Settings() {
                 <p className="text-sm text-ink-muted">Voiceover uses your browser’s text-to-speech and is off for Hard activities.</p>
               </div>
             </div>
-          </section>
-
-          <section id="demos" aria-labelledby="h-demos">
-            <h2 id="h-demos" tabIndex={-1} className="mb-1 px-1 text-lg font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent">Demonstration scenarios</h2>
-            <p className="mb-2.5 px-1 text-[15px] text-ink-muted">Launching a scenario creates a separate demo account and signs you into it. Your own account is kept, and you can sign back in any time. Each history is built by replaying real submissions through the grader and the adaptive engine; no status is set directly.</p>
-            {mode !== 'mock' ? <Callout tone="plain">Demo scenarios are not available when CForge is connected to the server.</Callout> : (
-              <ul className="cf-panel divide-y divide-line">
-                {DEMOS.map((d) => (
-                  <li key={d.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-5">
-                    <div className="min-w-0 max-w-3xl space-y-1">
-                      <h3 className="font-semibold">Scenario {d.id}: {d.title}</h3>
-                      <p className="text-[15px] text-ink-muted">{d.summary}</p>
-                    </div>
-                    <button className="btn btn-outline btn-sm shrink-0" disabled={!!demoBusy} data-testid={`launch-demo-${d.id}`} onClick={async () => {
-                      if (!(await askConfirm(`Create a demo account for scenario ${d.id} and sign in to it? Your own account and progress are kept.`))) return
-                      setDemoBusy(`Building scenario ${d.id}…`)
-                      try { navigate(await launchDemo(d.id, (n, of) => setDemoBusy(`Building scenario ${d.id}: replaying submission ${n} of ${of}…`))) } catch (e) { setDemoBusy(`Could not build the demo: ${e instanceof Error ? e.message : String(e)}`); return }
-                      setDemoBusy('')
-                    }}>Launch scenario {d.id}</button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {demoBusy && <p className="mt-2 px-1 text-sm" role="status">{demoBusy}</p>}
           </section>
 
           <section id="data" aria-labelledby="h-data">

@@ -1,5 +1,5 @@
-// Password and profile: forgot password and the reset link (API mode only; demo mode sends no email),
-// and the name and password editors in Settings → Profile (both modes).
+// Password and profile: forgot password and the reset link,
+// and the name and password editors in Settings → Profile.
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { resetPassword, svc, updateName } from '../state/store'
@@ -103,7 +103,8 @@ export function ResetPasswordPage({ token }: { token: string }) {
     setBusy(true)
     try {
       const r = await resetPassword(token, pw)
-      if (r === 'ok') navigate('/') // signed out: the sign-in page says the password changed
+      if (r === 'signed_in') { navigate('/'); toast.success('Password changed. You are signed in.') }
+      else if (r === 'sign_in') navigate('/') // signed out: the sign-in page says the password changed
       else setState(r)
     } catch (x) { setErr(message(x)) } finally { setBusy(false) }
   }

@@ -1,5 +1,5 @@
-// Password and profile (item 3): confirm password, edit name, change password (both modes); forgot and reset (API mode).
-import { expect, test, type Page } from '@playwright/test'
+// Password and profile (item 3): confirm password, edit name, change password; forgot and reset (scripted server, fakeApi.ts).
+import { expect, test, type Page } from './fixtures'
 import { fakeApi } from './fakeApi'
 import { registerNewStudent } from './util'
 
@@ -12,7 +12,7 @@ async function signIn(page: Page, email: string, password: string) {
   await page.locator('form').getByRole('button', { name: 'Sign in' }).click()
 }
 
-test.describe('demo mode', () => {
+test.describe('profile', () => {
   test('sign-up asks for the password twice', async ({ page }) => {
     await page.goto('/')
     await page.getByLabel('Name').fill('Rio Student')
@@ -22,7 +22,7 @@ test.describe('demo mode', () => {
     await page.getByRole('button', { name: 'Create my account' }).click()
     await expect(page.getByText('Enter the same password again.')).toBeVisible()
     await expect(page.getByRole('tab', { name: 'Create account' })).toBeVisible() // still on the form
-    await expect(page.getByRole('button', { name: 'Forgot password?' })).toHaveCount(0) // demo mode sends no email
+    await expect(page.getByRole('button', { name: 'Forgot password?' })).toHaveCount(0) // offered on the Sign in tab only
   })
 
   test('edit the name and change the password in Settings, then sign in with the new password', async ({ page }) => {
@@ -55,10 +55,10 @@ test.describe('demo mode', () => {
   })
 })
 
-test.describe('API mode', () => {
+test.describe('forgot and reset', () => {
   test.use({ baseURL: API })
 
-  test('forgot password: the link sets a new password, then the student signs in with it', async ({ page, context }) => {
+  test('forgot password: the link sets a new password and signs the student in, straight to the Dashboard', async ({ page, context }) => {
     const api = await fakeApi(context, API)
     api.add('mia@example.com', 'Mia Student', true)
     await page.goto('/')
@@ -76,12 +76,30 @@ test.describe('API mode', () => {
     await page.getByLabel('Confirm new password').fill('fresh-pass1')
     await page.getByRole('button', { name: 'Save new password' }).click()
 
+    await expect(page.getByRole('heading', { name: /Welcome, Mia Student/ })).toBeVisible()
+    await expect(page.getByText('Password changed. You are signed in.')).toBeVisible()
+    expect(new URL(page.url()).hash).toBe('#/')
+
+    // the new password is the one that works from now on
+    await page.goto('/#/settings')
+    await page.getByRole('button', { name: 'Sign out' }).first().click()
+    await signIn(page, 'mia@example.com', 'fresh-pass1')
+    await expect(page.getByRole('button', { name: 'Account menu' })).toContainText('Mia Student') // signed in with the new password
+  })
+
+  test('a server that returns no session after the reset: the sign-in page says the password changed', async ({ page, context }) => {
+    const api = await fakeApi(context, API, { sessionOnReset: false })
+    api.add('noa@example.com', 'Noa Student', true)
+    await page.goto('/#/forgot-password')
+    await page.getByLabel('Email').fill('noa@example.com')
+    await page.getByRole('button', { name: 'Send reset link' }).click()
+    await expect(page.getByText(/we sent it a link/)).toBeVisible()
+    await page.goto(api.resetLinkFor('noa@example.com'))
+    await page.getByLabel('New password', { exact: true }).fill('fresh-pass1')
+    await page.getByLabel('Confirm new password').fill('fresh-pass1')
+    await page.getByRole('button', { name: 'Save new password' }).click()
     await expect(page.getByText('Password changed. Sign in with your new password.')).toBeVisible()
     await expect(page.getByRole('tab', { name: 'Sign in' })).toHaveAttribute('aria-selected', 'true')
-    await page.getByLabel('Email').fill('mia@example.com')
-    await page.getByLabel('Password', { exact: true }).fill('fresh-pass1')
-    await page.locator('form').getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByRole('heading', { name: /Welcome, Mia Student/ })).toBeVisible()
   })
 
   test('an unknown email gets the same answer; used and expired links explain and offer a new one', async ({ page, context }) => {

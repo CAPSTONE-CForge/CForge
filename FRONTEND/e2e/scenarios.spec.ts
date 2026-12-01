@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { ITEM } from '../src/content/items'
-import { launchDemo, registerNewStudent } from './util'
+import { seedScenario, registerNewStudent } from './util'
 
 const pieces = (page: import('@playwright/test').Page) => page.getByRole('group', { name: 'Available pieces' })
 
@@ -33,7 +33,7 @@ test('diagnostic → personalized path: strong 1.1 is verified with one Hard act
 test('Scenario C slip branch: a passed quick check returns to the challenge with the Level 1 hint open', async ({ page }) => {
   test.setTimeout(120_000)
   await registerNewStudent(page, 'Slip Student')
-  await launchDemo(page, 'C')
+  await seedScenario(page, 'C')
   await page.getByTestId('check-skill').click()
   await page.getByTestId('start-quick-check').click()
   const q = ITEM['q-3.1.address-of'] as Extract<(typeof ITEM)[string], { type: 'build' }>
@@ -50,7 +50,7 @@ test('Scenario C slip branch: a passed quick check returns to the challenge with
 test('Scenario D: the ignored return value is traced to 1.4 and confirmed with a quick check', async ({ page }) => {
   test.setTimeout(120_000)
   await registerNewStudent(page, 'Return Student')
-  await launchDemo(page, 'D')
+  await seedScenario(page, 'D')
   await expect(page.locator('.cm-content')).toContainText('update(&score);')
   await page.getByTestId('check-skill').click()
   await expect(page.getByTestId('diagnosis-reason')).toContainText('stores or uses a returned value')
@@ -62,7 +62,7 @@ test('Scenario D: the ignored return value is traced to 1.4 and confirmed with a
 test('Scenario E: a mixed problem fails on one tagged sub-skill and only that one is revisited', async ({ page }) => {
   test.setTimeout(150_000)
   await registerNewStudent(page, 'Integration Student')
-  await launchDemo(page, 'E', /#\/activity\/2\.7-M1$/)
+  await seedScenario(page, 'E', /#\/activity\/2\.7-M1$/)
   await page.getByTestId('check-skill').click()
   await expect(page.getByTestId('diagnosis-reason')).toContainText('writes *param, not param')
   await page.getByTestId('start-quick-check').click()

@@ -71,7 +71,6 @@ describe('API mode: 403 EMAIL_NOT_VERIFIED sends the student to the Verify page'
   // a fresh store in API mode per test; the page events go through a plain EventTarget (the tests run in Node)
   beforeEach(() => {
     vi.resetModules()
-    vi.stubEnv('VITE_API_MODE', 'api')
     vi.stubEnv('VITE_API_BASE_URL', 'https://api.example')
     const et = new EventTarget()
     vi.stubGlobal('addEventListener', et.addEventListener.bind(et))

@@ -1,7 +1,7 @@
-// Work kept in this browser while the server cannot be reached (API mode): drafts typed offline and
+// Work kept in this browser while the server cannot be reached: drafts typed offline and
 // "Check My Skill" presses. The store sends them, in order, when the connection is back (API_CONTRACT P4 and E1).
 import type { EvaluationRequest } from './api/types'
-import { browserStore, type KeyValueStore } from './mock/db'
+import { browserStore, type KeyValueStore } from './storage'
 
 export type QueuedDraft = { code: string; updatedAt: string }
 export type QueuedSubmission = EvaluationRequest & { clientRequestId: string; clientSubmittedAt: string }

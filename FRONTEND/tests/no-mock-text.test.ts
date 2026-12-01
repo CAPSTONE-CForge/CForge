@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// Students never see the word "mock". Code names stay (services/mock, mode === 'mock', createMockServices, mockInbox):
+// Students never see the word "mock". Code names may use it:
 // they are identifiers, paths or keys, i.e. string literals with no spaces, or not strings at all.
 function walk(dir: string, out: string[] = []) {
   for (const n of readdirSync(dir)) {

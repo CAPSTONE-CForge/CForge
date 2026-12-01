@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { launchDemo, registerNewStudent } from './util'
+import { expect, test } from './fixtures'
+import { seedScenario, registerNewStudent } from './util'
 
 test('trace activity: the visualizer stays locked until two wrong predictions', async ({ page }) => {
   await registerNewStudent(page, 'Trace Lock Student')
@@ -19,7 +19,7 @@ test('trace activity: the visualizer stays locked until two wrong predictions', 
 test('memory activity: the visualizer stays locked after a wrong prediction; opening it early is guided', async ({ page }) => {
   test.setTimeout(120_000)
   await registerNewStudent(page, 'Memory Lock Student')
-  await launchDemo(page, 'C') // a history in which 1.5 is unlocked
+  await seedScenario(page, 'C') // a history in which 1.5 is unlocked
   await page.goto('/#/activity/1.5-E1')
   const run = page.getByRole('button', { name: /Run & Visualize/ })
   await expect(run).toHaveCount(0)

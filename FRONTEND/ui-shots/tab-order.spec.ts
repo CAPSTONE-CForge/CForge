@@ -1,10 +1,10 @@
 // Prints the keyboard tab order (accessible name of each stop) for the Shell and pages. Run: npm run ui:shots -- tab-order
-import { test } from '@playwright/test'
-import { launchDemo, registerNewStudent } from '../e2e/util'
+import { test } from '../e2e/fixtures'
+import { seedScenario, registerNewStudent } from '../e2e/util'
 
 test('tab order', async ({ page }) => {
   await registerNewStudent(page, 'Tab Student')
-  await launchDemo(page, 'C')
+  await seedScenario(page, 'C')
   for (const route of ['/#/', '/#/path']) {
     await page.setViewportSize({ width: 1366, height: 900 })
     await page.goto(route)
@@ -84,7 +84,7 @@ test('tab order: workspace and flow screens', async ({ page }) => {
   const shots: Record<string, string[]> = {}
   await page.goto('/#/diagnostic'); await page.getByRole('button', { name: 'Begin' }).click(); await page.waitForTimeout(300)
   shots['skill check item (1366)'] = (await stops(page, 30)).slice(13)
-  await launchDemo(page, 'C')
+  await seedScenario(page, 'C')
   await page.setViewportSize({ width: 1366, height: 900 })
   await page.goto('/#/activity/2.2-M1'); await page.waitForTimeout(400)
   shots['workspace (1366)'] = (await stops(page, 36)).slice(14)
@@ -101,7 +101,7 @@ test('tab order: workspace and flow screens', async ({ page }) => {
 test('code editor: Esc then Tab leaves it (no keyboard trap)', async ({ page }) => {
   const { expect } = await import('@playwright/test')
   await registerNewStudent(page, 'Trap Student')
-  await launchDemo(page, 'C')
+  await seedScenario(page, 'C')
   await page.setViewportSize({ width: 1366, height: 900 })
   await page.goto('/#/activity/2.2-M1')
   await page.locator('.cm-content').click()

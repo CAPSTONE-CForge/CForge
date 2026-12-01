@@ -8,8 +8,9 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: 'http://localhost:5181', ...devices['Desktop Chrome'] },
   webServer: [
-    { command: 'npx vite --port 5181 --strictPort --bypass-lock', url: 'http://localhost:5181', reuseExistingServer: false, timeout: 120_000, env: { VITE_API_MODE: 'mock' } },
-    // API mode for ui-shots/verify.spec.ts (answered by e2e/fakeApi.ts)
-    { command: 'npx vite --port 5182 --strictPort --bypass-lock', url: 'http://localhost:5182', reuseExistingServer: false, timeout: 120_000, env: { VITE_API_MODE: 'api', VITE_API_BASE_URL: 'http://localhost:5182' } },
+    // answered by the in-memory test server (e2e/memoryApi.ts)
+    { command: 'npx vite --port 5181 --strictPort --bypass-lock', url: 'http://localhost:5181', reuseExistingServer: false, timeout: 120_000, env: { VITE_API_BASE_URL: 'http://localhost:5181' } },
+    // for ui-shots/account.spec.ts and verify.spec.ts (answered by e2e/fakeApi.ts)
+    { command: 'npx vite --port 5182 --strictPort --bypass-lock', url: 'http://localhost:5182', reuseExistingServer: false, timeout: 120_000, env: { VITE_API_BASE_URL: 'http://localhost:5182' } },
   ],
 })

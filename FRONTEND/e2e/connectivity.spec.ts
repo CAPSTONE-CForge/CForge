@@ -1,8 +1,8 @@
 // Connectivity (item 12), API mode: Check My Skill while offline is kept on the device and checked once the connection is back.
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { fakeApi } from './fakeApi'
 import { ACT } from '../src/content/bank'
-import { correctSubmission } from '../src/demo/replay'
+import { correctSubmission } from '../tests/support/replay'
 
 const API = 'http://localhost:5180' // the API-mode dev server (playwright.config.ts)
 test.use({ baseURL: API })

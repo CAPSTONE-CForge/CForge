@@ -24,7 +24,6 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 type Field = 'name' | 'email' | 'password' | 'confirm'
 
 export default function AuthPage() {
-  const mode = useApp((s) => s.mode)
   const note = useApp((s) => s.authNote)
   const desktop = useDesktop()
   const route = useRoute()
@@ -105,7 +104,7 @@ export default function AuthPage() {
                   <button type="button" className="btn btn-ghost btn-sm absolute right-1 top-1/2 -translate-y-1/2 px-2 text-accent" aria-controls="auth-password" aria-pressed={show} title={show ? 'Hide password' : 'Show password'} onClick={() => setShow((v) => !v)}>{show ? 'Hide' : 'Show'}</button>
                 </span>
                 {err1('password')}
-                {!reg && mode === 'api' && <button type="button" className="mt-2 text-sm font-medium text-accent hover:underline" onClick={() => navigate('/forgot-password')}>Forgot password?</button>}
+                {!reg && <button type="button" className="mt-2 text-sm font-medium text-accent hover:underline" onClick={() => navigate('/forgot-password')}>Forgot password?</button>}
                 {reg && (
                   <ul id="pw-rule" className="mt-1.5 text-sm text-ink-muted" aria-label="Requirements">
                     <li className={long ? 'text-ok' : ''}><span aria-hidden className="mr-0.5 inline-flex w-4 justify-center align-middle">{long ? <Icon name="check" size={14} /> : <span className="h-2.5 w-2.5 rounded-full border border-current" />}</span> At least 8 characters<span className="sr-only">{long ? ', done' : ', not yet'}</span></li>
@@ -128,7 +127,6 @@ export default function AuthPage() {
             </p>
           </div>
           {!desktop && lines}
-          {mode === 'mock' && <p className="text-sm text-ink-muted">Demo mode: accounts are saved in this browser.</p>}
         </section>
         {desktop && (
           <aside className="auth-enter space-y-6" style={{ animationDelay: '120ms' }}>
@@ -143,7 +141,6 @@ export default function AuthPage() {
 
 /** The dark frame shared by sign-in, sign-up and email verification. */
 export function AuthFrame({ children }: { children: ReactNode }) {
-  const mode = useApp((s) => s.mode)
   return (
     // The dark tokens already exist (.dark in tokens.css); scoping the class here darkens only this page and leaves the saved theme alone.
     <div className="dark relative isolate min-h-screen overflow-hidden bg-canvas text-ink">
@@ -153,7 +150,6 @@ export function AuthFrame({ children }: { children: ReactNode }) {
           <span className="flex h-8 w-8 items-center justify-center rounded-md bg-accent font-semibold text-accent-ink" aria-hidden>C</span>
           <span className="text-lg font-semibold">CForge</span>
         </div>
-        {mode === 'mock' && <span className="rounded border border-line px-1.5 py-0.5 text-xs text-ink-muted" title="Progress is saved in this browser while the backend is being connected.">Demo mode</span>}
       </header>
       {children}
     </div>

@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { test } from '../e2e/fixtures'
 
 test('design-token preview → docs/ui/tokens.png', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })

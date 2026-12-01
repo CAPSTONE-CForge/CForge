@@ -1,12 +1,12 @@
-import { expect, test } from '@playwright/test'
-import { launchDemo, registerNewStudent, solveCurrent } from './util'
+import { expect, test } from './fixtures'
+import { seedScenario, registerNewStudent, solveCurrent } from './util'
 
 test('Scenario C in the browser: quick check without skip, locks, banner, reinforcement, resume', async ({ page }) => {
   test.setTimeout(180_000)
   await registerNewStudent(page, 'Remediation Student')
-  await launchDemo(page, 'C')
+  await seedScenario(page, 'C')
 
-  // the repeated mistake (the demo already replayed the first one) opens the quick check
+  // the repeated mistake (the scenario already replayed the first one) opens the quick check
   await expect(page.locator('.cm-content')).toContainText('int old = update(score);')
   await page.getByTestId('check-skill').click()
   await expect(page.getByTestId('diagnosis-reason')).toContainText('gets an address with &')

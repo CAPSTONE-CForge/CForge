@@ -1,17 +1,16 @@
-// Test helpers: drive the REAL mock services (grader + event log) and the REAL adaptive engine.
+// Test helpers: drive the in-memory test server (real grader + event log) and the REAL adaptive engine.
 // "Passing" an activity means submitting its reference solution (or the correct prediction), so every
 // status in a test is produced by actual graded submissions, never set directly.
-import { createMockServices } from '../src/services/mock'
-import { MemoryStore } from '../src/services/mock/db'
+import { createMemoryServices } from './support/memoryServices'
 import { THRESHOLDS, type ItemResponse, type Submission } from '../src/services/api/types'
 import { ACT } from '../src/content/bank'
 import { ITEM } from '../src/content/items'
-import { correctItemResponse, correctSubmission as replayCorrect, wrongItemResponse } from '../src/demo/replay'
-export { REPAIR_ANSWERS, correctItemResponse, wrongItemResponse } from '../src/demo/replay'
+import { correctItemResponse, correctSubmission as replayCorrect, wrongItemResponse } from './support/replay'
+export { REPAIR_ANSWERS, correctItemResponse, wrongItemResponse } from './support/replay'
 import { activityAccess, buildModel, indexContent, type EngineContent, type LearnerModel } from '../src/adaptive'
 
 export async function newStudent(name = 'Test Student') {
-  const s = createMockServices(new MemoryStore())
+  const s = createMemoryServices()
   await s.auth.register({ displayName: name, email: `${name.replace(/\W/g, '').toLowerCase()}${Math.random().toString(36).slice(2, 6)}@example.com`, password: 'password123' })
   const catalog = await s.content.catalog()
   const content = indexContent(catalog)

@@ -83,8 +83,9 @@ public class PasswordResetService {
 
     private record Reset(String email, Timestamp expires, Timestamp used, Timestamp invalidated) {}
 
+    /** Sets the new password from a reset link and ends every session. Returns the student, so the caller can sign them in. */
     @Transactional
-    public void reset(JsonNode input) {
+    public UUID reset(JsonNode input) {
         JsonNode value = input.path("token");
         if (!value.isTextual() || !value.asText().matches("^[A-Za-z0-9_-]{43}$")) throw invalid();
         String next = AuthService.newPassword(input);
@@ -106,6 +107,7 @@ public class PasswordResetService {
         db.update("update app.password_resets set invalidated_at=now() where student_id=? and used_at is null and invalidated_at is null", student);
         db.update("update app.email_verifications set invalidated_at=now() where student_id=? and used_at is null and invalidated_at is null", student);
         db.update("delete from app.sessions where student_id=?", student);
+        return student;
     }
 
     private ApiFailure invalid() {

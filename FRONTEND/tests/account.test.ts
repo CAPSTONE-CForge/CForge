@@ -1,12 +1,11 @@
-// Password and profile (A9-A12): the demo-mode services, and how the API client maps the server's answers.
+// Password and profile (A9-A12): the in-memory test server, and how the API client maps the server's answers.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMockServices } from '../src/services/mock'
-import { MemoryStore } from '../src/services/mock/db'
+import { createMemoryServices } from './support/memoryServices'
 import { createApiServices } from '../src/services/api'
 
-describe('demo mode: edit name and change password', () => {
+describe('in-memory test server: edit name and change password', () => {
   const signedUp = async () => {
-    const s = createMockServices(new MemoryStore())
+    const s = createMemoryServices()
     await s.auth.register({ displayName: 'Ana', email: 'ana@example.com', password: 'password123' })
     return s
   }
@@ -47,7 +46,14 @@ describe('API mode: password and profile', () => {
     reply(429, err('RATE_LIMITED'), { 'Retry-After': '300' })
     expect(await setup().api.auth.requestPasswordReset('a@example.com')).toEqual({ status: 'rate_limited', retryAfterSec: 300 })
   })
-  it('reset: 204 ends this browser\'s session; 410 expired; 400 invalid; other errors are not hidden', async () => {
+  it('reset: the session the server returns signs this browser in with the new password', async () => {
+    const session = { token: 'new-jwt', expiresAt: '2026-12-31T00:00:00.000Z', student: { id: 's1', displayName: 'Ana', email: 'a@example.com', createdAt: '2026-11-30T00:00:00Z', emailVerified: true } }
+    reply(200, { status: 'ok', session })
+    const a = setup()
+    expect(await a.api.auth.resetPassword('t0k3n', 'newpass123')).toEqual({ status: 'ok', session })
+    expect(a.token()).toBe('new-jwt')
+  })
+  it('reset: 204 (a server that returns no session) ends this browser\'s session; 410 expired; 400 invalid; other errors are not hidden', async () => {
     reply(204)
     const a = setup()
     expect(await a.api.auth.resetPassword('t0k3n', 'newpass123')).toEqual({ status: 'ok' })

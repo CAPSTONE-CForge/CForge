@@ -1,5 +1,5 @@
 // The AI tutor in API mode (item 13): AI text is labelled, a busy server (429) shows when to ask again.
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { fakeApi } from './fakeApi'
 
 const API = 'http://localhost:5180' // the API-mode dev server (playwright.config.ts)

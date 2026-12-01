@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { registerNewStudent } from './util'
 import { ACT } from '../src/content/bank/index'
 
@@ -45,7 +45,7 @@ test('a tutor question makes the try guided (proposal: independent means no AI e
   await page.goto('/#/activity/1.1-E2')
   const bar = page.getByTestId('skill-bar')
   await expect(bar).toContainText('This try counts as independent')
-  await page.getByRole('tab', { name: 'AI tutor (simulated)' }).click()
+  await page.getByRole('tab', { name: 'AI tutor' }).click()
   await page.getByRole('button', { name: 'What is happening now?' }).click()
   await expect(bar).toContainText('This try counts as guided')
 })

@@ -61,10 +61,10 @@ class ApiAuth implements AuthService {
   requestPasswordReset(email: string) { return this.sent(this.c.request<void>('POST', '/auth/password/forgot', { email })) }
   async resetPassword(token: string, newPassword: string): Promise<ResetResult> {
     try {
-      await this.c.request<void>('POST', '/auth/password/reset', { token, newPassword })
-      // the server ends every session of this student, this browser's included
-      this.c.tokens.set(null)
-      return { status: 'ok' }
+      // the server ends every older session of this student and returns a new one for this browser
+      const r = await this.c.request<{ status: 'ok'; session?: SessionDTO } | undefined>('POST', '/auth/password/reset', { token, newPassword })
+      this.c.tokens.set(r?.session?.token ?? null)
+      return { status: 'ok', ...(r?.session ? { session: r.session } : {}) }
     } catch (e) {
       if (isServiceError(e) && e.status === 410) return { status: 'expired' }
       if (isServiceError(e) && (e.status === 400 || e.status === 404)) return { status: 'invalid' }
@@ -117,5 +117,5 @@ class ApiTutor implements TutorService {
 
 export function createApiServices(baseUrl: string, tokens: TokenStore): Services & { client: ApiClient } {
   const client = new ApiClient(baseUrl, tokens)
-  return { mode: 'api', client, auth: new ApiAuth(client), content: new ApiContent(client), progress: new ApiProgress(client), evaluation: new ApiEvaluation(client), tutor: new ApiTutor(client) }
+  return { client, auth: new ApiAuth(client), content: new ApiContent(client), progress: new ApiProgress(client), evaluation: new ApiEvaluation(client), tutor: new ApiTutor(client) }
 }

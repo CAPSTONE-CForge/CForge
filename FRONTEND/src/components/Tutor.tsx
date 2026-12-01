@@ -28,7 +28,6 @@ function AiLabel({ source }: { source?: TutorSource }) {
 
 /** `verifying`: an Independent Competency Verification try: no hints, questions, narration or references (Table 15). */
 export function Tutor({ a, snap, readOnly, autoHint, verifying }: { a: ActivityDTO; snap?: Snapshot; readOnly?: boolean; autoHint?: boolean; verifying?: boolean }) {
-  const mode = useApp((s) => s.mode)
   const opened = useApp((s) => s.model?.pendingAssist[a.id]?.hintMax ?? 0)
   const cap = useApp((s) => (s.model && s.content ? hintCap(s.model, s.content, a.id) : maxHintLevel(a)))
   const limit = useApp((s) => s.model?.objectives[a.objective]?.assistanceLimit)
@@ -77,8 +76,8 @@ export function Tutor({ a, snap, readOnly, autoHint, verifying }: { a: ActivityD
   const blocked = busy || wait > 0
   return (
     <div className="space-y-3 text-sm">
-      <Notice tone="sky" title={mode === 'mock' ? 'AI tutor (simulated, rule-based)' : 'AI tutor'}>
-        {mode === 'mock' ? 'Explanations come from rules applied to your code, the compiler messages and the execution steps — no AI model is connected. ' : 'Text marked AI-generated comes from a language model and can be wrong. '}It never writes corrected code or shows the expected answer. Hints, questions, read-aloud and the concept reference all make this try guided.
+      <Notice tone="sky" title="AI tutor">
+        Text marked AI-generated comes from a language model and can be wrong. It never writes corrected code or shows the expected answer. Hints, questions, read-aloud and the concept reference all make this try guided.
       </Notice>
       <div>
         <div className="label mb-1.5">Progressive guidance</div>
