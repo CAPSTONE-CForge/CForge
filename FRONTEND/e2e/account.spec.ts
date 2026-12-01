@@ -1,5 +1,6 @@
 // Password and profile (item 3): confirm password, edit name, change password (both modes); forgot and reset (API mode).
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from './fixtures'
+import type { Page } from '@playwright/test'
 import { fakeApi } from './fakeApi'
 import { registerNewStudent } from './util'
 
@@ -12,7 +13,7 @@ async function signIn(page: Page, email: string, password: string) {
   await page.locator('form').getByRole('button', { name: 'Sign in' }).click()
 }
 
-test.describe('demo mode', () => {
+test.describe('account', () => {
   test('sign-up asks for the password twice', async ({ page }) => {
     await page.goto('/')
     await page.getByLabel('Name').fill('Rio Student')
@@ -22,7 +23,6 @@ test.describe('demo mode', () => {
     await page.getByRole('button', { name: 'Create my account' }).click()
     await expect(page.getByText('Enter the same password again.')).toBeVisible()
     await expect(page.getByRole('tab', { name: 'Create account' })).toBeVisible() // still on the form
-    await expect(page.getByRole('button', { name: 'Forgot password?' })).toHaveCount(0) // demo mode sends no email
   })
 
   test('edit the name and change the password in Settings, then sign in with the new password', async ({ page }) => {

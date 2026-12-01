@@ -3,8 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildCatalog } from '../src/content/catalog'
 import { DEFAULT_SETTINGS } from '../src/services/api/types'
-import { createMockServices } from '../src/services/mock'
-import { MemoryStore } from '../src/services/mock/db'
+import { createReferenceServices } from './support/reference-server'
+import { MemoryStore } from '../src/services/storage'
 import { correctSubmission } from './helpers'
 
 type Reply = { status: number; body?: unknown }
@@ -116,7 +116,7 @@ describe('API mode: work kept on this device', () => {
 
 describe('demo-mode services follow the same contract', () => {
   const signedUp = async () => {
-    const s = createMockServices(new MemoryStore())
+    const s = createReferenceServices(new MemoryStore())
     await s.auth.register({ displayName: 'Ana', email: 'ana@example.com', password: 'password123' })
     return s
   }

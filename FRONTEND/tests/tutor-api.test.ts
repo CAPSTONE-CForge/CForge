@@ -1,8 +1,8 @@
 // AI tutor over the API (item 13): `source` passes through, 429 carries Retry-After, and a slow answer times out.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TUTOR_TIMEOUT_MS, createApiServices } from '../src/services/api'
-import { createMockServices } from '../src/services/mock'
-import { MemoryStore } from '../src/services/mock/db'
+import { createReferenceServices } from './support/reference-server'
+import { MemoryStore } from '../src/services/storage'
 
 const api = () => createApiServices('https://api.example', { get: () => 'jwt', set: () => {} })
 const ask = { activityId: '1.1-E2', question: 'now' as const }
@@ -44,7 +44,7 @@ describe('API mode: AI tutor', () => {
 
 describe('demo mode: the rule-based tutor marks its text as rules', () => {
   it('hint and answer carry source "rules"', async () => {
-    const s = createMockServices(new MemoryStore())
+    const s = createReferenceServices(new MemoryStore())
     await s.auth.register({ displayName: 'Ana', email: 'ana@example.com', password: 'password123' })
     expect((await s.tutor.hint({ activityId: '1.1-E2', level: 1 })).hint.source).toBe('rules')
     expect((await s.tutor.ask(ask)).source).toBe('rules')

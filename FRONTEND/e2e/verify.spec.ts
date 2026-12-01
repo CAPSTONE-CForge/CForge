@@ -1,7 +1,7 @@
-// Email verification. Demo mode skips it; API mode runs against the stand-in backend in fakeApi.ts.
-import { expect, test, type Page } from '@playwright/test'
+// Email verification, against the test backend (e2e/fakeApi.ts).
+import { expect, test } from './fixtures'
+import type { Page } from '@playwright/test'
 import { fakeApi } from './fakeApi'
-import { registerNewStudent } from './util'
 
 const API = 'http://localhost:5180' // the API-mode dev server (playwright.config.ts)
 
@@ -15,16 +15,6 @@ async function signUp(page: Page, name: string, email: string) {
   await expect(page.getByRole('heading', { name: 'Verify your email address' })).toBeVisible()
 }
 const dashboard = (page: Page, name: string, timeout?: number) => expect(page.getByRole('heading', { name: new RegExp(`Welcome, ${name}`) })).toBeVisible({ timeout })
-
-test.describe('demo mode', () => {
-  test('a new sign-up goes straight to the Dashboard; the link route does nothing', async ({ page }) => {
-    await registerNewStudent(page, 'Dana Student')
-    await expect(page.getByText('Verify your email address')).toHaveCount(0)
-    await page.goto('/#/verify-email?token=anything')
-    await expect(page.getByRole('heading', { name: 'Link not valid' })).toHaveCount(0)
-    await expect(page.getByRole('navigation').first()).toBeVisible()
-  })
-})
 
 test.describe('API mode', () => {
   test.use({ baseURL: API })

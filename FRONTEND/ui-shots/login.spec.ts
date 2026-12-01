@@ -1,5 +1,5 @@
 // Login / sign-up screenshots at 1920, 1366, 820 and 375, plus the preview's real values and reduced-motion frame -> docs/ui/<UI_LABEL>/
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../e2e/fixtures'
 
 const label = process.env.UI_LABEL ?? 'v2-auth'
 test('login screens', async ({ page }) => {

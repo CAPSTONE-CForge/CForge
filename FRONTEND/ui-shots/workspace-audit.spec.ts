@@ -1,8 +1,9 @@
 // Audit of every activity answer type: before a try, after a wrong try, after a right try, at 1920x1080, 1366x768 and 820. Dark mode.
 // Output: docs/ui/<UI_LABEL>/<kind>-<state>-<width>.png and a measurement line per shot. A different Easy activity per size keeps "before" clean.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '../e2e/fixtures'
+import type { Page } from '@playwright/test'
 import { ACT } from '../src/content/bank/index'
-import { launchDemo, registerNewStudent, solveCurrent } from '../e2e/util'
+import { startCase, registerNewStudent, solveCurrent } from '../e2e/util'
 
 const label = process.env.UI_LABEL ?? 'v2-fix/audit'
 const SIZES = [{ w: 1920, h: 1080 }, { w: 1366, h: 768 }, { w: 820, h: 1180 }]
@@ -28,7 +29,7 @@ async function measure(page: Page) {
 test('workspace audit', async ({ page }) => {
   test.setTimeout(300_000)
   await registerNewStudent(page, 'Audit Student')
-  await launchDemo(page, 'E', /#\/activity\/2\.7-M1$/)
+  await startCase(page, 'E')
   await page.evaluate(() => document.documentElement.classList.add('dark'))
   for (const [si, s] of SIZES.entries()) {
     if (process.env.UI_ONLY && +process.env.UI_ONLY !== s.w) continue

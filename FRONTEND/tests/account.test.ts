@@ -1,12 +1,12 @@
 // Password and profile (A9-A12): the demo-mode services, and how the API client maps the server's answers.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMockServices } from '../src/services/mock'
-import { MemoryStore } from '../src/services/mock/db'
+import { createReferenceServices } from './support/reference-server'
+import { MemoryStore } from '../src/services/storage'
 import { createApiServices } from '../src/services/api'
 
 describe('demo mode: edit name and change password', () => {
   const signedUp = async () => {
-    const s = createMockServices(new MemoryStore())
+    const s = createReferenceServices(new MemoryStore())
     await s.auth.register({ displayName: 'Ana', email: 'ana@example.com', password: 'password123' })
     return s
   }

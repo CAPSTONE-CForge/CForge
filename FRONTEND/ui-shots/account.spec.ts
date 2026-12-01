@@ -1,5 +1,6 @@
 // Password and profile screens (item 3) at 1366x768 and 375x740. Output: docs/ui/v2-account/<state>-<width>.png
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '../e2e/fixtures'
+import type { Page } from '@playwright/test'
 import { fakeApi } from '../e2e/fakeApi'
 
 const API = 'http://localhost:5182' // the API-mode server in playwright.ui.config.ts

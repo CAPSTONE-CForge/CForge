@@ -1,23 +1,28 @@
-// A stand-in backend for browser tests in API mode: Playwright answers /api/v1/* itself, so no server or email is involved.
-// Follows docs/API_CONTRACT.md for auth, verification, password and profile (A1-A12); protected data answers 403 EMAIL_NOT_VERIFIED until verified.
+// The browser tests' backend: Playwright answers /api/v1/* itself, so no server or email is involved. Test-only.
+// Auth, verification, password and profile (A1-A12) are handled here, as docs/API_CONTRACT.md describes; protected data
+// answers 403 EMAIL_NOT_VERIFIED until verified. Content, progress, evaluation and the tutor go to the reference server
+// (tests/support/reference-server): the real grader, lock check and event log, in memory.
 import type { BrowserContext, Route } from '@playwright/test'
-import { buildCatalog, toActivityDTO } from '../src/content/catalog'
-import { ACT } from '../src/content/bank'
-import { grade } from '../src/engine/grading/evaluate'
-import { DEFAULT_SETTINGS } from '../src/services/api/types'
+import { ServiceError } from '../src/services/errors'
+import { createReferenceServices } from '../tests/support/reference-server'
+import { LEARNER_CASES, learnerFor, type CaseId } from '../tests/support/learner-cases'
 
 type Account = { id: string; displayName: string; email: string; password: string; verified: boolean; createdAt: string }
 type Link = { accountId: string; email: string; used: boolean; replaced: boolean; expiresAt: number }
 
 /** `sessionOnVerify`: A6 returns a session (the new contract); false behaves like a server that does not. */
 export async function fakeApi(context: BrowserContext, base: string, opts: { sessionOnVerify?: boolean } = {}) {
-  /** The AI tutor's state: `busy` answers 429 with Retry-After. */
-  const tutor = { busy: false, retryAfterSec: 30 }
+  /** The tutor: `ai` answers as a language model would (source "ai"); `busy` answers 429 with Retry-After. */
+  const tutor = { ai: false, busy: false, retryAfterSec: 30 }
   /** `down`: the server cannot be reached (every request fails like a dropped connection). */
   const net = { down: false }
-  const drafts = new Map<string, { activityId: string; code: string; updatedAt: string }>()
-  const events: Record<string, unknown>[] = []
-  const graded = new Map<string, unknown>() // clientRequestId → response (E1 idempotency)
+  const ref = createReferenceServices()
+  /** Make the reference server act for this account (same id, so its events and drafts are this student's). */
+  const bind = (a: Account) => {
+    const list = ref.db.accounts().filter((x) => x.id !== a.id)
+    ref.db.saveAccounts([...list, { id: a.id, displayName: a.displayName, email: a.email, createdAt: a.createdAt, demo: null, emailVerified: true, salt: '', passwordHash: '' }])
+    ref.db.setSession({ token: 'reference', studentId: a.id, expiresAt: new Date(Date.now() + 864e5).toISOString() })
+  }
   const accounts: Account[] = []
   const links = new Map<string, Link>()
   const sessions = new Map<string, string>()
@@ -25,7 +30,6 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
   const sent: Record<string, number[]> = {}
   const calls: string[] = []
   let n = 0
-  let catalog: unknown
   const student = (a: Account) => ({ id: a.id, displayName: a.displayName, email: a.email, createdAt: a.createdAt, demo: null, emailVerified: a.verified })
   const session = (a: Account) => {
     const token = `session-${++n}`
@@ -139,58 +143,48 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
       me.password = body.newPassword
       return send(204)
     }
-    if (key === 'GET /content/catalog') return send(200, (catalog ??= buildCatalog()))
-    if (key === 'GET /progress/events') return send(200, events.filter((e) => e.studentId === me.id))
-    if (key === 'GET /progress/drafts') return send(200, [...drafts.values()])
-    if (req.method() === 'PUT' && path.startsWith('/progress/drafts/')) {
-      const activityId = decodeURIComponent(path.slice('/progress/drafts/'.length))
-      const kept = drafts.get(activityId)
-      if (kept && body.updatedAt && kept.updatedAt > body.updatedAt) return send(200, kept) // the newer draft wins
-      const d = { activityId, code: body.code, updatedAt: body.updatedAt ?? new Date().toISOString() }
-      drafts.set(activityId, d)
-      return send(200, d)
-    }
-    if (key === 'POST /evaluations') {
-      const r = body as unknown as { activityId: string; submission: never; context: string; clientRequestId?: string; clientSubmittedAt?: string }
-      if (r.clientRequestId && graded.has(r.clientRequestId)) return send(200, graded.get(r.clientRequestId))
-      const a = ACT[r.activityId]
-      const submissionNo = events.filter((e) => e.type === 'attempt' && (e.payload as { activityId: string }).activityId === a.id).length + 1
-      const evaluation = grade({ activity: a, submission: r.submission, context: r.context as never, submissionNo, id: `eval${++n}`, now: new Date().toISOString() })
-      const event = {
-        id: `ev${++n}`, studentId: me.id, ts: new Date().toISOString(), schemaVersion: 1, type: 'attempt',
-        payload: {
-          evaluationId: evaluation.id, activityId: a.id, objective: a.so, difficulty: a.diff, kind: a.kind, context: r.context, submissionNo,
-          passed: evaluation.passed, compiled: evaluation.compiled, testsPassed: evaluation.tests.filter((t) => t.passed).length, testsTotal: evaluation.tests.length,
-          checksPassed: evaluation.checks.filter((c) => c.passed).length, checksTotal: evaluation.checks.length,
-          passedSkills: [], failedSkills: [], diagnosis: evaluation.diagnosis, assistance: { hintMax: 0, visualizerBeforePass: false, revealed: false },
-          clientRequestId: r.clientRequestId, clientSubmittedAt: r.clientSubmittedAt,
-        },
+    // ---- everything else: the reference server, acting for this student
+    bind(me)
+    const call = async (fn: () => Promise<unknown>, status = 200) => {
+      try {
+        const r = await fn()
+        return r === undefined ? send(204) : send(status, r)
+      } catch (e) {
+        if (e instanceof ServiceError) return fail(e.status, e.code, e.message, e.details)
+        throw e
       }
-      events.push(event)
-      const res = { evaluation, event }
-      if (r.clientRequestId) graded.set(r.clientRequestId, res)
-      return send(201, res)
     }
-    if (req.method() === 'GET' && path.startsWith('/content/activities/')) {
-      const a = ACT[decodeURIComponent(path.slice('/content/activities/'.length))]
-      return a ? send(200, toActivityDTO(a)) : fail(404, 'NOT_FOUND', 'Unknown activity.')
-    }
+    const json = body as never
+    const tail = (prefix: string) => decodeURIComponent(path.slice(prefix.length))
+    if (key === 'GET /content/catalog') return call(() => ref.content.catalog())
+    if (req.method() === 'GET' && path.startsWith('/content/activities/')) return call(() => ref.content.activity(tail('/content/activities/')))
+    if (key === 'GET /progress/events') return call(() => ref.progress.events())
+    if (key === 'POST /progress/events') return call(() => ref.progress.append((body as unknown as { events: never }).events), 201)
+    if (key === 'GET /progress/drafts') return call(() => ref.progress.drafts())
+    if (req.method() === 'PUT' && path.startsWith('/progress/drafts/')) return call(() => ref.progress.saveDraft(tail('/progress/drafts/'), body.code, body.updatedAt))
+    if (key === 'DELETE /progress') return call(() => ref.progress.reset())
+    if (key === 'GET /me/settings') return call(() => ref.progress.settings())
+    if (key === 'PUT /me/settings') return call(() => ref.progress.saveSettings(json))
+    if (key === 'POST /evaluations') return call(() => ref.evaluation.evaluate(json), 201)
+    if (key === 'POST /evaluations/items') return call(() => ref.evaluation.evaluateItem(json), 201)
     if (key === 'POST /tutor/hints' || key === 'POST /tutor/ask') {
       if (tutor.busy) return fail(429, 'RATE_LIMITED', 'Too many tutor requests.', { retryAfterSec: tutor.retryAfterSec }, { 'Retry-After': String(tutor.retryAfterSec) })
-      const kind = key === 'POST /tutor/ask' ? 'tutor' : 'hint'
-      const event = { id: `ev${++n}`, studentId: me.id, ts: new Date().toISOString(), schemaVersion: 1, type: 'assist', payload: { activityId: body.activityId, kind, ...(kind === 'hint' ? { level: body.level } : {}), source: 'student' } }
-      if (key === 'POST /tutor/ask') return send(200, { text: 'Look at the frame of the function that is running now.', simulated: false, source: 'ai', event })
-      return send(200, { hint: { level: body.level, title: 'Where to look', text: 'Read the line where the function is called.', source: 'ai' }, event })
+      if (key === 'POST /tutor/ask') return call(async () => { const r = await ref.tutor.ask(json); return tutor.ai ? { ...r, text: 'Look at the frame of the function that is running now.', simulated: false, source: 'ai' } : r })
+      return call(async () => { const r = await ref.tutor.hint(json); return tutor.ai ? { ...r, hint: { ...r.hint, text: 'Read the line where the function is called.', source: 'ai' } } : r })
     }
-    if (key === 'GET /me/settings') return send(200, { ...DEFAULT_SETTINGS, theme: 'dark' })
-    return fail(404, 'NOT_FOUND', `No fake route for ${key}.`)
+    return fail(404, 'NOT_FOUND', `No route for ${key}.`)
   })
 
-  return {
+  const api = {
     calls,
     tutor,
     net,
-    drafts,
+    /** The account the browser helpers signed up last (e2e/util.ts). */
+    current: { email: '' },
+    /** Replay a scripted learner case for this account on the server (tests/support/learner-cases); returns the route it ends on. */
+    seed: async (email: string, id: CaseId) => { bind(byEmail(email)); return LEARNER_CASES[id].build(await learnerFor(ref)) },
+    /** A draft saved earlier (e.g. on another device). */
+    saveDraft: async (email: string, activityId: string, code: string) => { bind(byEmail(email)); await ref.progress.saveDraft(activityId, code) },
     /** An account created outside this browser (e.g. signed up on another device). */
     add,
     /** The newest unused link of this email, as the email would carry it. */
@@ -215,4 +209,13 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
     /** Pretend five emails went out in the last ten minutes. */
     fillHour: (email: string) => { const now = Date.now(); sent[byEmail(email).id] = [0, 1, 2, 3, 4].map((i) => now - 600_000 + i * 70_000) },
   }
+  installed.set(context, api)
+  return api
+}
+
+export type FakeApi = Awaited<ReturnType<typeof fakeApi>>
+const installed = new WeakMap<BrowserContext, FakeApi>()
+/** The fake backend of this browser context, installed on first use. */
+export async function apiFor(context: BrowserContext, base: string): Promise<FakeApi> {
+  return installed.get(context) ?? fakeApi(context, base)
 }

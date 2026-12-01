@@ -1,5 +1,5 @@
 // The two experiments added for item 9 (SO 1.1 and SO 2.1), at 1366x768 and 375x740. Output: docs/ui/v2-labs-new/<state>-<width>.png
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../e2e/fixtures'
 import { registerNewStudent } from '../e2e/util'
 
 const SIZES = [{ w: 1366, h: 768 }, { w: 375, h: 740 }]

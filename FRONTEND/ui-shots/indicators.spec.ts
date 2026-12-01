@@ -1,6 +1,6 @@
 // Item 7: the Primary indicators panel in Analytics, at 1366 and 375 wide. Output: docs/ui/v2-evidence/<state>-<width>.png
-import { expect, test } from '@playwright/test'
-import { launchDemo, registerNewStudent } from '../e2e/util'
+import { expect, test } from '../e2e/fixtures'
+import { startCase, registerNewStudent } from '../e2e/util'
 
 test('primary indicators', async ({ browser }) => {
   test.setTimeout(180_000)
@@ -8,7 +8,7 @@ test('primary indicators', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } })
   const page = await ctx.newPage()
   await registerNewStudent(page, 'Shot Student')
-  await launchDemo(page, 'C') // the first mistake is replayed; the editor holds the second try
+  await startCase(page, 'C') // the first mistake is replayed; the editor holds the second try
   await page.getByTestId('check-skill').click()
   await expect(page.getByTestId('remediation-banner')).toBeVisible()
   await page.goto('/#/analytics')

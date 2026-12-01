@@ -1,5 +1,5 @@
 // Integrated challenges IC-1 to IC-5 (item 8): listed by category, locked until their skills are at Applying (R10).
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { registerNewStudent } from './util'
 
 test('a new student sees the five categories locked, and a challenge says what opens it', async ({ page }) => {

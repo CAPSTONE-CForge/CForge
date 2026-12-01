@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { registerNewStudent } from './util'
 
 test('a brand-new student sees 0/23, 0/345, 0%, all Not Assessed and exact locks', async ({ page }) => {

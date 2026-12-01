@@ -1,5 +1,5 @@
 // Connectivity (item 12), API mode: Check My Skill while offline is kept on the device and checked once the connection is back.
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { fakeApi } from './fakeApi'
 import { ACT } from '../src/content/bank'
 import { correctSubmission } from '../src/demo/replay'
@@ -12,7 +12,7 @@ test('offline: the submission waits on the device, then is checked once when the
   api.add('ola@example.com', 'Ola Student', true)
   const sub = correctSubmission(ACT['1.1-E2'])
   if (sub.kind !== 'code') throw new Error('1.1-E2 should be a code activity')
-  api.drafts.set('1.1-E2', { activityId: '1.1-E2', code: sub.code, updatedAt: new Date().toISOString() }) // the student's earlier work
+  await api.saveDraft('ola@example.com', '1.1-E2', sub.code) // the student's earlier work
   await page.goto('/')
   await page.getByRole('tab', { name: 'Sign in' }).click()
   await page.getByLabel('Email').fill('ola@example.com')
