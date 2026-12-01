@@ -10,7 +10,6 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailSendException;
-import org.springframework.mail.SimpleMailMessage;
 import jakarta.mail.MessagingException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,6 +41,8 @@ public class VerificationService {
     static final String SUBJECT = "Verify your CForge email";
     static final String FROM_NAME = "CForge";
     static final String TEMPLATE = "verify-email";
+    static final String RESET_SUBJECT = "Reset your CForge password";
+    static final String RESET_TEMPLATE = "reset-password";
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final JavaMailSender mail;
@@ -181,14 +182,39 @@ public class VerificationService {
     // Callers catch MailException; never log the token.
     void sendResetEmail(String email, String token) {
         if (from.isBlank()) throw new MailSendException("Email delivery is not configured.");
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(FROM_NAME + " <" + from + ">");
-        message.setTo(email);
-        message.setSubject("Reset your CForge password");
-        message.setText("Reset your CForge password within one hour:\n" + frontend
-                + "/#/reset-password?token=" + token
-                + "\n\nIf you did not request this, ignore this message.");
-        mail.send(message);
+        String resetUrl = frontend + "/#/reset-password?token=" + token;
+        String html;
+        try {
+            html = renderResetHtml(templates, resetUrl);
+        } catch (TemplateEngineException e) {
+            // Log only the exception class; never log the link.
+            log.error("Password reset email template failed to render: {}", e.getClass().getSimpleName());
+            throw new MailSendException("Password reset email template failed to render.");
+        }
+        try {
+            MimeMessage message = mail.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+            helper.setFrom(from, FROM_NAME);
+            helper.setTo(email);
+            helper.setSubject(RESET_SUBJECT);
+            helper.setText(resetPlainText(resetUrl), html);
+            mail.send(message);
+        } catch (MessagingException | UnsupportedEncodingException e) {
+            throw new MailSendException("Could not build the password reset email.", e);
+        }
+    }
+
+    static String renderResetHtml(ITemplateEngine templates, String resetUrl) {
+        Context context = new Context(Locale.ENGLISH);
+        context.setVariable("resetUrl", resetUrl);
+        return templates.process(RESET_TEMPLATE, context);
+    }
+
+    static String resetPlainText(String resetUrl) {
+        return "Reset your CForge password\n\nChoose a new password using this link within 1 hour (it works only once):\n"
+                + resetUrl
+                + "\n\nAfter you change your password, CForge signs you out on every device."
+                + "\n\nIf you did not ask to reset your password, you can ignore this email. Your password stays the same.";
     }
 
     static String mailFailureSummary(Throwable error) {
