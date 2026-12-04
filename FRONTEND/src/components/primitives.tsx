@@ -116,16 +116,17 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
 }
 
 /** Tooltip (Radix) for icon-only controls: a name, plus a shortcut hint if there is one. */
-export function Tip({ label, kbd, children, side = 'top' }: { label: string; kbd?: string; children: ReactNode; side?: 'top' | 'bottom' | 'left' | 'right' }) {
+/** `off` hides the tooltip but keeps the wrapper, so the trigger is not rebuilt (and keeps keyboard focus). */
+export function Tip({ label, kbd, children, side = 'top', off }: { label: string; kbd?: string; children: ReactNode; side?: 'top' | 'bottom' | 'left' | 'right'; off?: boolean }) {
   return (
     <Tooltip.Provider delayDuration={300} skipDelayDuration={100}>
       <Tooltip.Root>
         <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
-        <Tooltip.Portal>
+        {!off && <Tooltip.Portal>
           <Tooltip.Content side={side} sideOffset={6} className="z-[60] rounded-md border border-line-strong bg-surface px-2 py-1 text-sm text-ink shadow-[var(--shadow-overlay)]">
             {label}{kbd && <kbd className="ml-2 rounded border border-line bg-sunken px-1 font-mono text-xs text-ink-muted">{kbd}</kbd>}
           </Tooltip.Content>
-        </Tooltip.Portal>
+        </Tooltip.Portal>}
       </Tooltip.Root>
     </Tooltip.Provider>
   )

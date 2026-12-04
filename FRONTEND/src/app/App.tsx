@@ -165,10 +165,14 @@ function Shell() {
   const [mobileNav, setMobileNav] = useState(false)
   const [path] = route.split('?')
   const parts = path.split('/').filter(Boolean)
-  const open = !collapsed
+  // activity pages start with the icon rail; expanding there lasts until the page is left and is never saved
+  const wide = parts[0] === 'activity'
+  const [expandedOn, setExpandedOn] = useState<string | null>(null)
+  const open = wide ? expandedOn === path : !collapsed
+  const toggleSidebar = () => (wide ? setExpandedOn(open ? null : path) : void saveSettings({ sidebarCollapsed: !collapsed }))
   const rem = model.remediation
   const rec = recommend(model, content)
-  useEffect(() => setMobileNav(false), [route])
+  useEffect(() => { setMobileNav(false); setExpandedOn(null) }, [route])
   // the Workspace's fixed bottom panel needs to know where the sidebar ends
   useEffect(() => {
     document.documentElement.style.setProperty('--sidebar-w', open ? '15rem' : '4rem')
@@ -191,7 +195,6 @@ function Shell() {
     default: page = <Notice tone="amber" title="Page not found">That address does not exist. <Link to="/" className="underline">Go to the dashboard</Link>.</Notice>
   }
   const isActive = (to: string) => (to === '/' ? path === '/' || path === '' : path.startsWith(to))
-  const wide = parts[0] === 'activity'
 
   const sidebar = (wideNav: boolean) => (
     <nav className="flex h-full flex-col gap-1 p-3" aria-label="Main navigation">
@@ -205,20 +208,23 @@ function Shell() {
           <div className="flex flex-col gap-1">
             {g.items.map((n) => {
               const link = (
-                <Link key={n.to} to={n.to} className={`flex min-h-[44px] items-center gap-3 rounded-md px-2.5 text-sm transition-colors ${isActive(n.to) ? 'bg-accent-soft font-medium text-ink shadow-[inset_3px_0_0_var(--accent)]' : 'text-ink-muted hover:bg-sunken hover:text-ink'}`}>
+                // a plain anchor, not Link: the tooltip has to reach the element with its handlers and ref
+                <a href={'#' + n.to} className={`flex min-h-[44px] items-center gap-3 rounded-md px-2.5 text-sm transition-colors ${isActive(n.to) ? 'bg-accent-soft font-medium text-ink shadow-[inset_3px_0_0_var(--accent)]' : 'text-ink-muted hover:bg-sunken hover:text-ink'}`}>
                   <Icon name={n.icon} />
                   {wideNav ? <span className="flex-1 truncate">{n.label}</span> : <span className="sr-only">{n.label}</span>}
-                </Link>
+                </a>
               )
-              return wideNav ? link : <Tip key={n.to} label={n.label} side="right">{link}</Tip>
+              return <Tip key={n.to} label={n.label} side="right" off={wideNav}>{link}</Tip>
             })}
           </div>
         </div>
       ))}
       <div className="mt-auto space-y-2">
-        <button className="btn btn-ghost btn-sm hidden w-full lg:flex" onClick={() => void saveSettings({ sidebarCollapsed: !collapsed })} aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'} aria-expanded={open}>
-          <Icon name={open ? 'collapse' : 'expand'} />{open && <span>Collapse</span>}
-        </button>
+        <Tip label="Expand sidebar" side="right" off={open}>
+          <button className="btn btn-ghost btn-sm hidden w-full lg:flex" onClick={toggleSidebar} aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'} aria-expanded={open}>
+            <Icon name={open ? 'collapse' : 'expand'} />{open && <span>Collapse</span>}
+          </button>
+        </Tip>
       </div>
     </nav>
   )
