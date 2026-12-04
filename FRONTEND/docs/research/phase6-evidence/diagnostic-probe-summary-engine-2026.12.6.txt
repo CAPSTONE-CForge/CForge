@@ -1,0 +1,10 @@
+variants 905; outcome { unidentified: 184, identified: 652, passed: 69 } signal {
+  '-': 253,
+  prediction: 23,
+  compiler: 357,
+  test: 50,
+  runtime: 156,
+  check: 11,
+  trace_divergence: 47,
+  signature: 8
+}

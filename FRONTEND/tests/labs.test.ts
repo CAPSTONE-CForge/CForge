@@ -22,6 +22,13 @@ describe('laboratories', () => {
       }
     }
   })
+  it('FR-PG-01, Appendix C, D1: each of the 17 technical objectives has a playground; SO 1.2 has its own', () => {
+    const ex = Object.values(LABS).flatMap((l) => l.experiments)
+    const technical = ['1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '3.1', '3.2', '3.3', '3.4', '3.5', '2.1', '2.2', '2.3', '2.4', '2.5', '2.6']
+    for (const so of technical) expect(ex.some((e) => e.so.includes(so as never)), so).toBe(true)
+    expect(ex.filter((e) => e.so.includes('1.2' as never)).map((e) => e.id)).toEqual(['body'])
+    expect(ex.filter((e) => e.so.includes('1.3' as never)).map((e) => e.id).sort()).toEqual(['args', 'order'])
+  })
   it('every experiment has one predict-first question and answer', () => {
     for (const l of Object.values(LABS)) for (const e of l.experiments) expect(e.predict.q.length > 20 && e.predict.a.length > 20, e.id).toBe(true)
   })
@@ -32,6 +39,11 @@ describe('laboratories', () => {
     expect(out('proto', { place: 'none' }).compileErrors.map((d) => d.code)).toEqual(['E_NO_PROTOTYPE'])
     expect(out('proto', { call: 'one' }).compileErrors.map((d) => d.code)).toEqual(['E_ARG_COUNT'])
     expect(out('args').output).toBe('9\n')
+    expect(out('body').output).toBe('8\n')
+    expect(out('body', { body: 'local' }).output).toBe('8\n')
+    expect(out('body', { x: 9 }).output).toBe('9\n')
+    expect(out('body', { body: 'missing' }).warnings.map((w) => w.code)).toEqual(['W_NO_RETURN'])
+    expect(out('body', { body: 'missing' }).output).not.toBe('8\n')
     expect(out('retprint').output).toBe('14\nr = 0\n')
     expect(out('scope').output).toBe('100 1\n')
     expect(out('scope', { kind: 'static' }).output).toBe('100 2\n')

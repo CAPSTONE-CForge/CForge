@@ -1,0 +1,5 @@
+Measured on the local isolated stack (Windows 11 laptop, one client, sequential requests). Not a load test; no threshold applied (none defined in the SRS).
+login (BCrypt cost 12): n=5 median=232 ms, max=238 ms
+GET /content/catalog: n=10 median=8 ms, max=12 ms
+POST /evaluations (server-side grading, 1.1-E2, passing and failing alternately): n=10 median=8 ms, max=15 ms (last status 201)
+GET /progress/events (about 10 events): n=10 median=3 ms, max=3 ms

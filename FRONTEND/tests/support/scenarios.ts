@@ -6,6 +6,7 @@ import type { Submission } from '../../src/services/api/types'
 import { activityAccess, recommend, type EngineContent, type LearnerModel } from '../../src/adaptive'
 import { ACT } from '../../src/content/bank'
 import { ITEM } from '../../src/content/items'
+import { RESERVED_VERIFICATION } from '../../src/content/verificationPool'
 import { correctItemResponse, correctSubmission, wrongItemResponse } from './replay'
 
 export type ScenarioId = 'A' | 'B' | 'C' | 'D' | 'E'
@@ -71,15 +72,15 @@ const TECHNICAL = ['1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '3.1', '3.2', '3.3'
 
 /** Each scenario returns the route to open afterwards. */
 export const SCENARIOS: Record<ScenarioId, (st: Seedable) => Promise<string>> = {
-  /** Personalized skill development: strong 1.1 and 1.2 are fast-tracked by verification; weak 1.4 comes first. */
+  /** Personalized skill development: strong 1.1, 1.2 and 1.3 are fast-tracked by verification; weak 1.5 comes before 1.4. */
   A: async (st) => {
-    await diagnostic(st, { '1.1': 'right', '1.2': 'right', '1.4': 'wrong' })
-    for (let i = 0; i < 4; i++) await submit(st, recommend(await st.model(), st.content).activityId!)
+    await diagnostic(st, { '1.1': 'right', '1.2': 'right', '1.3': 'right', '1.5': 'wrong' })
+    for (let i = 0; i < 6; i++) await submit(st, recommend(await st.model(), st.content).activityId!)
     return '/'
   },
-  /** Adaptive difficulty: 1.4 rises to Medium, then two failed Medium attempts bring it back to Easy. */
+  /** Adaptive difficulty: 1.4 rises to Medium, then two failed Medium activities bring it back to Easy (R5). */
   B: async (st) => {
-    for (const id of ['1.1-M1', '1.1-M2', '1.2-M1', '1.2-M2', '1.4-E2', '1.4-E3']) await submit(st, id)
+    for (const id of ['1.1-M1', '1.1-M2', '1.2-M1', '1.2-M2', '1.3-M1', '1.3-M2', '1.4-E2', '1.4-E5']) await submit(st, id)
     for (const id of ['1.4-M1', '1.4-M2']) await submit(st, id, { kind: 'code', code: ACT[id].starter })
     return '/so/1.4'
   },
@@ -89,7 +90,8 @@ export const SCENARIOS: Record<ScenarioId, (st: Seedable) => Promise<string>> = 
   D: (st) => crossModule(st, 'update(&score);'),
   /** Independent skill integration: every technical objective demonstrated; 2.7-M1 failed once on a pointer parameter. */
   E: async (st) => {
-    for (const id of TECHNICAL.flatMap((o) => [`${o}-M1`, `${o}-M2`, `${o}-H1`, `${o}-H2`])) await submit(st, id)
+    // M1, M2 reach Applying Independently; Hard Tasks 2 and 3 are the reserved verification activities
+    for (const id of TECHNICAL.flatMap((o) => [`${o}-M1`, `${o}-M2`, ...RESERVED_VERIFICATION[o as keyof typeof RESERVED_VERIFICATION]])) await submit(st, id)
     await submit(st, '2.7-M1', { kind: 'code', code: E_MISTAKE })
     await st.s.progress.saveDraft('2.7-M1', E_SECOND_TRY)
     return '/activity/2.7-M1'

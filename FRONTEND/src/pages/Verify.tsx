@@ -110,14 +110,16 @@ export function VerifyPage() {
   )
 }
 
-type LinkState = Exclude<VerifyResult['status'], 'verified'>
-const LANDING: Record<LinkState, { icon: 'check' | 'info' | 'close'; title: string; text: string }> = {
-  already_verified: { icon: 'check', title: 'Already verified', text: 'This email address was already verified. Sign in to continue.' },
+type LinkState = VerifyResult['status']
+const LANDING: Record<Exclude<LinkState, 'verified'>, { icon: 'check' | 'info' | 'close'; title: string; text: string }> = {
+  already_verified: { icon: 'check', title: 'Already verified', text: 'This email address is already verified. If you registered on another computer, return to it: CForge continues there by itself. Otherwise, sign in.' },
   expired: { icon: 'info', title: 'Link expired', text: 'This link is older than 24 hours. Ask for a new one.' },
   invalid: { icon: 'close', title: 'Link not valid', text: 'This link does not work. It may be incomplete, or a newer link replaced it.' },
 }
 
-/** #/verify-email?token=… A valid link signs the student in and opens the Dashboard; the other states explain what to do. */
+/** #/verify-email?token=… Opening the link verifies the address and signs nobody in (B6-12). The browser that
+ *  registered continues to the Dashboard with its own session; any other device (the phone the email was read on) is
+ *  asked to return to that computer. The other states explain what to do. */
 export function VerifyLanding({ token }: { token: string }) {
   const phase = useApp((s) => s.phase)
   const [result, setResult] = useState<LinkState | 'error' | null>(null)
@@ -125,18 +127,23 @@ export function VerifyLanding({ token }: { token: string }) {
   const [busy, setBusy] = useState(false)
   const [resent, setResent] = useState('')
   const asked = useRef(false) // check the token once, also under StrictMode's double effect
-  useEffect(() => {
-    if (asked.current) return
-    asked.current = true
+  const open = () => {
+    setResult(null); setErr('')
     openVerifyLink(token).then(async (r) => {
       if (r === 'signed_in') { navigate('/'); toast.success('Email verified') } else if (r === 'sign_in') navigate('/')
       else if (r === 'already_verified' && getState().phase !== 'signed_out') {
-        // signed in already: open the app instead of a page with one button
+        // this browser is signed in already (its own session): open the app instead of a page with one button
         await continueAfterVerify()
         navigate('/')
         if (getState().phase === 'ready') toast.success('Your email is already verified')
       } else setResult(r)
     }).catch((e) => { setErr(message(e)); setResult('error') })
+  }
+  useEffect(() => {
+    if (asked.current) return
+    asked.current = true
+    open()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
   const go = async () => { if (busy) return; setBusy(true); navigate('/'); try { await continueAfterVerify() } finally { setBusy(false) } }
   const resend = async () => {
@@ -149,7 +156,17 @@ export function VerifyLanding({ token }: { token: string }) {
     } catch (e) { setResent(message(e)) } finally { setBusy(false) }
   }
   if (!result) return <AuthFrame><Card icon="mail" title="Checking your link…"><p className="text-[15px] text-ink-muted" role="status">One moment.</p></Card></AuthFrame>
-  if (result === 'error') return <AuthFrame><Card icon="close" title="The link could not be checked"><p className="text-[15px] text-error" role="alert">{err}</p><button className="btn btn-outline" onClick={() => navigate('/')}>Back to sign in</button></Card></AuthFrame>
+  if (result === 'error') return <AuthFrame><Card icon="close" title="The link could not be checked"><p className="text-[15px] text-error" role="alert">{err}</p><p className="text-sm text-ink-muted">Check your connection, then try again. The link stays valid until it is used.</p><div className="flex flex-wrap gap-2"><button className="btn btn-primary" onClick={open}>Try again</button><button className="btn btn-outline" onClick={() => navigate('/')}>Back to sign in</button></div></Card></AuthFrame>
+  if (result === 'verified') return (
+    <AuthFrame>
+      <Card icon="check" title="Email Verified Successfully!">
+        <div role="status" className="space-y-3 text-[15px] text-ink-muted">
+          <p>Your email address has been verified. Please return to the computer where you registered. You will be automatically logged in to CForge.</p>
+          <p>You may now close this page.</p>
+        </div>
+      </Card>
+    </AuthFrame>
+  )
   const v = LANDING[result]
   return (
     <AuthFrame>

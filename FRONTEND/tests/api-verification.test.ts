@@ -113,41 +113,86 @@ describe('API mode: 403 EMAIL_NOT_VERIFIED sends the student to the Verify page'
     expect(s.getState().phase).toBe('ready')
   })
 
-  // ---- the emailed link (A6) signs the student in
+  // ---- the emailed link (A6): verifies the address, authenticates nobody (B6-12)
   const auth = () => (vi.mocked(fetch).mock.calls as [string, RequestInit?][]).map(([u, i]) => `${u.replace(/^.*\/api\/v1/, '')} ${new Headers(i?.headers).get('Authorization') ?? '-'}`)
 
-  it('a valid link with a session signs in and opens the app, on a browser that was not signed in', async () => {
-    // the session's student still says unverified (read before the update): the link's answer wins
-    server({ ...data(), 'POST /auth/verify-email': { status: 200, body: { status: 'verified', session: { ...session(false), token: 'from-link' } } } })
+  it('another device (the phone, not signed in): the link verifies, signs nobody in, and ignores a session a server might still send', async () => {
+    const calls = server({ ...data(), 'POST /auth/verify-email': { status: 200, body: { status: 'verified', session: { ...session(true), token: 'from-link' } } } })
     const s = await store()
     expect(s.getState().phase).toBe('signed_out')
-    expect(await s.openVerifyLink('t0k3n')).toBe('signed_in')
-    expect(s.getState().phase).toBe('ready')
-    expect(s.getState().student?.email).toBe('ana@example.com')
-    expect(auth()).toContain('/content/catalog Bearer from-link') // the new session is used from now on
-  })
-
-  it('a valid link without a session, not signed in: the sign-in page says so', async () => {
-    const calls = server({ ...data(), 'POST /auth/verify-email': { status: 200, body: { status: 'verified' } } })
-    const s = await store()
-    expect(await s.openVerifyLink('t0k3n')).toBe('sign_in')
+    expect(await s.openVerifyLink('t0k3n')).toBe('verified')
     expect(s.getState().phase).toBe('signed_out')
-    expect(s.getState().authNote).toBe('Email verified. Please sign in.')
+    expect(s.getState().student).toBeNull()
     expect(calls).not.toContain('GET /content/catalog')
+    expect(auth().some((c) => c.includes('from-link'))).toBe(false)
   })
 
-  it('a valid link without a session, same browser signed in and unverified: that session opens the app', async () => {
+  it('the registering browser opens the link itself: it continues with its own pending session', async () => {
     let verified = false
     server({
       ...data(),
       'POST /auth/login': { status: 200, body: session() },
       'GET /auth/me': () => ({ status: 200, body: student(verified) }),
+      'GET /auth/verification-status': () => ({ status: 200, body: { verified } }),
       'POST /auth/verify-email': () => { verified = true; return { status: 200, body: { status: 'verified' } } },
     })
     const s = await store()
     await s.login({ email: 'ana@example.com', password: 'password123' })
     expect(s.getState().phase).toBe('unverified')
     expect(await s.openVerifyLink('t0k3n')).toBe('signed_in')
+    expect(s.getState().phase).toBe('ready')
+    expect(auth()).toContain('/content/catalog Bearer jwt') // the registration session, not a new one
+  })
+
+  it('a pending session of a different account in this browser is not signed in by the link of another account', async () => {
+    server({
+      ...data(),
+      'POST /auth/login': { status: 200, body: session() },
+      'GET /auth/verification-status': { status: 200, body: { verified: false } },
+      'POST /auth/verify-email': { status: 200, body: { status: 'verified' } },
+    })
+    const s = await store()
+    await s.login({ email: 'ana@example.com', password: 'password123' })
+    expect(await s.openVerifyLink('t0k3n')).toBe('verified')
+    expect(s.getState().phase).toBe('unverified')
+  })
+
+  it('the registering browser, verified on the phone: its own session opens the app without signing in again', async () => {
+    let verified = false
+    const calls = server({
+      ...data(),
+      'POST /auth/login': { status: 200, body: session() },
+      'GET /auth/me': () => ({ status: 200, body: student(verified) }),
+      'GET /auth/verification-status': () => ({ status: 200, body: { verified } }),
+    })
+    const s = await store()
+    await s.login({ email: 'ana@example.com', password: 'password123' })
+    expect(await s.checkVerified()).toBe(false)
+    verified = true // the link was opened on another device
+    expect(await s.checkVerified()).toBe(true)
+    expect(s.getState().phase).toBe('ready')
+    expect(calls.filter((c) => c === 'POST /auth/login')).toHaveLength(1) // no second sign-in
+    expect(auth()).toContain('/content/catalog Bearer jwt')
+  })
+
+  it('the registration session expired while waiting: polling stops and the sign-in page explains', async () => {
+    server({ ...data(), 'POST /auth/login': { status: 200, body: session() }, 'GET /auth/verification-status': err(401, 'UNAUTHORIZED') })
+    const s = await store()
+    await s.login({ email: 'ana@example.com', password: 'password123' })
+    expect(await s.checkVerified()).toBe(true) // ends the watch
+    expect(s.getState().phase).toBe('signed_out')
+    expect(s.getState().authNote).toMatch(/session on this browser has ended/)
+  })
+
+  it('a temporary connection failure while waiting changes nothing; the next check succeeds', async () => {
+    let up = false
+    server({ ...data(), 'POST /auth/login': { status: 200, body: session() }, 'GET /auth/me': { status: 200, body: student(true) }, 'GET /auth/verification-status': () => (up ? { status: 200, body: { verified: true } } : err(503, 'INTERNAL')) })
+    const s = await store()
+    await s.login({ email: 'ana@example.com', password: 'password123' })
+    await expect(s.checkVerified()).rejects.toMatchObject({ status: 503 })
+    expect(s.getState().phase).toBe('unverified')
+    up = true
+    expect(await s.checkVerified()).toBe(true)
     expect(s.getState().phase).toBe('ready')
   })
 

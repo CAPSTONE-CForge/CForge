@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { beginVisit, endVisit, flushSavedVisits, saveOpenVisits } from '../state/visitStats'
 import * as Dialog from '@radix-ui/react-dialog'
 import * as Popover from '@radix-ui/react-popover'
 import { toast } from 'sonner'
@@ -7,7 +8,7 @@ import type { RunResult } from '../engine/c/interpreter'
 import { runC } from '../engine/c/interpreter'
 import { assembleProgram, firstMismatch } from '../engine/grading/harness'
 import { STATUS_LABEL, activityAccess, hintCap, recommend, reinforcementCheck, verificationTries, type Decision } from '../adaptive'
-import { appendEvents, getState, markVisualizerUsed, noteAssist, saveDraft, submitOrQueue, svc, useApp } from '../state/store'
+import { appendEvents, getState, markVisualizerUsed, noteAssist, saveDraft, sendVisitEvents, submitOrQueue, svc, useApp } from '../state/store'
 import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
 import { Icon, Mark } from '../components/icons'
@@ -97,7 +98,7 @@ function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string;
         <ul className="list-disc space-y-1 pl-5">
           {a.requirements.map((r, i) => <li key={i}>{r}</li>)}
           {a.constraints.map((r, i) => <li key={'k' + i}>{r}</li>)}
-          {a.checks.map((c) => <li key={c.id}>{c.description}</li>)}
+          {a.checks.filter((c) => c.basis !== 'response').map((c) => <li key={c.id}>{c.level === 'supplementary' ? `Quality (counted in code accuracy, not required to pass): ${c.description}` : c.description}</li>)}
         </ul>
       </Section>
       {a.sample && (
@@ -120,7 +121,8 @@ function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string;
 }
 
 /** Records opening and leaving the activity, and measures the time it is visible (response time, abandonment).
- *  Returns a function that gives the visible time since the activity was opened or last submitted, and restarts it. */
+ *  Returns a function that gives the visible time since the activity was opened or last submitted, and restarts it.
+ *  D29: each visit has an id; its record is saved in the browser while open, so a closed or crashed page loses nothing. */
 function useVisit(activityId: string) {
   const since = useRef(0)
   const visit = useRef(0)
@@ -130,7 +132,11 @@ function useVisit(activityId: string) {
     since.current = 0
     visit.current = 0
     let left = false
-    void appendEvents([{ type: 'activity_opened', payload: { activityId } }]).catch(() => undefined)
+    const studentId = getState().student?.id ?? ''
+    const visitId = beginVisit({ studentId, type: 'activity_left', key: activityId, base: { activityId },
+      activeMs: () => visit.current + (shownAt.current === null ? 0 : performance.now() - shownAt.current) })
+    // records of earlier visits that never arrived go first, so they cannot follow this visit's opening
+    void flushSavedVisits(studentId, sendVisitEvents).then(() => appendEvents([{ type: 'activity_opened', payload: { activityId, visitId } }])).catch(() => undefined)
     const pause = () => {
       if (shownAt.current === null) return
       const d = performance.now() - shownAt.current
@@ -138,13 +144,16 @@ function useVisit(activityId: string) {
       visit.current += d
       shownAt.current = null
     }
-    const onVisibility = () => { if (document.visibilityState === 'visible') shownAt.current ??= performance.now(); else pause() }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') shownAt.current ??= performance.now()
+      else { pause(); saveOpenVisits() }
+    }
     // leaving: another page, a closed tab or an ended session (pagehide); sent with keepalive
     const leave = () => {
       if (left) return
       left = true
       pause()
-      void appendEvents([{ type: 'activity_left', payload: { activityId, activeMs: Math.round(visit.current) } }]).catch(() => undefined)
+      void endVisit(visitId, sendVisitEvents)
     }
     document.addEventListener('visibilitychange', onVisibility)
     addEventListener('pagehide', leave)
@@ -388,7 +397,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       )}
       <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3">
         {tabNow === 'viz' && (
-          run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard && !verifying} activityId={a.id} />
+          run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard && !verifying} activityId={a.id} narration={a.difficulty === 'medium' ? 'short' : 'detailed'} />
             : run && run.compileErrors.length ? <Notice tone="rose" title="Did not compile">Fix the compile error to visualize execution. The Compiler diagnostics tab explains where.</Notice>
             : <Notice tone="slate">Select <b>Run &amp; Visualize</b> to step through your program: call stack and frames, parameters, returned values, simulated addresses, pointer arrows, arrays, structs, heap blocks and console output. Execution is real, by CForge’s built-in C interpreter for a teaching subset of C.</Notice>
         )}
@@ -547,7 +556,7 @@ function resultSummary(a: ActivityDTO, ev: EvaluationDTO) {
   if (ev.trace) { const n = ev.trace.lines.length + ev.trace.missingLines; of = `${ev.trace.lines.filter((l) => l.status === 'correct').length} of ${n} lines correct` }
   else if (ev.cells) of = `${ev.cells.filter((c) => c.correct).length} of ${ev.cells.length} boxes correct`
   else if ((a.kind === 'code' || a.kind === 'fix') && ev.tests.length) of = `${ev.tests.filter((t) => t.passed).length} of ${ev.tests.length} tests passed`
-  else if (ev.checks.length) of = `${ev.checks.filter((c) => c.passed).length} of ${ev.checks.length} checks passed`
+  else if (ev.checks.length) of = `${ev.checks.filter((c) => c.passed).length} of ${ev.checks.length} criteria met`
   return of ? `${head} · ${of}` : head
 }
 
@@ -559,7 +568,7 @@ function whereToLook(a: ActivityDTO, ev: EvaluationDTO) {
   }
   const t = ev.tests.find((x) => !x.passed)
   if ((a.kind === 'code' || a.kind === 'fix') && t) return `Check the test “${t.name}”.`
-  if (ev.cells?.some((c) => !c.correct) || ev.checks.some((c) => !c.passed)) return 'Check the items marked “not yet” below.'
+  if (ev.cells?.some((c) => !c.correct) || ev.checks.some((c) => !c.passed && c.level !== 'supplementary' && c.basis !== 'response')) return 'Check the items marked “not yet” below.'
   return undefined
 }
 
@@ -615,7 +624,7 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint,
           ))}
         </ul>
       )}
-      {ev.checks.length > 0 && <ul className="space-y-1">{ev.checks.map((c) => <li key={c.id} className={c.passed ? '' : 'text-error'}><Mark ok={c.passed} />{c.description}</li>)}</ul>}
+      {ev.checks.some((c) => c.basis !== 'response') && <ul className="space-y-1">{ev.checks.filter((c) => c.basis !== 'response').map((c) => <li key={c.id} className={c.passed ? '' : c.level === 'supplementary' ? 'text-ink-muted' : 'text-error'}><Mark ok={c.passed} />{c.description}{c.level === 'supplementary' ? ' (quality criterion, not required to pass)' : ''}</li>)}</ul>}
       {ev.cells && <ul className="flex flex-wrap gap-2">{ev.cells.map((c) => <li key={c.name}><Pill tone={c.correct ? 'emerald' : 'rose'}>{c.name} <Mark ok={c.correct} />{c.correct ? 'correct' : 'not yet'}</Pill></li>)}</ul>}
       {decisions.filter((d) => d.kind !== 'status_change' && d !== note).map((d, i) => <Notice key={i} tone="violet" title={i === 0 ? 'Adaptive engine (provisional rules)' : undefined}>{d.reason}</Notice>)}
     </div>

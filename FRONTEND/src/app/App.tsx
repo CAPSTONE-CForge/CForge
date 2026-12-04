@@ -19,6 +19,8 @@ const DiagnosticPage = lazy(() => import('../pages/Diagnostic').then((m) => ({ d
 const QuickCheckPage = lazy(() => import('../pages/QuickCheck'))
 const LabsIndex = lazy(() => import('../pages/Labs').then((m) => ({ default: m.LabsIndex })))
 const LabPage = lazy(() => import('../pages/Labs').then((m) => ({ default: m.LabPage })))
+const FormalStart = lazy(() => import('../pages/Formal').then((m) => ({ default: m.FormalStart })))
+const FormalSession = lazy(() => import('../pages/Formal').then((m) => ({ default: m.FormalSession })))
 import Integrated from '../pages/Integrated'
 import Analytics from '../pages/Analytics'
 import Settings from '../pages/Settings'
@@ -66,6 +68,7 @@ export default function App() {
 function Screen() {
   const phase = useApp((s) => s.phase)
   const error = useApp((s) => s.error)
+  const formal = useApp((s) => s.formal)
   const route = useRoute()
   const loading = <div className="flex min-h-screen items-center justify-center text-sm text-ink-muted" role="status">Loading CForge…</div>
   if (TokenPreview && window.location.hash === '#/tokens') return <Suspense fallback={null}><TokenPreview /></Suspense>
@@ -80,10 +83,12 @@ function Screen() {
   // while unverified, every other route shows the Verify page
   if (phase === 'signed_out') return <AuthPage />
   if (phase === 'unverified') return <VerifyPage />
+  // FR-FAM-07: while a formal assessment is in progress the app shows only the assessment
+  if (formal?.status === 'in_progress') return <><ConfirmHost /><Suspense fallback={loading}><FormalSession /></Suspense></>
   return <Shell />
 }
 
-const CRUMB_LABEL: Record<string, string> = { path: 'My Learning Path', labs: 'Interactive Laboratories', integrated: 'Integrated Challenges', analytics: 'Learning Analytics', settings: 'Profile and Settings', diagnostic: 'Skill check', check: 'Quick check' }
+const CRUMB_LABEL: Record<string, string> = { path: 'My Learning Path', labs: 'Interactive Laboratories', integrated: 'Integrated Challenges', analytics: 'Learning Analytics', settings: 'Profile and Settings', diagnostic: 'Skill check', check: 'Quick check', formal: 'Formal assessment' }
 
 /** Where am I: Dashboard / Module / Objective / Activity, each part a link except the current page. */
 function Crumbs({ parts }: { parts: string[] }) {
@@ -185,6 +190,7 @@ function Shell() {
     case 'integrated': page = <Integrated />; break
     case 'analytics': page = <Analytics />; break
     case 'settings': page = <Settings />; break
+    case 'formal': page = <FormalStart />; break
     default: page = <Notice tone="amber" title="Page not found">That address does not exist. <Link to="/" className="underline">Go to the dashboard</Link>.</Notice>
   }
   const isActive = (to: string) => (to === '/' ? path === '/' || path === '' : path.startsWith(to))

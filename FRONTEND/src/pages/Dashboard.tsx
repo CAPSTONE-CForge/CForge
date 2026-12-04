@@ -2,7 +2,7 @@ import { Mark } from '../components/icons'
 import { useApp } from '../state/store'
 import { STATUS_LABEL, STATUS_RANK, isUnlocked, overall, recommend, statusOf } from '../adaptive'
 import type { CompetencyStatus, ObjectiveId } from '../services/api/types'
-import { DiffBadge, Link, STATUS_DOT, fmtTime } from '../components/primitives'
+import { DiffBadge, Link, Notice, STATUS_DOT, fmtTime } from '../components/primitives'
 import { EmptyState, LockNote, PageHeader, Panel, RemediationSteps, STATUS_VAR, StatusPill, TryPill } from '../components/ui'
 
 export const STATUS_ORDER: CompetencyStatus[] = ['not_assessed', 'needs_development', 'developing', 'applying', 'demonstrated', 'needs_reinforcement']
@@ -40,6 +40,7 @@ export default function Dashboard() {
   const content = useApp((s) => s.content)!
   const catalog = useApp((s) => s.catalog)!
   const student = useApp((s) => s.student)!
+  const formal = useApp((s) => s.formal)
   const o = overall(model, content)
   const rec = recommend(model, content)
   const rem = model.remediation
@@ -117,6 +118,14 @@ export default function Dashboard() {
           ? 'You have not taken the skill check yet. It shows what you already know, so you start in the right place.'
           : `${stage ? `Stage ${stage} of ${catalog.modules.length} · ${catalog.modules[stage - 1].title}. ` : ''}${atOpen} of ${o.objectives} objectives at ${OPEN}.`}
       />
+      {formal && formal.status !== 'expired' && (
+        <div data-testid="formal-notice">
+          <Notice tone="amber" title="A formal assessment is open for you">
+            {formal.status === 'not_yet_open' ? `It opens at ${fmtTime(formal.validFrom)}.` : `Open until ${fmtTime(formal.expiresAt)}.`}{' '}
+            <Link to="/formal" className="font-medium underline">See the details</Link>
+          </Notice>
+        </div>
+      )}
 
       {/* the one next-step block, with the one main action */}
       <section className="cf-panel flex flex-wrap items-center justify-between gap-x-8 gap-y-4 p-5 shadow-[inset_4px_0_0_var(--accent),var(--shadow-rest)]" aria-label="Your next step">

@@ -481,6 +481,51 @@ export const explainStep = (f: StepFacts): StepExplanation => new Explainer(f).e
 /** The explanation as one text, in the order: what, why, how, effect (for voice-over and the transcript). */
 export const explanationText = (x: StepExplanation) => [x.what, x.why, x.how, x.effect].filter(Boolean).join(' ')
 
+/** Sentences of an explanation: split after . ! ? and a space, but never inside “quoted code”. */
+export function explanationSentences(text: string): string[] {
+  const out: string[] = []
+  let depth = 0, start = 0
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === '“') depth++
+    else if (c === '”') depth = Math.max(0, depth - 1)
+    else if (depth === 0 && (c === '.' || c === '!' || c === '?') && /\s/.test(text[i + 1] ?? ' ')) {
+      out.push(text.slice(start, i + 1).trim())
+      start = i + 1
+    }
+  }
+  if (text.slice(start).trim()) out.push(text.slice(start).trim())
+  return out.filter(Boolean)
+}
+
+const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length
+/** Effects that say nothing changed: left out of the short narration. */
+const NO_CHANGE = /^(No memory changed|No variable shown here changed|Nothing visible was printed)\.?$/
+/** Shortening for the short narration: parenthetical asides and the purpose clause (", to decide …") go. */
+const trimAside = (s: string) => s.replace(/\s*\([^()]*\)/g, '').replace(/,\s*to decide [^.]*/g, '').replace(/\s+,/g, ',').replace(/\s{2,}/g, ' ').trim()
+/** An effect that reports this run's outcome or a changed value (kept in preference to the action when only one fits). */
+const isChange = (s: string) => /^So |now|changed|released|shows/.test(s)
+
+/** Medium narration (D8): one or two sentences, at most 30 words where practical. What the line does (the first sentence
+ *  of "what"), then the significant change it made (the first sentence of "effect"); the general "why" and the memory
+ *  mechanics ("how") are left to the written explanation, which stays complete on screen. */
+export function shortStepSpeech(snaps: { line: number; narration: string[]; explain?: StepExplanation }[], i: number): string {
+  const s = snaps[i]
+  if (!s) return ''
+  const x = s.explain
+  if (!x) return explanationSentences(s.narration.join('. '))[0] ?? ''
+  let what = explanationSentences(x.what)[0] ?? ''
+  let effect = explanationSentences(x.effect)[0] ?? ''
+  if (NO_CHANGE.test(effect)) effect = ''
+  // a general statement already said in this run (e.g. "the parameters are copies") is not repeated; outcomes and values are
+  if (effect && !isChange(effect) && !/\d/.test(effect) && snaps.slice(0, i).some((p) => p.explain && explanationSentences(p.explain.effect)[0] === effect)) effect = ''
+  const fits = () => wordCount(what) + wordCount(effect) <= 30
+  if (!fits()) { what = trimAside(what); effect = trimAside(effect) }
+  // still too long: keep the change it made when there is one, otherwise what the line does
+  if (!fits() && effect) return isChange(effect) ? effect : what
+  return [what, effect].filter(Boolean).join(' ')
+}
+
 /** What the voice-over reads for step i: the explanation in the order what, why, how, effect. The "why" is left out when
  *  the same line already gave the same reason earlier in this run (each pass of a loop), so repeats stay short. */
 export function stepSpeech(snaps: { line: number; narration: string[]; explain?: StepExplanation }[], i: number): string {

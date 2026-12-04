@@ -1,0 +1,26 @@
+// Laboratories (FR-PG-02, FR-PG-04, D1): prepared simulations only, a recorded prediction, and the SO 1.2 experiment.
+import { expect, test } from './fixtures'
+import { registerNewStudent } from './util'
+
+test('a laboratory runs only its prepared program and records the prediction made before the first run', async ({ page }) => {
+  await registerNewStudent(page, 'Lab Student')
+  await page.goto('/#/labs/functions/body')
+  await expect(page.getByRole('heading', { level: 1, name: 'Fill in the function body' })).toBeVisible()
+  await expect(page.getByText('SO 1.2 · Function Definition and Implementation')).toBeVisible()
+  await expect(page.getByTestId('lab-simulation-note')).toHaveText('Prepared simulation, not your program')
+  await expect(page.getByRole('button', { name: 'Edit the code freely' })).toHaveCount(0)
+  await expect(page.locator('section[aria-label="Code"] .cm-content')).toHaveCount(0) // no editor in a laboratory
+
+  await page.getByPlaceholder('Your prediction (optional, saved as practice)').fill('it prints 8')
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/progress/events') && (r.postData() ?? '').includes('lab_run'))
+  await page.getByRole('button', { name: 'Run experiment' }).click()
+  const body = JSON.parse((await sent).postData()!)
+  expect(body.events[0]).toMatchObject({ type: 'lab_run', payload: { module: 'functions', experimentId: 'body', prediction: 'it prints 8' } })
+  await expect(page.getByTestId('lab-predict-yours')).toContainText('it prints 8')
+  await expect(page.getByTestId('lab-predict-answer')).toContainText('main prints 8')
+
+  // learn by breaking: a path without a return is reported, and the simulation stays defined
+  await page.getByLabel('body of bigger()').selectOption('missing')
+  await page.getByRole('button', { name: 'Last step' }).first().click()
+  await expect(page.getByText(/control reaches the end of non-void function 'bigger'/)).toBeVisible()
+})

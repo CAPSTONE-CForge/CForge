@@ -3,8 +3,8 @@ import type { Vals } from '../content/labs'
 import type { ModuleId } from '../services/api/types'
 import { runC, type RunResult } from '../engine/c/interpreter'
 import { recommend } from '../adaptive'
-import { appendEvents, useApp } from '../state/store'
-import Editor from '../components/Editor'
+import { appendEvents, getState, sendVisitEvents, useApp } from '../state/store'
+import { beginVisit, endVisit, flushSavedVisits, saveOpenVisits } from '../state/visitStats'
 import { Icon } from '../components/icons'
 import { CodeBlock, Link, Notice, navigate } from '../components/primitives'
 import { Callout, PageHeader } from '../components/ui'
@@ -63,6 +63,27 @@ export function LabsIndex() {
   )
 }
 
+/** D29 / FR-PG-10: one engagement record per visit of an experiment (visible time, visualizer steps viewed, playback),
+ *  sent as `lab_left` when the student moves to another experiment or page. Supplementary only: never competency evidence. */
+function useLabVisit(module: ModuleId, experimentId: string, key: string) {
+  useEffect(() => {
+    let visible = 0
+    let shownAt: number | null = document.visibilityState === 'visible' ? performance.now() : null
+    const studentId = getState().student?.id ?? ''
+    const visitId = beginVisit({ studentId, type: 'lab_left', key, base: { module, experimentId },
+      activeMs: () => visible + (shownAt === null ? 0 : performance.now() - shownAt) })
+    void flushSavedVisits(studentId, sendVisitEvents)
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') shownAt ??= performance.now()
+      else { if (shownAt !== null) { visible += performance.now() - shownAt; shownAt = null } saveOpenVisits() }
+    }
+    const leave = () => { void endVisit(visitId, sendVisitEvents) }
+    document.addEventListener('visibilitychange', onVisibility)
+    addEventListener('pagehide', leave)
+    return () => { document.removeEventListener('visibilitychange', onVisibility); removeEventListener('pagehide', leave); leave() }
+  }, [module, experimentId, key])
+}
+
 export function LabPage({ module, exp }: { module: ModuleId; exp?: string }) {
   const LABS = useApp((s) => s.labs)!
   if (!LABS[module]) return <Notice tone="rose">Unknown laboratory.</Notice>
@@ -73,41 +94,44 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
   const LABS = useApp((s) => s.labs)!
   const content = useApp((s) => s.content)!
   const lab = LABS[module]
-  const dark = useApp((x) => x.settings.theme === 'dark')
   const e = lab?.experiments.find((x) => x.id === exp) ?? lab?.experiments[0]
   const defaults = (x: typeof e): Vals => Object.fromEntries(x.controls.map((c) => [c.key, c.def]))
   const [vals, setVals] = useState<Vals>(() => defaults(e))
-  const [free, setFree] = useState(false)
-  const [freeCode, setFreeCode] = useState('')
   const [run, setRun] = useState<RunResult>()
   const [step, setStep] = useState(0)
   const [asked, setAsked] = useState(false) // the student has run it themselves: only then is the predict-first answer shown
   const [guess, setGuess] = useState('')
+  const [predicted, setPredicted] = useState('') // the prediction recorded with the first run (FR-PG-04)
   const code = useMemo(() => e.code(vals), [e, vals])
+  const statsKey = `lab:${module}/${e.id}`
+  useLabVisit(module, e.id, statsKey)
   // every experiment opens already run with its default controls, paused at step 1, so the right column is never empty
   useEffect(() => {
     const v = defaults(e)
     setVals(v)
-    setFree(false)
     setRun(runC(e.code(v)))
     setStep(0)
     setAsked(false)
     setGuess('')
+    setPredicted('')
   }, [e.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // FR-PG-02: only the experiment's predefined program runs here, built from the controls; student code never runs in a
+  // laboratory. FR-PG-04/10: a prediction typed before the first run is recorded with that run, as formative evidence only.
   const go = (src: string) => {
     const r = runC(src)
     setRun(r)
     setStep(0)
+    const prediction = !asked ? guess.trim().slice(0, 300) : ''
+    if (prediction) setPredicted(prediction)
     setAsked(true)
-    void appendEvents([{ type: 'lab_run', payload: { module, experimentId: e.id } }])
+    void appendEvents([{ type: 'lab_run', payload: { module, experimentId: e.id, ...(prediction ? { prediction } : {}) } }])
   }
   const change = (k: string, v: string | number | boolean) => {
     const nv = { ...vals, [k]: v }
     setVals(nv)
     go(e.code(nv))
   }
-  const shown = free ? freeCode : code
-  const usesHeap = /\b(malloc|calloc|realloc|free)\s*\(/.test(shown)
+  const usesHeap = /\b(malloc|calloc|realloc|free)\s*\(/.test(code)
   // the intro card can collapse to one line; the choice is remembered per experiment
   const introKey = `cforge.lab.intro.${e.id}`
   const [introOpen, setIntroOpen] = useState(true)
@@ -143,11 +167,11 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
   }, [step])
   const codePanel = (
     <section ref={codeRef} className="cf-panel min-w-0" aria-label="Code">
-      <h2 className="border-b border-line px-4 py-2 text-base font-semibold">Code</h2>
-      {free
-        ? <div className="h-80 overflow-hidden"><Editor value={freeCode} onChange={setFreeCode} dark={dark} /></div>
-        : <div className="p-3"><CodeBlock code={code} lines hl={run?.snapshots[step]?.line} className="!overflow-visible !border-0 !bg-transparent !p-0 text-sm" /></div>}
-      {free && <p className="border-t border-line px-3 py-1.5 text-xs text-ink-muted">Tab indents. To move on with the keyboard, press Esc, then Tab.</p>}
+      <div className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-2">
+        <h2 className="text-base font-semibold">Code</h2>
+        <span className="text-sm text-ink-muted" data-testid="lab-simulation-note">Prepared simulation, not your program</span>
+      </div>
+      <div className="p-3"><CodeBlock code={code} lines hl={run?.snapshots[step]?.line} className="!overflow-visible !border-0 !bg-transparent !p-0 text-sm" /></div>
     </section>
   )
   return (
@@ -182,10 +206,13 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
             <p className="mt-0.5 text-sm">{e.predict.q}</p>
             <div className="mt-1.5 grid">
               <div className={`col-start-1 row-start-1 flex flex-wrap items-center gap-x-3 gap-y-1 ${asked && run ? 'invisible' : ''}`}>
-                <label className="min-w-[12rem] flex-1"><span className="sr-only">Your guess (optional, not saved)</span><input className="input" value={guess} onChange={(ev) => setGuess(ev.target.value)} placeholder="Your guess (optional, not saved)" /></label>
+                <label className="min-w-[12rem] flex-1"><span className="sr-only">Your prediction (optional, saved as practice)</span><input className="input" maxLength={300} value={guess} onChange={(ev) => setGuess(ev.target.value)} placeholder="Your prediction (optional, saved as practice)" /></label>
                 <span className="text-sm text-ink-muted">The answer appears after you run the experiment.</span>
               </div>
-              <p className={`col-start-1 row-start-1 text-sm ${asked && run ? '' : 'invisible'}`} data-testid="lab-predict-answer"><b>Answer:</b> {e.predict.a}</p>
+              <div className={`col-start-1 row-start-1 space-y-0.5 text-sm ${asked && run ? '' : 'invisible'}`}>
+                {predicted && <p data-testid="lab-predict-yours"><b>You predicted:</b> {predicted}</p>}
+                <p data-testid="lab-predict-answer"><b>Answer:</b> {e.predict.a}</p>
+              </div>
             </div>
           </div>
         </section>
@@ -219,8 +246,7 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
           </label>
         ))}
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <button className="btn btn-primary" onClick={() => go(free ? freeCode : code)}><Icon name="play" size={14} />Run experiment</button>
-          <button className="btn btn-outline" onClick={() => { setFree(!free); setFreeCode(code) }}>{free ? 'Back to guided controls' : 'Edit the code freely'}</button>
+          <button className="btn btn-primary" onClick={() => go(code)}><Icon name="play" size={14} />Run experiment</button>
         </div>
       </section>
 
@@ -232,6 +258,7 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
           truncated={run.truncated}
           heap={usesHeap}
           compact={narrow}
+          statsKey={statsKey}
           render={({ controls, slider, narration, memory }) => (
             <>
               {/* the playback bar and the narration stay under the top bar while the lab scrolls */}

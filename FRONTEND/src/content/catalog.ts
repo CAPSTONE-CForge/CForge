@@ -3,15 +3,19 @@
 // solutions, hidden test code, item answers or concept-check patterns.
 import { CHALLENGE_CATEGORIES, CHALLENGES } from './challenges'
 import type { ActivityDTO, ActivitySummaryDTO, CatalogDTO, ItemDTO, ModuleDTO, ObjectiveDTO, SubSkillDTO } from '../services/api/types'
-import type { Activity } from './dsl'
+import { basisOf, isDiagnostic, isMandatory, type Activity } from './dsl'
 import { ACTIVITIES } from './bank'
-import { MODULES, OBJ, OBJECTIVES, SEQUENCE } from './objectives'
+import { GATES, MODULES, OBJ, OBJECTIVES, SEQUENCE } from './objectives'
+import { RESERVED_IDS } from './verificationPool'
+import { isReleased, inReleaseOrder } from './release'
+import { MODEL_VERSION } from '../adaptive/versions'
 import { SUBSKILL, SUBSKILLS, SUBSKILLS_BY_OBJECTIVE } from './subskills'
 import { ERROR_PATTERNS } from './misconceptions'
 import { ITEMS, type Item } from './items'
 import { expectedOutput } from '../engine/grading/evaluate'
 
-export const CONTENT_VERSION = '2026.11.1'
+import { CONTENT_VERSION } from './version'
+export { CONTENT_VERSION }
 
 export function shuffleSeeded<T>(a: T[], seed: string): T[] {
   const r = [...a]
@@ -36,9 +40,18 @@ export function activitySummary(a: Activity): ActivitySummaryDTO {
     scenario: a.scenario,
     skillsUsed: a.skillsUsed,
     testSkills: a.kind === 'code' || a.kind === 'fix' ? a.tests.map((t) => t.skills) : [a.skillsUsed],
-    checkSkills: a.checks.map((c) => c.skills ?? []),
+    // one entry per criterion (the count of applicable criteria); only the diagnostic ones tag sub-skill evidence
+    checkSkills: a.checks.map((c) => (isMandatory(c) ? c.skills ?? [] : [])),
     ...(a.challenge ? { challenge: { category: a.challenge.category, transfer: a.challenge.transfer, requires: a.challenge.requires, recommended: a.challenge.recommended } } : {}),
+    ...(RESERVED_IDS.has(a.id) ? { reserved: true } : {}),
   }
+}
+
+/** A reserved verification activity in the public catalogue: what the engine needs (ids, level, kind, sub-skill tags),
+ *  without its title or scenario, which are shown only once it is offered (FR-IV-02, D4). */
+function catalogEntry(a: Activity): ActivitySummaryDTO {
+  const s = activitySummary(a)
+  return s.reserved ? { ...s, title: `Verification activity (${OBJ[a.so].title})`, scenario: '' } : s
 }
 
 function criteria(a: Activity): string[] {
@@ -48,7 +61,8 @@ function criteria(a: Activity): string[] {
   const hidden = a.tests.filter((t) => t.hidden).length
   return [
     `All ${a.tests.length} test case${a.tests.length === 1 ? '' : 's'} pass${hidden ? ` (${hidden} hidden)` : ''}.`,
-    ...a.checks.map((c) => c.msg),
+    ...a.checks.filter(isMandatory).map((c) => c.msg),
+    ...a.checks.filter((c) => !isMandatory(c)).map((c) => `Quality criterion (counted in code accuracy, not required to pass): ${c.msg}`),
     'A program that only compiles is not counted as correct.',
     a.diff === 'hard' ? 'Hard: a Level 1 hint only; using it makes the try guided.' : 'Passing after opening hints counts as guided, not independent.',
   ]
@@ -113,7 +127,7 @@ export function toActivityDTO(a: Activity): ActivityDTO {
           ...(t.isSample && !t.hidden ? { expectedOutput: expectedOutput(a, t) } : {}),
         }))
       : [],
-    checks: a.checks.map((c) => ({ id: c.id!, description: c.msg, skills: c.skills ?? [] })),
+    checks: a.checks.map((c) => ({ id: c.id!, description: c.msg, skills: c.skills ?? [], level: c.level ?? 'mandatory', basis: basisOf(c) })),
     program: a.kind === 'trace' || a.kind === 'memory' ? a.ref : undefined,
     build: a.build ? { prompt: a.build.prompt, tokens: shuffleSeeded([...a.build.answer, ...a.build.distractors], a.id) } : undefined,
     memory: a.memory ? { prompt: a.memory.prompt, program: a.ref, cells: a.memory.cells.map(({ name, owner }) => ({ name, owner })) } : undefined,
@@ -134,8 +148,9 @@ export function toItemDTO(it: Item): ItemDTO {
 }
 
 export function buildCatalog(): CatalogDTO {
+  const published = inReleaseOrder(ACTIVITIES.filter(isReleased))
   const tagged = (id: string) =>
-    ACTIVITIES.filter((a) => a.skillsUsed.includes(id) || a.tests.some((t) => t.skills.includes(id)) || a.checks.some((c) => c.skills?.includes(id))).map((a) => a.id)
+    published.filter((a) => a.skillsUsed.includes(id) || a.tests.some((t) => t.skills.includes(id)) || a.checks.some((c) => isDiagnostic(c) && c.skills?.includes(id))).map((a) => a.id)
   const subSkills: SubSkillDTO[] = SUBSKILLS.map((s) => ({
     id: s.id,
     objective: s.objective,
@@ -150,13 +165,14 @@ export function buildCatalog(): CatalogDTO {
   return {
     version: CONTENT_VERSION,
     modules: MODULES.map((m) => ({ id: m.id, title: m.title, stage: m.stage as ModuleDTO['stage'], summary: m.summary, why: m.why, next: m.next })),
-    objectives: OBJECTIVES.map((o): ObjectiveDTO => ({ id: o.id, module: o.module, title: o.title, kind: o.kind, prereqs: o.prereqs, competencies: o.competencies, what: o.what, why: o.why, next: o.next, hints: o.hints })),
+    objectives: OBJECTIVES.map((o): ObjectiveDTO => ({ id: o.id, module: o.module, title: o.title, kind: o.kind, prereqs: o.prereqs, genuine: o.genuine, gates: o.gates, related: o.related, competencies: o.competencies, what: o.what, why: o.why, next: o.next, hints: o.hints })),
     sequence: SEQUENCE,
     subSkills,
     errorPatterns: ERROR_PATTERNS.map((p) => ({ id: p.id, label: p.label, subSkill: p.subSkill, explanation: p.explain, question: p.question })),
-    activities: ACTIVITIES.map(activitySummary),
+    activities: published.map(catalogEntry),
     items: ITEMS.map(toItemDTO),
     challenges: CHALLENGES.map(activitySummary),
     challengeCategories: CHALLENGE_CATEGORIES,
+    dependencyModel: { version: MODEL_VERSION, gatesByDiagnosticFastTrack: GATES.satisfiedByDiagnosticFastTrack },
   }
 }

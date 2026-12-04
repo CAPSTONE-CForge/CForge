@@ -1,0 +1,33 @@
+PASS | served catalogue: 3.7-E4, 1.4-E5, 2.4-E5 released; 3.7-E1, 1.4-E3, 2.4-E3 not served | 222 activities served
+PASS | served catalogue: the four limited pools now hold at least 4 released practice activities, no ICV | {"1.1.declaration-parts":["1.1-E1","1.1-E3","1.1-M1","1.1-H2"],"1.4.void-result":["1.4-E1","1.4-E2","1.4-E5","1.7-M1"],"3.5.null-guard":["3.5-E1","3.5-E3","3.5-H5","3.7-M3"],"2.4.string-terminator":["2.4-E5","2.4-M3","2.7-M3","2.7-H2"],"1.5.local-scope":["1.5-E1","1.5-E2","1.5-E3","1.5-M1","1.5-M2","1.5-M3","1.5-H3","1.8-E1","1.8-E3","1.8-M2","1.8-M3"]}
+PASS | 1.5.local-scope pool: 1.8-E3 (shadowing defect) in, 1.8-E2 and 1.8-H1 out | ["1.5-E1","1.5-E2","1.5-E3","1.5-M1","1.5-M2","1.5-M3","1.5-H3","1.8-E1","1.8-E3","1.8-M2","1.8-M3"]
+PASS | unpublished 1.4-E3: evaluation refused by the server | 404 NOT_FOUND
+PASS | 1.4-E2: the void starter submitted unchanged is not a success | 0/0 tests, criteria 0/2
+PASS | 1.4-E2 reference: passed, 2/2 criteria; stamped content 2026.12.3, release initial-207-hard-selected-1-substituted-1 | {"software":"dev","engine":"engine-2026.12.6","content":"2026.12.3","release":"initial-207-hard-selected-1-substituted-1","model":"pdm-appendixB-2026.12-1","thresholds":"thresholds-2026.12-provisional-2"}
+PASS | 1.4-E5 value-returning version: every test passes, void-result criterion unmet: not a success (CAR 1/2) | 2/2 tests, criteria 1/2, diagnosis 1.4.void-result
+PASS | 1.4-E5 reference (final submission): passed, 2/2 | 2/2
+PASS | 1.8-E3 workaround keeping the shadowing declaration: tests pass, no-shadow unmet: not a success | 2/2 tests, criteria 3/4, diagnosis none
+PASS | 1.8-E3 reference: passed, all criteria | 4/4
+PASS | 1.8-E2 reference: passed (3 criteria: no dead code; uses params; returns) | 3/3
+PASS | 1.8-H1 (ICV task) before verification is offered: no hint, not open | 403 FORBIDDEN
+PASS | 1.8-H5 (Hard Task 1): one predefined Level 1 hint (rules); Level 2 and the AI tutor refused | 200 rules / 403 FORBIDDEN / tutor 403 FORBIDDEN
+PASS | 1.8-H5 after the hint: passed, guided (hintMax 1) | 6/6
+PASS | ICV 1.8 offered | {"fastTrack":false,"activities":[],"offeredAt":"2026-12-04T04:22:47.047Z"}
+PASS | 1.8-H1 (Hard Task 3, ICV): hint and AI tutor refused | 403 FORBIDDEN / 403 FORBIDDEN
+PASS | 1.8-H1 bypassing curve: tests pass, reuse criterion unmet: not a success | 4/4 tests, criteria 7/8, context verification
+PASS | 1.8-H1 reference (second submission, within 3): passed independently, all criteria | 8/8 verification
+PASS | gate: ICV 1.8 (both Hard, integrated) passed with the corrected 1.8-H1: Demonstrated | ["1.8-H1 false 7/8","1.8-H1 true 8/8","1.8-H3 true 7/7"]
+PASS | 3.7-E4 index-based alternative (&a[n / 2]): passed; the pointer-arithmetic criterion is supplementary | 1/2
+PASS | 3.7-M3 without the NULL guard: the NULL test fails, not a success | 3/4, criteria 1/2
+PASS | 3.7-M3 reference with the guard: passed | 4/4
+PASS | 2.4-E5 calling strlen: tests pass, requirement not met: not a success | 2/2, criteria 2/3
+PASS | 2.4-E5 pointer walk to the terminator (alternative): passed, all criteria | 3/3
+PASS | gate: ICV 1.4 (Hard Tasks 2 and 3), every criterion met (CAR 100%): Demonstrated | ["1.4-H5 2/2 verification","1.4-H3 2/2 verification"]
+PASS | gate: ICV 1.2 with every test and mandatory criterion met but CAR below 70%: not passed, stays Applying | {"car":["2/3","1/2"],"reason":"Independent Competency Verification for SO 1.2 Function Definition and Implementation was not passed this time (the activities were completed, but code accuracy on them was 60%, below the 70% needed). Targeted practice continues; verification is offered again after renewed independent evidence."}
+PASS | operational CAR (the app) is still computed for integrated objectives 1.8 and 3.7 | ["1.1:6/6","1.2:8/10","1.3:7/7","1.4:12/12","1.5:5/5","1.8:34/34","3.1:6/6","3.2:4/4","3.3:3/3","3.4:5/5","3.5:3/3","3.7:3/4","2.1:5/5","2.2:4/4","2.3:4/4","2.4:3/3"]
+INFO | repeated value-returning 1.4-E5: diagnoses 1.4.void-result, 1.4.void-result; misconceptions ["1.4 M_RET_VOID 1.4.void-result probable x2"]; remediation none
+PASS | RTA: misconception repeated, quick check confirmed: reinforcement cycle started | {"subSkill":"3.1.address-of","origin":"2.2-E1"}
+PASS | RTA: unseen check of the same sub-skill, solved independently: eligible, RTA 1/1 = 100%; the resumed 2.2-E1 is not a transfer | {"check":"2.2-E3","reasons":[null],"rta":{"n":1,"d":1,"pct":100}}
+PASS | exhausted pool: the student opened all 15 pool activities before the check | 201
+PASS | exhausted pool: check due, no unseen activity: RTA unavailable with the reason | {"remediationId":"rem-060a2cfb-699a-41eb-87da-9ba69091caf9","subSkill":"3.1.address-of","since":"2026-12-04T04:22:49.693Z","reason":"pool exhausted: no unseen released practice activity of the reinforced sub-skill is left, so this cycle cannot give an eligible transfer activity"}
+PASS | exhausted pool: the fallback check is listed, not counted; RTA Not available | {"reason":"pool exhausted: every released practice activity of the sub-skill had been seen before the check fell due","rta":{"d":0,"notCounted":1,"exhausted":1}}

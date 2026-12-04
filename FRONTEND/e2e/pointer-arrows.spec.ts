@@ -30,8 +30,8 @@ test('a pointer to a freed heap block is drawn dashed in red', async ({ page }) 
 
 test('a linked list in the heap and pointer parameters: every pointer has its arrow', async ({ page }) => {
   await registerNewStudent(page, 'Arrow Student')
-  await page.goto('/#/labs/pointers/aim')
-  await page.getByRole('button', { name: 'Edit the code freely' }).click()
+  // a student's own program runs in the activity workspace (laboratories run only their prepared programs, FR-PG-02)
+  await page.goto('/#/activity/1.1-M2')
   const code = `#include <stdio.h>
 #include <stdlib.h>
 struct Node { int value; struct Node *next; };
@@ -48,12 +48,8 @@ int main(void) {
     free(head);
     return 0;
 }`
-  const editor = page.locator('.cm-content').first()
-  await editor.click()
-  await page.keyboard.press('Control+A')
-  await page.keyboard.press('Delete')
-  await editor.fill(code)
-  await page.getByRole('button', { name: 'Run experiment' }).click()
+  await page.locator('.cm-content').first().fill(code)
+  await page.getByRole('button', { name: /Run & Visualize/ }).click()
   // step until swap() is running
   const swapFrame = page.getByTestId('active-frame').filter({ hasText: 'swap()' })
   for (let i = 0; i < 30 && !(await swapFrame.count()); i++) await page.getByRole('button', { name: 'Next step' }).first().click()

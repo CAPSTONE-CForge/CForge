@@ -41,6 +41,10 @@ export function lex(src: string): Tok[] {
       let j = i
       while (j < n && src[j] !== '\n') j++
       const text = src.slice(i, j)
+      // FR-EXE-03: name the unsupported construct instead of failing later with an unrelated error
+      if (/^#\s*include\s*"/.test(text)) throw new CompileError('E_UNSUPPORTED', 'Multiple source files (#include "…") are not supported by the CForge simulator. Keep all your code in this one file.', line)
+      if (/^#\s*include\s*<\s*(pthread|threads)\.h\s*>/.test(text)) throw new CompileError('E_UNSUPPORTED', 'Threads are not supported by the CForge simulator. Programs here run on a single thread.', line)
+      if (/^#\s*include\s*<\s*stdarg\.h\s*>/.test(text)) throw new CompileError('E_UNSUPPORTED', 'Variadic functions (stdarg.h) are not supported by the CForge simulator. Give the function a fixed list of parameters.', line)
       const m = /^#\s*define\s+([A-Za-z_]\w*)\s+(.*)$/.exec(text)
       if (m) {
         const body = lex(m[2])
@@ -64,6 +68,8 @@ export function lex(src: string): Tok[] {
       let j = i
       while (j < n && /\w/.test(src[j])) j++
       const w = src.slice(i, j)
+      if (w === 'asm' || w === '__asm__' || w === '__asm') throw new CompileError('E_UNSUPPORTED', 'Inline assembly (asm) is not supported by the CForge simulator. Write the operation in C.', line)
+      if (/^(pthread|thrd|mtx|cnd)_\w+$/.test(w)) throw new CompileError('E_UNSUPPORTED', `Threads ('${w}') are not supported by the CForge simulator. Programs here run on a single thread.`, line)
       push({ t: KW.has(w) ? 'kw' : 'id', v: w, line })
       i = j
       continue
@@ -262,6 +268,7 @@ export class Parser {
               const fb = this.parseBaseType()
               do {
                 const fd = this.parseDeclarator(fb)
+                if (this.is(':')) throw new CompileError('E_UNSUPPORTED', `Bit-fields ('${fd.name} : width') are not supported by the CForge simulator. Use an ordinary int field.`, this.peek().line)
                 fields.push({ name: fd.name!, t: fd.t })
               } while (this.accept(','))
               this.expect(';', 'after struct field')
@@ -330,7 +337,7 @@ export class Parser {
     if (this.accept(')')) return ps
     if (this.is('void') && this.is(')', 1)) { this.i += 2; return ps }
     do {
-      if (this.is('...')) { this.i++; continue }
+      if (this.is('...')) throw new CompileError('E_UNSUPPORTED', 'Variadic functions (a parameter list ending in ...) are not supported by the CForge simulator. Give the function a fixed list of parameters.', this.peek().line)
       const b = this.parseBaseType()
       const d = this.parseDeclarator(b, true)
       let t = d.t

@@ -1,0 +1,62 @@
+PASS | learning before the assessment: an attempt is graded | 201 passed=true
+PASS | learning before the assessment: a hint is allowed | 200 rules
+PASS | no session before the researcher authorizes one | {"provisioned":true,"session":null}
+PASS | starting without an authorized session: 404 NO_FORMAL_SESSION | 404 NO_FORMAL_SESSION
+PASS | tasks without a session: refused | 404
+PASS | a session that has not opened yet cannot start | 409 FORMAL_SESSION_NOT_YET_OPEN
+PASS | an expired session cannot start | 409 FORMAL_SESSION_EXPIRED
+PASS | pre: authorized session visible with its restrictions (incl. no voice-over) | {"status":"authorized","form":"FIXTURE-A"}
+PASS | pre: started | 200
+PASS | pre: POST /tutor/hints refused during the session | 403 FORMAL_ASSESSMENT_ACTIVE
+PASS | pre: POST /tutor/ask refused during the session | 403 FORMAL_ASSESSMENT_ACTIVE
+PASS | pre: POST /evaluations refused during the session | 403 FORMAL_ASSESSMENT_ACTIVE
+PASS | pre: POST /progress/events (assist narration) refused during the session | 403 FORMAL_ASSESSMENT_ACTIVE
+PASS | pre: POST /progress/events (lab_run) refused during the session | 403 FORMAL_ASSESSMENT_ACTIVE
+PASS | pre: DELETE /progress refused during the session | 403 FORMAL_ASSESSMENT_ACTIVE
+PASS | pre: tasks served without hints, reference solutions (the tracing program is the task itself) or hidden tests | {"tasks":4,"leaks":0,"hiddenLeaks":0}
+PASS | pre: a wrong submission is recorded; the student sees compiler/runtime messages only (no score, tests or diagnosis) | ["compiled","diagnostics","taskId","submissionNo","recorded"]
+PASS | pre: submission recorded (FX-A-1, no 1) | 200
+PASS | pre: the same request repeated (network retry) is not recorded twice | {"taskId":"FX-A-1","submissionNo":1,"recorded":true,"replay":true}
+PASS | pre: submission recorded (FX-A-2, no 2) | 200
+PASS | pre: submission recorded (FX-A-3, no 1) | 200
+PASS | pre: submission recorded (FX-A-4, no 1) | 200
+PASS | pre: a task that is not on the form is refused | 404 NOT_FOUND
+PASS | pre: finished | 200
+PASS | pre: a completed session cannot be started again | 404 NO_FORMAL_SESSION
+PASS | pre: no submission after finishing | 404
+PASS | pre: records graded server-side: the wrong attempt below full score, every final correct attempt at full score; form version stored | ["FX-A-1#1 1/1","FX-A-2#1 0/1","FX-A-2#2 1/1","FX-A-3#1 4/4","FX-A-4#1 3/3"]
+PASS | post: authorized session visible with its restrictions (incl. no voice-over) | {"status":"authorized","form":"FIXTURE-B"}
+PASS | post: started | 200
+PASS | post: POST /tutor/hints refused during the session | 403 FORMAL_ASSESSMENT_ACTIVE
+PASS | post: POST /tutor/ask refused during the session | 403 FORMAL_ASSESSMENT_ACTIVE
+PASS | post: POST /evaluations refused during the session | 403 FORMAL_ASSESSMENT_ACTIVE
+PASS | post: POST /progress/events (assist narration) refused during the session | 403 FORMAL_ASSESSMENT_ACTIVE
+PASS | post: POST /progress/events (lab_run) refused during the session | 403 FORMAL_ASSESSMENT_ACTIVE
+PASS | post: DELETE /progress refused during the session | 403 FORMAL_ASSESSMENT_ACTIVE
+PASS | post: tasks served without hints, reference solutions (the tracing program is the task itself) or hidden tests | {"tasks":4,"leaks":0,"hiddenLeaks":0}
+PASS | post: a wrong submission is recorded; the student sees compiler/runtime messages only (no score, tests or diagnosis) | ["compiled","diagnostics","taskId","submissionNo","recorded"]
+PASS | post: submission recorded (FX-B-1, no 1) | 200
+PASS | post: the same request repeated (network retry) is not recorded twice | {"taskId":"FX-B-1","submissionNo":1,"recorded":true,"replay":true}
+PASS | post: submission recorded (FX-B-2, no 2) | 200
+PASS | post: submission recorded (FX-B-3, no 1) | 200
+PASS | post: submission recorded (FX-B-4, no 1) | 200
+PASS | post: a task that is not on the form is refused | 404 NOT_FOUND
+PASS | post: finished | 200
+PASS | post: a completed session cannot be started again | 404 NO_FORMAL_SESSION
+PASS | post: no submission after finishing | 404
+PASS | post: records graded server-side: the wrong attempt below full score, every final correct attempt at full score; form version stored | ["FX-B-1#1 1/1","FX-B-2#1 0/1","FX-B-2#2 1/1","FX-B-3#1 4/4","FX-B-4#1 3/3"]
+PASS | the learner model is unchanged by both assessments (no operational event recorded) | 2 -> 2
+PASS | no formal submission appears in the learning event log | 0
+INFO | duplicate open formal sessions for one student: refused: duplicate key value violates unique constraint "formal_sessions_one_per_phase"
+PASS | learning-progress reset after both assessments | 204
+PASS | formal records and sessions byte-identical after the reset | 
+PASS | AI interaction records kept after the reset | 1
+PASS | earlier learning events kept as historical (a reset record is added) | 2 -> 3
+PASS | the student is served only the reset record: the learner model starts over | ["progress_reset"]
+PASS | formal records are append-only (update and delete refused by the trigger) | formal assessment records are append-only
+PASS | AI interaction records are append-only (update refused by the trigger) | AI interaction records are append-only
+PASS | extraction ran in a read-only transaction (9 queries) | ["1:508/3","2:0/0","3:447/1","4:0/0","5:9/2","6:30/10","7:7/1","8:42/1","9:5/0"]
+PASS | query 1: this student’s events categorised historical / active around the reset | ["attempt:historical","assist:historical","progress_reset:active"]
+PASS | extraction exports no email address, password hash or token hash | 
+PASS | extraction includes the formal sessions and records (own queries) | ["5:2","6:10"]
+PASS | the synthetic-account list (exclusion query) includes this test student | 8: 42 ids

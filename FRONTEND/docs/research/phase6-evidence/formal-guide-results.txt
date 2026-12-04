@@ -1,0 +1,38 @@
+Phase 6 completion §6: formal researcher workflow (FORMAL_RESEARCHER_GUIDE.md) on the isolated stack, 2026-12-04T05:52:40.264Z
+Statements run verbatim from supabase/extraction/formal_researcher_queries.sql (placeholders filled; F6/F7 also run with the synthetic exclusion removed, test-only).
+Synthetic accounts and technical fixture forms only.
+
+PASS | F1: the registered address (any case, stray spaces) finds exactly one account; synthetic flagged | {"rows":1,"verified":true,"synthetic":true}
+PASS | F1: an address with no account returns no row | 0
+PASS | F2: pre-test session authorized, its id returned | 
+PASS | F2: a second live pre-test authorization for the same student is refused | duplicate key value violates unique constraint "formal_sessions_one_per_phase"
+PASS | F3: the session shows as authorized, unused | ["pre authorized"]
+PASS | B (not authorized) sees no session | {"provisioned":true,"session":null}
+PASS | B cannot start an assessment: 404 NO_FORMAL_SESSION | 404 NO_FORMAL_SESSION
+PASS | B cannot submit to a form task | 404
+PASS | no session token: 401 | 401
+PASS | F3: a future window shows as not_yet_open | not_yet_open
+PASS | C cannot start before the window | 409 FORMAL_SESSION_NOT_YET_OPEN
+PASS | F3: a window that has ended shows as expired | expired
+PASS | D cannot start after the window | 409 FORMAL_SESSION_EXPIRED
+PASS | F4: unused authorizations listed with their state | ["expired_unused","open_unused","not_yet_open"]
+PASS | F5: voiding without a reason is refused | give a reason for voiding formal session efdce80a-536d-449b-bfc7-354c0
+PASS | F5: a wrong session id raises an error (nothing silently ignored) | formal session de80ce69-7e81-4177-9c28-7b00eb2f66d7 was not voided: it
+PASS | F5: an unused authorization is revoked; reason kept in notes | ok void
+PASS | after revocation the student has no session | {"provisioned":true,"session":null}
+PASS | F5: voiding an already void session raises an error | formal session efdce80a-536d-449b-bfc7-354c02de4db5 was not voided: it
+PASS | F2 after F5: the same phase can be authorized again | 
+PASS | F5: an expired unused authorization can be revoked | ok
+PASS | A starts the authorized pre-test | 200
+PASS | F3: in progress, form version recorded at start | in_progress fixture-1
+PASS | A finishes the pre-test | 200
+PASS | F5: a completed session cannot be voided | formal session 53e06fb7-0a77-4a3c-bf63-146134811332 was not voided: it
+PASS | F6 (research): the synthetic account’s completed session is excluded | 0 research rows
+PASS | F6 (test-only, synthetic included): the completed session with all its submissions | {"phase":"pre","submissions":5}
+PASS | F7 (test-only): one row per task, scored on its last submission; task 2 shows both submissions | ["FX-A-1 #1/1 1/1","FX-A-2 #2/2 1/1","FX-A-3 #1/1 4/4","FX-A-4 #1/1 3/3"]
+PASS | F7: the export carries the CForge UUID only (no address, name or token): mapping to participant codes happens outside CForge | student_id,session_id,phase,form_id,form_version,task_id,last_submission_no,submissions,score_satisfied,score_applicable,last_received_at
+PASS | F7 (research): synthetic sessions excluded | 0 research rows
+PASS | every submission stays in the records table for audit (append-only) | 5
+PASS | the formal records never entered the learning event log | 0
+
+32 passed, 0 failed

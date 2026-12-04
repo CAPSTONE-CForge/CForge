@@ -78,11 +78,11 @@ export function allowedSkills(o: ObjectiveId): Set<SubSkillId> {
   const obj = OBJ[o]
   const objs = new Set<ObjectiveId>([o])
   if (obj.kind === 'integrated') {
-    const walk = (x: ObjectiveId) => { for (const p of OBJ[x].prereqs) if (!objs.has(p)) { objs.add(p); walk(p) } }
+    const walk = (x: ObjectiveId) => { for (const p of OBJ[x].related) if (!objs.has(p)) { objs.add(p); walk(p) } }
     walk(o)
   } else {
     // technical objectives may also use direct prerequisites' sub-skills (e.g. 2.2 builds on 3.1 and 1.4)
-    for (const p of obj.prereqs) objs.add(p)
+    for (const p of obj.related) objs.add(p)
   }
   return new Set(Object.values(SUBSKILL).filter((s) => objs.has(s.objective)).map((s) => s.id))
 }
@@ -115,7 +115,7 @@ function testTags(a: Activity, t: Test, base: SubSkillId[], allowed: Set<SubSkil
 export function allowedFor(a: Pick<Activity, 'so' | 'challenge'>): Set<SubSkillId> {
   if (!a.challenge) return allowedSkills(a.so)
   const objs = new Set<ObjectiveId>()
-  const walk = (x: ObjectiveId) => { if (objs.has(x)) return; objs.add(x); for (const p of OBJ[x].prereqs) walk(p) }
+  const walk = (x: ObjectiveId) => { if (objs.has(x)) return; objs.add(x); for (const p of OBJ[x].related) walk(p) }
   for (const o of [...a.challenge.requires, ...a.challenge.recommended]) walk(o)
   return new Set(Object.values(SUBSKILL).filter((s) => objs.has(s.objective)).map((s) => s.id))
 }

@@ -151,7 +151,7 @@ export function ObjectivePage({ so }: { so: ObjectiveId }) {
             <p className="text-[15px] text-ink-muted">{obj.next}</p>
             <div className="text-sm font-medium">Needs first</div>
             {obj.prereqs.length
-              ? <ul className="space-y-1.5">{obj.prereqs.map((p) => <li key={p} className="flex flex-wrap items-center justify-between gap-2 text-sm"><Link to={`/so/${p}`} className="hover:underline">SO {p}</Link><StatusPill status={statusOf(model, p)} /></li>)}</ul>
+              ? <ul className="space-y-1.5">{obj.prereqs.map((p) => <li key={p} className="flex flex-wrap items-center justify-between gap-2 text-sm"><Link to={`/so/${p}`} className="hover:underline">SO {p}{obj.gates?.includes(p) ? <span className="text-ink-muted"> · sequencing gate</span> : null}</Link><StatusPill status={statusOf(model, p)} /></li>)}</ul>
               : <p className="text-sm text-ink-muted">Nothing. This is a starting skill.</p>}
           </div>
         </div>
@@ -182,7 +182,7 @@ export function ObjectivePage({ so }: { so: ObjectiveId }) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Panel title="Activities" aside={<span className="text-sm text-ink-muted">5 Easy · 5 Medium · 5 Hard</span>}>
           <div className="border-b border-line px-5 pt-3">
-            <Tabs value={tab} onChange={setTab} tabs={(['easy', 'medium', 'hard'] as Difficulty[]).map((d) => ({ id: d, label: <span className="capitalize">{d} ({(content.byObjective[so] ?? []).filter((a) => a.difficulty === d && model.passedActivities.has(a.id)).length}/5)</span> }))} />
+            <Tabs value={tab} onChange={setTab} tabs={(['easy', 'medium', 'hard'] as Difficulty[]).map((d) => ({ id: d, label: <span className="capitalize">{d} ({(content.byObjective[so] ?? []).filter((a) => a.difficulty === d && model.passedActivities.has(a.id)).length}/{(content.byObjective[so] ?? []).filter((a) => a.difficulty === d).length})</span> }))} />
           </div>
           <ul className="divide-y divide-line">
             {list.map((a) => {

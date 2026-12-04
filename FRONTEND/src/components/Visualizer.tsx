@@ -2,12 +2,13 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import * as Toggle from '@radix-ui/react-toggle'
 import * as Popover from '@radix-ui/react-popover'
 import type { Snapshot, VarView } from '../engine/c/interpreter'
-import { stepSpeech, type StepExplanation } from '../engine/c/explain'
+import { shortStepSpeech, stepSpeech, type StepExplanation } from '../engine/c/explain'
 import { hex } from '../engine/c/interpreter'
 import { saveSettings, useApp } from '../state/store'
 import { Icon, type IconName } from './icons'
 import { Tip } from './primitives'
 import { pauseSpeech, resumeSpeech, speak, stopSpeech } from './speech'
+import { notePlayback, noteRun, noteStep } from '../state/visitStats'
 
 /** The longest a narration may take before playback moves on anyway (some browsers never report the end). */
 const narrationLimitMs = (text: string, rate: number) => 4000 + (text.length * 110) / Math.max(rate, 0.1)
@@ -342,8 +343,12 @@ function IconButton({ label, icon, onClick, disabled }: { label: string; icon: I
 }
 
 /** flow: let the page carry the scroll (no inner scroll area for the call stack). heap: show the heap column (default on). */
-/** `activityId`: narration on an activity is recorded as assistance (laboratories pass none). */
-export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render, activityId }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode; activityId?: string }) {
+/** `activityId`: narration on an activity is recorded as assistance (laboratories pass none). `statsKey`: where this visit's
+ *  steps viewed and playback are counted (defaults to the activity; laboratories pass their own, D29). `narration`: the
+ *  voice-over reads the detailed explanation (Easy, laboratories) or the short one (Medium, D8); the written explanation
+ *  on screen is always the detailed one. */
+export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render, activityId, statsKey, narration = 'detailed' }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode; activityId?: string; statsKey?: string; narration?: 'detailed' | 'short' }) {
+  const stats = statsKey ?? activityId
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
   const [narrOpen, setNarrOpen] = useState(false)
@@ -355,13 +360,19 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
   const last = snaps.length - 1
   const cur = Math.min(step, last)
   const snap = snaps[cur]
-  const narrationText = snap ? stepSpeech(snaps, cur) : ''
+  const writtenText = snap ? stepSpeech(snaps, cur) : ''
+  const narrationText = snap && narration === 'short' ? shortStepSpeech(snaps, cur) : writtenText
 
   // ---- playback. The voice-over speaks only while playing: a new run (Run & Visualize) starts paused, and nothing is read
   // until Play. The code line, the memory view and the explanation stay on a step until its explanation has been read
   // to the end (or, without voice, for its reading time). Pause holds the voice and the step together; Play continues both.
   /** The step whose explanation was read to the end on this visit of it. */
   const [spokenStep, setSpokenStep] = useState(-1)
+  /** The speech engine failed: playback stopped on this step instead of moving on (cleared by Play). */
+  const [voiceFailed, setVoiceFailed] = useState(false)
+  // FR-VIS-08 / FR-VO-08: steps viewed and playback on this visit, sent when the student leaves the activity
+  useEffect(() => { if (stats) noteRun(stats, snaps) }, [stats, snaps])
+  useEffect(() => { if (stats && snaps.length) noteStep(stats, cur) }, [stats, snaps, cur])
   // a new run starts paused; moving to another step forgets that the previous one was explained (set during render)
   const [seen, setSeen] = useState({ snaps, step: cur })
   if (seen.snaps !== snaps || seen.step !== cur) {
@@ -386,8 +397,14 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
     speak(narrationText, activityId, () => {
       if (reading.current === at) reading.current = null
       if (stepNow.current === at) setSpokenStep(at)
+      if (stats) notePlayback(stats, 'narratedStep')
+    }, () => {
+      if (reading.current === at) reading.current = null
+      setPlaying(false)
+      setVoiceFailed(true)
+      if (stats) notePlayback(stats, 'speechError')
     })
-  }, [playing, voice, cur, spokenStep, snap, narrationText, activityId])
+  }, [playing, voice, cur, spokenStep, snap, narrationText, activityId, stats])
   /** Without voice: what is left of the current step's reading time when Pause was pressed. */
   const clock = useRef<{ step: number; left: number } | null>(null)
   // moving on: after the explanation (and a short pause), or after the reading time without voice
@@ -400,19 +417,22 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
       const t = setTimeout(moveOn, spokenStep === cur ? 400 / speed : narrationLimitMs(narrationText, rate))
       return () => clearTimeout(t)
     }
-    const left = clock.current?.step === cur ? clock.current.left : readingMs(narrationText) / speed
+    // without voice the student reads the written (detailed) explanation, so its reading time decides
+    const left = clock.current?.step === cur ? clock.current.left : readingMs(writtenText) / speed
     const started = performance.now()
     const t = setTimeout(() => { clock.current = null; moveOn() }, left)
     return () => { clearTimeout(t); clock.current = { step: cur, left: Math.max(0, left - (performance.now() - started)) } }
-  }, [playing, cur, last, speed, voice, spokenStep, narrationText, rate, setStep])
+  }, [playing, cur, last, speed, voice, spokenStep, narrationText, writtenText, rate, setStep])
   useEffect(() => () => stopSpeech(), [])
   /** Play from the start: forget what was read, then read step 1. */
-  const replay = () => { stopSpeech(); reading.current = null; clock.current = null; setSpokenStep(-1); setStep(0); setPlaying(true) }
+  const replay = () => { stopSpeech(); reading.current = null; clock.current = null; setSpokenStep(-1); setVoiceFailed(false); setStep(0); setPlaying(true); if (stats) notePlayback(stats, 'replay') }
+  const play = () => { setVoiceFailed(false); setPlaying(true); if (stats) notePlayback(stats, 'play') }
+  const pause = () => { setPlaying(false); if (stats) notePlayback(stats, 'pause') }
   if (!snap) return <div className="text-sm text-ink-muted">Run your code to see the execution.</div>
   const isError = snap.kind === 'error'
   const playBtn = (
     <Tip label={playing ? 'Pause' : 'Play'} side="bottom">
-      <button className="btn btn-outline btn-sm w-8 px-0" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (playing) setPlaying(false); else if (cur >= last && (spokenStep === cur || !voice)) replay(); else setPlaying(true) }}><Icon name={playing ? 'pause' : 'play'} size={16} /></button>
+      <button className="btn btn-outline btn-sm w-8 px-0" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (playing) pause(); else if (cur >= last && (spokenStep === cur || !voice)) replay(); else play() }}><Icon name={playing ? 'pause' : 'play'} size={16} /></button>
     </Tip>
   )
   const speedSel = (
@@ -509,6 +529,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
   const memoryEl = (
     <>
       {truncated && <div className="text-sm text-warn">Only the first {snaps.length} steps are recorded for display.</div>}
+      {voiceFailed && <div role="status" data-testid="voice-failed" className="text-sm text-warn">The voice-over stopped because the browser could not read this step aloud. The explanation is on screen; press Play to try again.</div>}
       <div className={flow ? '' : 'scroll-thin min-h-[15rem] flex-1 overflow-auto pr-1'}><MemoryView snap={snap} prev={step > 0 ? snaps[Math.min(step, snaps.length - 1) - 1] : undefined} heap={heap} /></div>
       <div>
         <div className="mb-1 text-sm font-medium text-ink-muted">Console output</div>

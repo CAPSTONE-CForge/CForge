@@ -52,7 +52,7 @@ describe('prerequisite already applied independently', () => {
     expect(m.decisions.at(-1)).toMatchObject({ kind: 'continue_practice', subSkill: '3.1.address-of' })
   })
   it('attempts on other objectives neither escalate nor use up the watch', () => {
-    const m = model([...applied31(), attempt('2.2-E1', false, '3.1.address-of'), attempt('1.6-E3', true), attempt('1.6-E4', true), attempt('2.2-E1', false, '3.1.address-of')])
+    const m = model([...applied31(), attempt('2.2-E1', false, '3.1.address-of'), attempt('1.6-E2', true), attempt('1.6-E3', true), attempt('2.2-E1', false, '3.1.address-of')])
     expect(m.remediation?.subSkill).toBe('3.1.address-of')
   })
 })

@@ -15,6 +15,7 @@ type Session = {
   held: boolean
   rate: number
   onDone?: () => void
+  onError?: () => void
 }
 
 let session: Session | null = null
@@ -50,13 +51,21 @@ function sayCurrent(se: Session) {
     else { se.state = 'done'; session = null; se.onDone?.() }
   }
   u.onend = next
-  u.onerror = next
+  // a failed sentence ends the voice-over here: playback must not skip ahead past an explanation nobody heard
+  // (our own pause and stop change the state first, so their cancellations never arrive here)
+  u.onerror = () => {
+    if (se !== session || se.state !== 'speaking') return
+    se.state = 'done'
+    session = null
+    se.onError?.()
+  }
   s.speak(u)
 }
 
 /** Reads text aloud when voice-over is on. With `activityId`, the narration is recorded: it makes the try guided.
- *  `onDone` runs once when the whole text has been read (or at once if nothing can be read). */
-export function speak(text: string, activityId?: string, onDone?: () => void) {
+ *  `onDone` runs once when the whole text has been read (or at once if nothing can be read); `onError` instead, when
+ *  the speech engine reports a failure part-way (the rest is not read). */
+export function speak(text: string, activityId?: string, onDone?: () => void, onError?: () => void) {
   const v = getState().settings.voice
   const s = synth()
   stopSpeech()
@@ -64,7 +73,7 @@ export function speak(text: string, activityId?: string, onDone?: () => void) {
   if (!v.enabled || !s || !parts.length) { onDone?.(); return }
   try {
     hush(s)
-    session = { id: ++seq, sentences: parts, i: 0, from: 0, state: 'speaking', held: false, rate: v.rate, onDone }
+    session = { id: ++seq, sentences: parts, i: 0, from: 0, state: 'speaking', held: false, rate: v.rate, onDone, onError }
     sayCurrent(session)
     if (activityId) noteAssist(activityId, 'narration')
   } catch { session = null; onDone?.() /* speech not available */ }

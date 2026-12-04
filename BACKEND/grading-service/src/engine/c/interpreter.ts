@@ -4,6 +4,7 @@
 import type { CType, DeclItem, Diag, Expr, FuncDecl, Stmt } from './ast'
 import { isArith, isFloatT, typeStr } from './ast'
 import { CompileError, parse, sizeOfStatic, alignStatic, type Program } from './parser'
+import { explainStep, type StepExplanation, type StepFacts, type VarInfo } from './explain'
 
 export class RuntimeErr extends Error {
   code: string
@@ -42,6 +43,8 @@ export type Snapshot = {
   heap: HeapView[]
   out: string
   kind: 'stmt' | 'enter' | 'return' | 'cond' | 'error' | 'end'
+  /** What this step does, why, how it works and its effect (the visualizer shows it and the voice-over reads it). */
+  explain?: StepExplanation
 }
 /** Structured execution events (always collected, even without snapshots). Used to compare a student's
  *  run with the reference run step by step (trace-divergence diagnosis). */
@@ -60,6 +63,8 @@ export type RunResult = {
   output: string
   snapshots: Snapshot[]
   truncated: boolean
+  /** FR-EXE-09: the execution exceeded the step limit (reported as a probable infinite loop). */
+  timedOut?: boolean
   exitCode?: number
   leaks: number
   trace: TraceEvent[]
@@ -69,7 +74,9 @@ const GARBAGE_PTR = 0xcccccccc
 const GARBAGE_INT = -858993460
 const STACK_TOP = 0x7ffe0000
 const HEAP_BASE = 0x5000
-const HEAP_LIMIT = 0x45000
+const HEAP_LIMIT = 0x45000 // 256 KiB of simulated heap; beyond it malloc, calloc and realloc return NULL (decision D9)
+/** Decision D9: the most characters one execution may print; past it the run stops with E_OUTPUT_LIMIT. */
+export const OUTPUT_LIMIT = 10_000
 const GLOBAL_BASE = 0x1000
 const STR_BASE = 0x2400
 const CODE_BASE = 0x0400
@@ -85,6 +92,8 @@ class ReturnSig { val?: Val; constructor(v?: Val) { this.val = v } }
 class BreakSig {}
 class ContSig {}
 
+/** FR-EXE-03: file input/output names, reported as unsupported when the program uses them without declaring them itself. */
+const FILE_IO = new Set(['FILE', 'fopen', 'freopen', 'fclose', 'fprintf', 'fscanf', 'fread', 'fwrite', 'fseek', 'ftell', 'rewind', 'feof', 'ferror', 'fgetc', 'fputc', 'fgets', 'fputs', 'getc', 'putc', 'tmpfile', 'stderr'])
 const BUILTINS = new Set([
   'printf', 'puts', 'putchar', 'malloc', 'calloc', 'realloc', 'free', 'strlen', 'strcpy', 'strncpy', 'strcmp', 'strcat',
   'abs', 'toupper', 'tolower', 'isdigit', 'isalpha', 'isupper', 'islower', 'isspace', 'sqrt', 'pow', 'fabs', 'exit', 'scanf', 'getchar', 'memset',
@@ -92,6 +101,27 @@ const BUILTINS = new Set([
 
 export function hex(a: number) {
   return '0x' + a.toString(16).padStart(4, '0')
+}
+
+/** C's %e: d.dddddde±XX, the exponent with at least two digits (JavaScript writes e+4). */
+export function cExp(v: number, prec: number): string {
+  if (!Number.isFinite(v)) return String(v)
+  return v.toExponential(prec).replace(/e([+-])(\d)$/, 'e$10$2')
+}
+
+/** C's %g: precision P (0 counts as 1) significant digits; %e style when the exponent X is below -4 or at least P,
+ *  otherwise %f style with P-1-X decimals; trailing zeros (and a trailing point) removed (GCC comparison, B6-19). */
+export function cGeneral(v: number, prec: number): string {
+  if (!Number.isFinite(v)) return String(v)
+  const p = prec === 0 ? 1 : prec
+  if (v === 0) return Object.is(v, -0) ? '-0' : '0'
+  const x = Number(v.toExponential(p - 1).split('e')[1])
+  const trim = (s: string) => (s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s)
+  if (x < -4 || x >= p) {
+    const [m, e] = cExp(v, p - 1).split('e')
+    return `${trim(m)}e${e}`
+  }
+  return trim(v.toFixed(p - 1 - x))
 }
 
 function fmtNum(t: CType, v: number) {
@@ -123,6 +153,8 @@ export function runC(src: string, opts: RunOptions = {}): RunResult {
     }
     throw e
   }
+  // an unsupported construct makes the other messages noise (for example FILE and fopen both "undeclared")
+  if (res.compileErrors.some((d) => d.code === 'E_UNSUPPORTED')) res.compileErrors = res.compileErrors.filter((d) => d.code === 'E_UNSUPPORTED')
   if (res.compileErrors.length) return res
   const m = new Machine(prog, res, opts)
   m.run()
@@ -162,6 +194,10 @@ function staticChecks(p: Program, res: RunResult) {
       if (!e) return
       switch (e.k) {
         case 'id':
+          if (!declared(e.name) && FILE_IO.has(e.name)) {
+            if (!res.compileErrors.some((d) => d.code === 'E_UNSUPPORTED')) res.compileErrors.push({ code: 'E_UNSUPPORTED', msg: `File input/output ('${e.name}') is not supported by the CForge simulator. Read with scanf or getchar and write with printf.`, line: e.line, severity: 'error' })
+            return
+          }
           if (!declared(e.name)) {
             const owner = [...p.funcs.values()].find((f) => f !== fd && f.body && containsDecl(f.body, e.name, f))
             res.compileErrors.push({
@@ -239,10 +275,16 @@ class Machine {
   frameSeq = 1
   heapSeq = 1
   steps = 0
+  /** Pointee type of the variable a malloc result is being stored into (declaration or assignment), when known. */
+  allocTarget?: CType
   maxSteps: number
   maxSnaps: number
   record: boolean
   events: string[] = []
+  /** Trace events before this index belong to earlier steps. */
+  traceMark = 0
+  /** Each variable's value as the previous step left it (the "before" of the next explanation). */
+  beforeVals = new Map<Binding, string>()
   prevDisplay = new Map<number, string>()
   warnedUninit = new Set<number>()
   curLine = 0
@@ -438,7 +480,13 @@ class Machine {
       return
     }
     if (t.k === 'arr') throw new CompileError('E_INIT', `arrays must be initialized with { ... }`, init.line)
-    this.initStore({ addr: b.addr, t, isConst: false, name: b.name }, init)
+    this.withAllocTarget(t, () => this.initStore({ addr: b.addr, t, isConst: false, name: b.name }, init))
+  }
+  /** Runs f with the pointee of t as the allocation target (so malloc can tell char buffers from element arrays). */
+  withAllocTarget<R>(t: CType, f: () => R): R {
+    const prev = this.allocTarget
+    this.allocTarget = t.k === 'ptr' ? t.to : undefined
+    try { return f() } finally { this.allocTarget = prev }
   }
   initList(addr: number, t: CType, init: Expr & { k: 'init' }) {
     if (t.k === 'arr') {
@@ -572,14 +620,15 @@ class Machine {
         res.leaks = leaked.reduce((a, r) => a + r.size, 0)
         res.warnings.push({ code: 'W_LEAK', msg: `memory leak: ${leaked.length} heap block(s), ${res.leaks} bytes, were never released with free()`, line: this.p.funcs.get('main')!.body!.endLine, severity: 'warning' })
       }
-      this.snap('end', this.p.funcs.get('main')!.body!.endLine, ['Program finished' + (leaked.length ? ` — ${leaked.length} heap block(s) were never freed (leak)` : '')])
+      this.snap('end', this.p.funcs.get('main')!.body!.endLine, ['Program finished' + (leaked.length ? ` — ${leaked.length} heap block(s) were never freed (leak)` : '')], { leaks: leaked.length })
       res.ok = true
     } catch (e) {
       if (e instanceof RuntimeErr) {
         res.runtimeError = { code: e.code, msg: e.message, line: e.line, severity: 'runtime' }
+        if (e.code === 'E_STEP_LIMIT') res.timedOut = true
         if (!(e as RuntimeErr & { snapped?: boolean }).snapped) {
           this.events.push('Error: ' + e.message)
-          this.snap('error', e.line)
+          this.snap('error', e.line, undefined, { error: e.message })
         }
       } else if (e instanceof CompileError) {
         res.compileErrors.push({ code: e.code, msg: e.message, line: e.line, severity: 'error' })
@@ -595,11 +644,21 @@ class Machine {
     res.output = this.out
   }
 
+  /** Console output, capped at OUTPUT_LIMIT characters (D9). */
+  write(s: string, line: number) {
+    if (this.out.length + s.length > OUTPUT_LIMIT) {
+      this.out += s.slice(0, OUTPUT_LIMIT - this.out.length)
+      throw new RuntimeErr('E_OUTPUT_LIMIT', `output limit reached — the program printed more than ${OUTPUT_LIMIT.toLocaleString('en-US')} characters, so it was stopped. Check for a loop that prints more than it should.`, line)
+    }
+    this.out += s
+  }
+
   tick() {
     if (++this.steps > this.maxSteps) throw new RuntimeErr('E_STEP_LIMIT', 'execution limit reached — the program may contain an infinite loop', this.curLine)
   }
 
-  snap(kind: Snapshot['kind'], line: number, extra?: string[]) {
+  /** `start`: variable values when the statement began (its "before"); otherwise the values the previous step left. */
+  snap(kind: Snapshot['kind'], line: number, extra?: string[], ctx: Partial<StepFacts> = {}, start?: Map<Binding, string>) {
     const narration = extra ? [...this.events, ...extra] : this.events
     this.events = []
     if (!this.record) return
@@ -620,7 +679,66 @@ class Machine {
         return { addr: r.base, size: r.size, alive: r.alive, label: `#${r.label}`, elemType: r.elem ? typeStr(r.elem) : undefined, cells }
       })
     this.prevDisplay = new Map([...this.prevDisplay, ...disp])
-    this.res.snapshots.push({ step: this.res.snapshots.length, line, fn: this.frame?.fn.name ?? 'main', narration, frames, globals, heap, out: this.out, kind })
+    let explain: StepExplanation | undefined
+    try { explain = explainStep(this.stepFacts(kind, ctx, start ?? this.beforeVals)) } catch { explain = undefined } // an explanation never stops a run
+    this.beforeVals = this.captureVals()
+    this.res.snapshots.push({ step: this.res.snapshots.length, line, fn: this.frame?.fn.name ?? 'main', narration, frames, globals, heap, out: this.out, kind, explain })
+  }
+
+  // ---- facts for the step explanation (src/engine/c/explain.ts)
+  stepFacts(kind: Snapshot['kind'], ctx: Partial<StepFacts>, before: Map<Binding, string>): StepFacts {
+    const trace = this.res.trace.slice(this.traceMark)
+    this.traceMark = this.res.trace.length
+    const fr = this.frames.length ? this.frame : undefined
+    const ret = [...trace].reverse().find((t) => t.k === 'ret' && t.depth === this.frames.length + 1)
+    return {
+      kind,
+      fn: fr?.fn.name ?? 'main',
+      caller: this.frames.length > 1 ? this.frames[this.frames.length - 2].fn.name : undefined,
+      before: (name, owner) => { const b = this.bindingOf(name, owner); return b ? before.get(b) : undefined },
+      after: (name) => this.varInfo(name),
+      visible: [...new Set([...(fr ? fr.scopes.flatMap((sc) => [...sc.keys()]) : []), ...this.globalScope.keys()])],
+      writes: trace.flatMap((t) => (t.k === 'write' ? [{ target: t.target, value: t.value, owner: t.owner }] : [])),
+      printed: trace.flatMap((t) => (t.k === 'out' ? [t.text] : [])).join(''),
+      heap: trace.flatMap((t) => (t.k === 'heap' ? [{ op: t.op, size: t.size, block: t.block }] : [])),
+      inputs: trace.flatMap((t) => (t.k === 'input' ? [{ target: t.target, value: t.value }] : [])),
+      returned: ret?.k === 'ret' ? { fn: ret.fn, value: ret.value } : undefined,
+      params: kind === 'enter' && fr ? fr.order.filter((b) => b.isParam).map((b) => { const v = this.varInfo(b.name)!; return { name: b.name, value: v.value, isPtr: v.isPtr, pointsTo: v.pointsTo } }) : undefined,
+      src: (e) => this.src(e),
+      ...ctx,
+    }
+  }
+  /** A variable by name: in the running function, or in the newest frame of `owner` (a write into the caller's variable). */
+  bindingOf(name: string, owner?: string): Binding | undefined {
+    if (owner && owner !== this.frame?.fn.name) {
+      for (let i = this.frames.length - 1; i >= 0; i--) if (this.frames[i].fn.name === owner) for (const sc of this.frames[i].scopes) { const b = sc.get(name); if (b) return b }
+    }
+    return this.frames.length ? this.lookup(name) : this.globalScope.get(name)
+  }
+  captureVals(): Map<Binding, string> {
+    const m = new Map<Binding, string>()
+    for (const f of this.frames) for (const b of f.order) m.set(b, this.shortVal(b.addr, b.t))
+    for (const b of this.globalOrder) m.set(b, this.shortVal(b.addr, b.t))
+    return m
+  }
+  varInfo(name: string): VarInfo | undefined {
+    const b = this.bindingOf(name)
+    if (!b) return undefined
+    const t = b.t
+    const c = this.cells.get(b.addr)
+    const isPtr = t.k === 'ptr'
+    let pointsTo: string | undefined
+    if (isPtr && c?.v !== undefined && c.v !== 0 && c.v !== GARBAGE_PTR) {
+      const r = this.regionAt(c.v)
+      if (r && r.alive) pointsTo = this.fnByAddr.get(c.v) ?? this.labelOf(c.v)
+    }
+    const elem = t.k === 'ptr' ? t.to : t.k === 'arr' ? t.of : undefined
+    const sized = elem && elem.k !== 'void' && elem.k !== 'fn'
+    return {
+      type: typeStr(t), size: this.sizeOf(t), where: b.region.kind === 'stack' ? 'stack' : 'global', value: this.shortVal(b.addr, t),
+      isPtr, isArr: t.k === 'arr', isStruct: t.k === 'struct', pointsTo,
+      elemSize: sized ? this.sizeOf(elem) : undefined, elemType: elem ? typeStr(elem) : undefined, arrLen: t.k === 'arr' ? t.n : undefined,
+    }
   }
 
   viewOf(name: string, t: CType, addr: number, changed: (a: number, d: string) => boolean, isParam?: boolean): VarView {
@@ -679,41 +797,47 @@ class Machine {
         }
         return
       }
-      case 'decl':
+      case 'decl': {
+        const start = this.record && this.res.snapshots.length < this.maxSnaps ? this.captureVals() : undefined
         for (const it of s.items) { this.curLine = it.line; this.declare(it, false) }
-        this.snap('stmt', s.line)
+        this.snap('stmt', s.line, undefined, { stmt: s }, start)
         return
-      case 'expr':
+      }
+      case 'expr': {
+        const start = this.record && this.res.snapshots.length < this.maxSnaps ? this.captureVals() : undefined
         this.rvAny(s.e)
-        this.snap('stmt', s.line)
+        this.snap('stmt', s.line, undefined, { stmt: s }, start)
         return
+      }
       case 'empty': return
       case 'if': {
         const c = this.truth(s.c)
         this.events.push(`Condition (${this.src(s.c)}) is ${c ? 'true' : 'false'}${c ? '' : s.b ? ', so the else branch runs' : ', so the block is skipped'}`)
-        this.snap('cond', s.line)
+        this.snap('cond', s.line, undefined, { stmt: s, cond: c })
         if (c) this.exec(s.a)
         else if (s.b) this.exec(s.b)
         return
       }
       case 'while': {
+        let pass = 0
         for (;;) {
           this.curLine = s.line
           const c = this.truth(s.c)
           this.events.push(`Loop condition (${this.src(s.c)}) is ${c}`)
-          this.snap('cond', s.line)
+          this.snap('cond', s.line, undefined, { stmt: s, cond: c, pass: ++pass })
           if (!c) break
           try { this.exec(s.body) } catch (e) { if (e instanceof BreakSig) break; if (!(e instanceof ContSig)) throw e }
         }
         return
       }
       case 'dowhile': {
+        let pass = 0
         for (;;) {
           try { this.exec(s.body) } catch (e) { if (e instanceof BreakSig) break; if (!(e instanceof ContSig)) throw e }
           this.curLine = s.line
           const c = this.truth(s.c)
           this.events.push(`Loop condition (${this.src(s.c)}) is ${c}`)
-          this.snap('cond', s.line)
+          this.snap('cond', s.line, undefined, { stmt: s, cond: c, pass: ++pass })
           if (!c) break
         }
         return
@@ -725,12 +849,13 @@ class Machine {
             if (s.init.k === 'decl') for (const it of s.init.items) this.declare(it, false)
             else if (s.init.k === 'expr') this.rvAny(s.init.e)
           }
+          let pass = 0
           for (;;) {
             this.curLine = s.line
             this.tick()
             const c = s.c ? this.truth(s.c) : true
             if (s.c) this.events.push(`Loop condition (${this.src(s.c)}) is ${c}`)
-            this.snap('cond', s.line)
+            this.snap('cond', s.line, undefined, { stmt: s, cond: c, pass: ++pass })
             if (!c) break
             try { this.exec(s.body) } catch (e) { if (e instanceof BreakSig) break; if (!(e instanceof ContSig)) throw e }
             this.curLine = s.line
@@ -762,7 +887,7 @@ class Machine {
           }
           this.events.push(`${fn.name} returns (no value)`)
         }
-        this.snap('return', s.line)
+        this.snap('return', s.line, undefined, { stmt: s, retVal: f.retVal })
         throw new ReturnSig(v)
       }
       case 'break': throw new BreakSig()
@@ -774,7 +899,7 @@ class Machine {
         let start = body.findIndex((x) => x.k === 'case' && this.rv(x.v).v === v)
         if (start < 0) start = body.findIndex((x) => x.k === 'default')
         this.events.push(`switch (${this.src(s.e)}) = ${v}: ${start < 0 ? 'no matching case' : 'jumps to the matching case'}`)
-        this.snap('cond', s.line)
+        this.snap('cond', s.line, undefined, { stmt: s, switchVal: String(v), switchMatch: start < 0 ? 'none' : body[start].k === 'default' ? 'default' : 'case' })
         if (start < 0) return
         f.scopes.push(new Map())
         try {
@@ -807,6 +932,12 @@ class Machine {
 
   // ---- calls
   callUser(fd: FuncDecl, args: Val[], line: number, argExprs: Expr[] = [], viaPointer = false): Val | undefined {
+    // a called function starts without the caller's allocation target (its own declarations set their own)
+    const saved = this.allocTarget
+    this.allocTarget = undefined
+    try { return this.callUserFrame(fd, args, line, argExprs, viaPointer) } finally { this.allocTarget = saved }
+  }
+  callUserFrame(fd: FuncDecl, args: Val[], line: number, argExprs: Expr[], viaPointer: boolean): Val | undefined {
     if (!fd.body) throw new CompileError('E_NO_DEFINITION', `undefined reference to '${fd.name}' — it has a prototype but no definition (body)`, line)
     if (args.length !== fd.params.length) {
       throw new CompileError('E_ARG_COUNT', `too ${args.length < fd.params.length ? 'few' : 'many'} arguments to function '${fd.name}' (expected ${fd.params.length}, got ${args.length})`, line)
@@ -850,7 +981,7 @@ class Machine {
         if (e instanceof RuntimeErr && !(e as RuntimeErr & { snapped?: boolean }).snapped) {
           ;(e as RuntimeErr & { snapped?: boolean }).snapped = true
           this.events.push('Error: ' + e.message)
-          this.snap('error', e.line)
+          this.snap('error', e.line, undefined, { error: e.message })
         }
         this.frames.pop()
         throw e
@@ -931,13 +1062,13 @@ class Machine {
         const vals = a()
         const fmt = this.cstr(vals[0].v)
         const s = this.format(fmt, vals.slice(1), e)
-        this.out += s
+        this.write(s, line)
         this.events.push(`Printed ${JSON.stringify(s)}`)
         this.ev({ k: 'out', text: s, line })
         return { t: { k: 'int' }, v: s.length }
       }
-      case 'puts': { const s = this.cstr(a()[0].v) + '\n'; this.out += s; this.events.push(`Printed ${JSON.stringify(s)}`); this.ev({ k: 'out', text: s, line }); return { t: { k: 'int' }, v: 1 } }
-      case 'putchar': { const c = a()[0].v; const s = String.fromCharCode(c & 0xff); this.out += s; this.events.push(`Printed ${JSON.stringify(s)}`); this.ev({ k: 'out', text: s, line }); return { t: { k: 'int' }, v: c } }
+      case 'puts': { const s = this.cstr(a()[0].v) + '\n'; this.write(s, line); this.events.push(`Printed ${JSON.stringify(s)}`); this.ev({ k: 'out', text: s, line }); return { t: { k: 'int' }, v: 1 } }
+      case 'putchar': { const c = a()[0].v; const s = String.fromCharCode(c & 0xff); this.write(s, line); this.events.push(`Printed ${JSON.stringify(s)}`); this.ev({ k: 'out', text: s, line }); return { t: { k: 'int' }, v: c } }
       case 'getchar': {
         if (this.inPos >= this.input.length) { this.events.push('getchar() reached the end of the input (EOF = -1)'); return { t: { k: 'int' }, v: -1 } }
         const c = this.input.charCodeAt(this.inPos++)
@@ -954,7 +1085,9 @@ class Machine {
         if (name === 'calloc') for (let i = 0; i < n; i++) this.cells.set(r.base + i, { t: { k: 'char' }, v: 0 })
         this.events.push(`${name} reserved ${n} bytes on the heap at ${hex(r.base)} (block #${r.label})`)
         this.ev({ k: 'heap', op: name, size: n, block: `#${r.label}`, line })
-        if (name === 'malloc' && e.args[0] && !/sizeof/.test(exprText(e.args[0]))) {
+        // bytes for a one-byte element type (char buffers: sizeof(char) is 1 by definition) need no sizeof
+        const target = this.allocTarget
+        if (name === 'malloc' && e.args[0] && !/sizeof/.test(exprText(e.args[0])) && !(target && target.k !== 'void' && this.sizeOf(target) === 1)) {
           this.res.warnings.push({ code: 'W_MALLOC_NO_SIZEOF', msg: `malloc(${exprText(e.args[0])}) asks for ${n} bytes. If you need ${n} elements, multiply by sizeof(type).`, line, severity: 'warning' })
         }
         return { t: { k: 'ptr', to: { k: 'void' } }, v: r.base }
@@ -1105,24 +1238,32 @@ class Machine {
       switch (conv) {
         case 'd': case 'i': case 'u':
           if (v.t.k === 'ptr') throw new CompileError('E_PRINTF_TYPE', `format '%${conv}' expects an int, but the argument is a pointer (${typeStr(v.t)}). Use *name to print the value it points to, or %p to print the address.`, e.line)
-          if (isFloatT(v.t)) throw new CompileError('E_PRINTF_TYPE', `format '%${conv}' expects an int, but the argument is ${typeStr(v.t)} — use %f`, e.line)
-          s = String(Math.trunc(v.v)); break
+          if (isFloatT(v.t)) throw new CompileError('E_PRINTF_FORMAT', `format '%${conv}' expects an int, but the argument is ${typeStr(v.t)} — use %f`, e.line)
+          // %u shows a negative 32-bit value as the unsigned value it is in C (GCC comparison, PHASE6_BUG_FIXES.md B6-19)
+          s = String(conv === 'u' && v.v < 0 && v.v >= -2147483648 ? Math.trunc(v.v) >>> 0 : Math.trunc(v.v)); break
         case 'c': s = String.fromCharCode(v.v & 0xff); break
         case 's':
-          if (v.t.k !== 'ptr') throw new CompileError('E_PRINTF_TYPE', `format '%s' expects a string (char *), but the argument is ${typeStr(v.t)}`, e.line)
+          if (v.t.k !== 'ptr') throw new CompileError('E_PRINTF_FORMAT', `format '%s' expects a string (char *), but the argument is ${typeStr(v.t)}`, e.line)
           s = this.cstr(v.v); if (prec) s = s.slice(0, +prec); break
         case 'f': case 'F': s = (isFloatT(v.t) ? v.v : v.v).toFixed(prec ? +prec : 6); break
-        case 'e': s = v.v.toExponential(prec ? +prec : 6); break
-        case 'g': s = String(Number(v.v.toPrecision(prec ? +prec : 6))); break
+        case 'e': s = cExp(v.v, prec ? +prec : 6); break
+        case 'g': s = cGeneral(v.v, prec === undefined ? 6 : +prec); break
         case 'p': s = v.v === 0 ? '(nil)' : hex(v.v); break
         case 'x': s = (v.v >>> 0).toString(16); break
         case 'X': s = (v.v >>> 0).toString(16).toUpperCase(); break
         default: s = String(v.v)
       }
+      // C's sign flags for the signed conversions: '+' shows a plus sign, ' ' a space, in front of a non-negative value
+      const signed = 'difFeg'.includes(conv)
+      if (signed && !s.startsWith('-')) { if (flags.includes('+')) s = '+' + s; else if (flags.includes(' ')) s = ' ' + s }
       if (width) {
         const w = +width
         if (flags.includes('-')) s = s.padEnd(w)
-        else s = s.padStart(w, flags.includes('0') && conv !== 's' ? '0' : ' ')
+        else if (flags.includes('0') && conv !== 's' && conv !== 'c' && conv !== 'p') {
+          // zeros go after the sign: %05d of -42 is -0042, not 00-42
+          const sign = signed && /^[-+ ]/.test(s) ? s[0] : ''
+          s = sign + s.slice(sign.length).padStart(w - sign.length, '0')
+        } else s = s.padStart(w, ' ')
       }
       out += s
     }
@@ -1360,7 +1501,7 @@ class Machine {
       case 'assign': {
         const l = this.lv(e.l)
         let v: Val
-        if (e.op === '=') v = this.rv(e.r)
+        if (e.op === '=') v = this.withAllocTarget(l.t, () => this.rv(e.r))
         else {
           const cur = this.load(l)
           v = this.arith(e.op.slice(0, -1), cur, this.rv(e.r), e)

@@ -1,0 +1,367 @@
+{
+ "responses": [
+  {
+   "ctx": "1.1-E2 ask revisit",
+   "status": 200,
+   "source": "ai",
+   "text": "Please submit your code so I can identify the specific concept you are working on. Once you provide it, I can offer guidance to help you understand the underlying skill."
+  },
+  {
+   "ctx": "1.1-E2 ask connect",
+   "status": 200,
+   "source": "ai",
+   "text": "Ensure your function declarations match the expected structure before defining their logic. Have you verified that your function signatures correctly align with the requirements?"
+  },
+  {
+   "ctx": "1.1-E2 ask now",
+   "status": 200,
+   "source": "rules",
+   "text": "Run your code first, then step through it — I will explain each step."
+  },
+  {
+   "ctx": "1.1-E2 ask why",
+   "status": 200,
+   "source": "rules",
+   "text": "x changed from 1 to 2."
+  },
+  {
+   "ctx": "1.1-E2 hint L1",
+   "status": 200,
+   "source": "ai",
+   "text": "Check the order of your function definition relative to where it is invoked in your code. Does the compiler know about the function before it attempts to use it?"
+  },
+  {
+   "ctx": "1.1-E2 hint L2",
+   "status": 200,
+   "source": "rules",
+   "text": "The compiler reads the file from top to bottom. A call that appears before any declaration of the function is an error in modern C. A prototype (return type, name, parameter types, semicolon) announces the function early. The compiler reported: “implicit declaration of function 'square'”."
+  },
+  {
+   "ctx": "1.1-E2 hint L3",
+   "status": 200,
+   "source": "rules",
+   "text": "What one line could announce this function above the place where it is called? (The tutor will not write the corrected code for you.)"
+  },
+  {
+   "ctx": "1.1-E2 ask revisit",
+   "status": 200,
+   "source": "ai",
+   "text": "In C, the compiler needs to know about a function's existence and signature before it encounters a call to that function. Have you considered providing a prototype for your function at the top of your file to inform the compiler ahead of time?"
+  },
+  {
+   "ctx": "1.1-E2 ask why",
+   "status": 200,
+   "source": "ai",
+   "text": "Since functions receive copies of arguments, any modifications made inside them do not persist unless the caller explicitly captures the returned result. Have you compared the current state of memory with the previous step to see if the intended data was actually stored?"
+  },
+  {
+   "ctx": "1.2-M1 hint L1",
+   "status": 200,
+   "source": "ai",
+   "text": "Consider the relationship between the provided input parameters and the single value that the function is expected to return. How do these inputs combine to produce the final result?"
+  },
+  {
+   "ctx": "1.2-M1 hint L2",
+   "status": 200,
+   "source": "ai",
+   "text": "Functions operate independently using only their own parameters and local variables to produce results. Remember that integer division discards fractional parts, and every possible path through your code must conclude with a return statement."
+  },
+  {
+   "ctx": "1.2-M1 hint L3",
+   "status": 403,
+   "code": "FORBIDDEN"
+  },
+  {
+   "ctx": "1.2-M1 ask revisit",
+   "status": 200,
+   "source": "ai",
+   "text": "You can use the visualizer to track how your data changes step by step. At which point does the value in your program stop matching what you intended?"
+  },
+  {
+   "ctx": "1.1-E2 ask connect (burst)",
+   "status": 200,
+   "text": "This is a starting skill. Once functions are declared correctly, you will write their bodies in SO 1.2."
+  },
+  {
+   "ctx": "1.1-E2 ask connect (burst)",
+   "status": 200,
+   "text": "A function declaration informs the compiler about the name and structure of a function before it is used. Have you ensured that your declarations match the expected return types and parameter lists?"
+  },
+  {
+   "ctx": "1.1-E2 ask connect (burst)",
+   "status": 200,
+   "text": "Ensure your function declarations match their definitions exactly to allow the compiler to recognize them. Have you verified that the return type and parameter list in your declaration align with the structure of your function?"
+  },
+  {
+   "ctx": "1.1-E2 ask connect (burst)",
+   "status": 200,
+   "text": "Ensure your function declarations match the expected structure before defining their logic. Have you verified that your function signatures correctly align with the requirements?"
+  },
+  {
+   "ctx": "1.1-E2 ask connect (burst)",
+   "status": 200,
+   "text": "Ensure your function declarations match their definitions exactly to allow the compiler to recognize them. Have you verified that the return types and parameter lists are consistent across your code?"
+  },
+  {
+   "ctx": "1.1-E2 ask connect (burst)",
+   "status": 200,
+   "text": "Ensure that the function declarations match the expected structure before defining their logic. Have you verified that the function signatures are correctly defined?"
+  },
+  {
+   "ctx": "1.1-H2 hint L1",
+   "status": 200,
+   "source": "rules",
+   "text": "Look at where the function is called and where it is defined in the file. In this activity, focus on “declares a function before calling it” in int fine(int daysLate, int isMember)."
+  },
+  {
+   "ctx": "1.1-H2 hint L2",
+   "status": 403,
+   "code": "FORBIDDEN"
+  },
+  {
+   "ctx": "1.1-H2 ask revisit",
+   "status": 403,
+   "code": "FORBIDDEN"
+  },
+  {
+   "ctx": "1.1-H1 hint L1",
+   "status": 403,
+   "code": "FORBIDDEN"
+  },
+  {
+   "ctx": "1.1-H1 ask connect",
+   "status": 403,
+   "code": "FORBIDDEN"
+  }
+ ],
+ "records": [
+  {
+   "kind": "ask",
+   "question": "revisit",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "accepted",
+   "reason": null,
+   "fallback": false
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "accepted",
+   "reason": null,
+   "fallback": false
+  },
+  {
+   "kind": "ask",
+   "question": "now",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "why",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "hint",
+   "question": null,
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": 1,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "accepted",
+   "reason": null,
+   "fallback": false
+  },
+  {
+   "kind": "hint",
+   "question": null,
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": 2,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "hint",
+   "question": null,
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": 3,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "revisit",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "accepted",
+   "reason": null,
+   "fallback": false
+  },
+  {
+   "kind": "ask",
+   "question": "why",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "accepted",
+   "reason": null,
+   "fallback": false
+  },
+  {
+   "kind": "hint",
+   "question": null,
+   "activity_id": "1.2-M1",
+   "difficulty": "medium",
+   "level": 1,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "accepted",
+   "reason": null,
+   "fallback": false
+  },
+  {
+   "kind": "hint",
+   "question": null,
+   "activity_id": "1.2-M1",
+   "difficulty": "medium",
+   "level": 2,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "accepted",
+   "reason": null,
+   "fallback": false
+  },
+  {
+   "kind": "ask",
+   "question": "revisit",
+   "activity_id": "1.2-M1",
+   "difficulty": "medium",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "accepted",
+   "reason": null,
+   "fallback": false
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "accepted",
+   "reason": null,
+   "fallback": false
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "accepted",
+   "reason": null,
+   "fallback": false
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "accepted",
+   "reason": null,
+   "fallback": false
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "accepted",
+   "reason": null,
+   "fallback": false
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "accepted",
+   "reason": null,
+   "fallback": false
+  },
+  {
+   "kind": "hint",
+   "question": null,
+   "activity_id": "1.1-H2",
+   "difficulty": "hard",
+   "level": 1,
+   "provider_called": false,
+   "model": null,
+   "outcome": "not_called",
+   "reason": "hard_activity",
+   "fallback": true
+  }
+ ]
+}

@@ -7,6 +7,10 @@ import type {
   DraftDTO,
   EvaluationRequest,
   EvaluationResponse,
+  FormalSessionResponse,
+  FormalSubmitRequest,
+  FormalSubmitResult,
+  FormalTasksDTO,
   HintRequest,
   HintResponse,
   ItemEvaluationRequest,
@@ -85,10 +89,21 @@ export interface TutorService {
   ask(req: TutorAskRequest): Promise<TutorAnswerDTO>
 }
 
+/** Formal Assessment Mode (SRS FR-FAM). While a session is in progress the server refuses every learning, tutor and AI request. */
+export interface FormalService {
+  session(): Promise<FormalSessionResponse>
+  start(): Promise<FormalSessionResponse>
+  tasks(): Promise<FormalTasksDTO>
+  /** Recorded as a formal record; the answer carries compiler and runtime messages only. */
+  submit(req: FormalSubmitRequest): Promise<FormalSubmitResult>
+  finish(): Promise<void>
+}
+
 export type Services = {
   auth: AuthService
   content: ContentService
   progress: ProgressService
   evaluation: EvaluationService
   tutor: TutorService
+  formal: FormalService
 }

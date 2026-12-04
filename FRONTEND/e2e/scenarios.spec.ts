@@ -4,7 +4,7 @@ import { seedScenario, registerNewStudent } from './util'
 
 const pieces = (page: import('@playwright/test').Page) => page.getByRole('group', { name: 'Available pieces' })
 
-test('diagnostic → personalized path: strong 1.1 is verified with one Hard activity', async ({ page }) => {
+test('diagnostic → personalized path: strong 1.1 (two formats) is offered verification at once', async ({ page }) => {
   await registerNewStudent(page, 'Diagnostic Student')
   await page.getByRole('link', { name: 'Start skill check' }).click()
   await page.getByRole('button', { name: 'Begin' }).click()
@@ -24,7 +24,7 @@ test('diagnostic → personalized path: strong 1.1 is verified with one Hard act
   for (const stage of ['Functions', 'Pointers', 'Parameter Passing']) await page.getByRole('button', { name: `Skip the ${stage} stage` }).click()
   await page.getByRole('button', { name: 'See my starting points' }).click()
   await expect(page.getByRole('heading', { name: 'Skill check results' })).toBeVisible()
-  await expect(page.getByText('strong — verify with one Hard')).toBeVisible()
+  await expect(page.getByText('strong — verification offered')).toBeVisible()
   await page.getByRole('button', { name: 'Go to my dashboard' }).click()
   await expect(page.getByTestId('rec-reason')).toContainText('already understand')
   await expect(page.getByTestId('rec-title')).not.toHaveText('Interactive skill check')
@@ -85,7 +85,7 @@ test('Reset progress restores the exact new-student state', async ({ page }) => 
   await page.getByTestId('reset-progress').click()
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByTestId('stat-objectives')).toHaveText('0 / 23')
-  await expect(page.getByTestId('stat-activities')).toHaveText('0 / 345')
+  await expect(page.getByTestId('stat-activities')).toHaveText('0 / 207')
   await expect(page.getByTestId('status-summary')).toHaveText('23 Not Assessed')
   await expect(page.getByText('You are starting with a brand-new profile')).toBeVisible()
   await page.getByRole('link', { name: 'Learning Analytics' }).click()

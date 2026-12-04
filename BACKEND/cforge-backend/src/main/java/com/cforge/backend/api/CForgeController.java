@@ -3,6 +3,7 @@ package com.cforge.backend.api;
 import com.cforge.backend.auth.AuthService;
 import com.cforge.backend.auth.PasswordResetService;
 import com.cforge.backend.auth.VerificationService;
+import com.cforge.backend.formal.FormalAssessmentService;
 import com.cforge.backend.progress.LearningService;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,16 +19,26 @@ public class CForgeController {
     private final LearningService learning;
     private final VerificationService verification;
     private final PasswordResetService passwords;
+    private final FormalAssessmentService formal;
 
-    public CForgeController(AuthService auth, LearningService learning, VerificationService verification, PasswordResetService passwords) {
+    public CForgeController(AuthService auth, LearningService learning, VerificationService verification, PasswordResetService passwords,
+                            FormalAssessmentService formal) {
         this.auth = auth;
         this.learning = learning;
         this.verification = verification;
         this.passwords = passwords;
+        this.formal = formal;
     }
 
     private UUID student(HttpServletRequest request) {
         return auth.requireVerified(request.getHeader("Authorization")).studentId();
+    }
+
+    /** A learning, tutor or AI request: refused while the student is in a formal assessment session (FR-FAM-08). */
+    private UUID learner(HttpServletRequest request, String what) {
+        UUID id = student(request);
+        formal.assertNoActiveSession(id, what);
+        return id;
     }
 
     @PostMapping("/auth/register")
@@ -108,8 +119,7 @@ public class CForgeController {
 
     @GetMapping("/content/activities/{id}")
     public JsonNode activity(HttpServletRequest request, @PathVariable String id) {
-        student(request);
-        return learning.activity(id);
+        return learning.activity(student(request), id);
     }
 
     @GetMapping("/progress/events")
@@ -120,7 +130,7 @@ public class CForgeController {
     @PostMapping("/progress/events")
     @ResponseStatus(HttpStatus.CREATED)
     public JsonNode append(HttpServletRequest request, @RequestBody JsonNode input) {
-        return learning.appendClient(student(request), input);
+        return learning.appendClient(learner(request, "progress event"), input);
     }
 
     @GetMapping("/progress/drafts")
@@ -130,13 +140,13 @@ public class CForgeController {
 
     @PutMapping("/progress/drafts/{activityId}")
     public JsonNode saveDraft(HttpServletRequest request, @PathVariable String activityId, @RequestBody JsonNode input) {
-        return learning.saveDraft(student(request), activityId, input);
+        return learning.saveDraft(learner(request, "draft"), activityId, input);
     }
 
     @DeleteMapping("/progress")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void reset(HttpServletRequest request) {
-        learning.reset(student(request));
+        learning.reset(learner(request, "reset"));
     }
 
     @GetMapping("/me/settings")
@@ -151,23 +161,23 @@ public class CForgeController {
 
     @PostMapping("/evaluations")
     public org.springframework.http.ResponseEntity<JsonNode> evaluate(HttpServletRequest request, @RequestBody JsonNode input) {
-        var result = learning.evaluate(student(request), input);
+        var result = learning.evaluate(learner(request, "evaluation"), input);
         return org.springframework.http.ResponseEntity.status(result.replay() ? 200 : 201).body(result.body());
     }
 
     @PostMapping("/evaluations/items")
     @ResponseStatus(HttpStatus.CREATED)
     public JsonNode evaluateItem(HttpServletRequest request, @RequestBody JsonNode input) {
-        return learning.evaluateItem(student(request), input);
+        return learning.evaluateItem(learner(request, "item"), input);
     }
 
     @PostMapping("/tutor/hints")
     public JsonNode hint(HttpServletRequest request, @RequestBody JsonNode input) {
-        return learning.hint(student(request), input);
+        return learning.hint(learner(request, "hint"), input);
     }
 
     @PostMapping("/tutor/ask")
     public JsonNode ask(HttpServletRequest request, @RequestBody JsonNode input) {
-        return learning.ask(student(request), input);
+        return learning.ask(learner(request, "ai"), input);
     }
 }

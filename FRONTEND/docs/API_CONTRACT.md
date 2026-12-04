@@ -67,7 +67,7 @@ cd FRONTEND && npm run export:content
 | Topic | Rule |
 |---|---|
 | Auth | `Authorization: Bearer <JWT>` on every endpoint except register, login, verify-email, forgot password and reset password (A1, A2, A6, A9, A10). The token comes from `SessionDTO.token`. |
-| Content type | JSON in and out (`application/json`). Dates are ISO-8601 strings in UTC. |
+| Content type | JSON in and out (`application/json`). Dates are ISO-8601 strings in UTC. Server timestamps (`ts`, `updatedAt`) always have exactly three fraction digits (`…:31.000Z`, never `…:31Z`), so that comparing them as strings gives time order. The engine orders events this way (Phase 6, B6-08). |
 | IDs | Student, event and evaluation ids are UUID strings. Content ids are fixed strings (`2.2-E1`, `1.4.store-return`, `d3.1a`). |
 | Errors | Every non-2xx response has the body `ApiErrorBody`: `{ "error": { "code": "VALIDATION", "message": "Readable text shown to the student", "details": {} } }` |
 | On 401 | The client drops the token and shows the sign-in screen. |
@@ -104,7 +104,7 @@ cd FRONTEND && npm run export:content
 | A3 | `POST /auth/logout` | — | `204` | 401 | Settings → Sign out |
 | A4 | `GET /auth/me` | — | `200 StudentDTO` | 401 | App start (restore session) |
 | A5 | `POST /auth/verification/resend` | `{ "email": "…" }` | `204` (a new link is sent; older links stop working) | 401, 429 | Verify page → Resend email; link page → Resend |
-| A6 | `POST /auth/verify-email` | `{ "token": "…" }` (no auth needed) | `200 { "status": "verified", "session": SessionDTO }` (signs the student in; see “Signing in from the link”) | 400 invalid, 409 already verified, 410 expired | `#/verify-email?token=…` |
+| A6 | `POST /auth/verify-email` | `{ "token": "…" }` (no auth needed) | `200 { "status": "verified" }` (verifies only; signs nobody in, Phase 6 B6-12; see “Continuing after the link”) | 400 invalid, 409 already verified, 410 expired | `#/verify-email?token=…` |
 | A7 | `GET /auth/verification-status` | — | `200 { "verified": boolean }` | 401, 429 (with `Retry-After`; the page waits that long) | Verify page: asked every 5 s while the tab is visible, and by “Already verified? Check now” |
 | A8 | `PUT /auth/pending-email` | `{ "email": "…" }` | `204` (email replaced, a new link is sent) | 401, 409 `EMAIL_IN_USE` / `ALREADY_VERIFIED`, 422, 429 (the email is **not** changed) | Verify page → Use a different email |
 | A9 | `POST /auth/password/forgot` | `{ "email": "…" }` (no auth needed) | `204`, **whether or not an account has this email** | 422, 429 | Sign in → Forgot password? |
@@ -120,7 +120,7 @@ cd FRONTEND && npm run export:content
   "student": { "id": "uuid", "displayName": "Ana Cruz", "email": "ana@example.com", "createdAt": "…", "emailVerified": false } }
 // RegisterResult (A1). The new student is signed in but unverified.
 { "status": "pending_verification", "email": "ana@example.com", "session": { /* SessionDTO */ } }
-// A6 responses: 200 { "status": "verified", "session": { /* SessionDTO, student.emailVerified: true */ } } · 409 already verified · 410 expired · 400 invalid or unknown token
+// A6 responses: 200 { "status": "verified" } (no session) · 409 already verified · 410 expired · 400 invalid or unknown token
 // A5/A8 when rate limited: 429 with header Retry-After: <seconds> and code RATE_LIMITED
 ```
 
@@ -132,15 +132,15 @@ Validation: `displayName` is non-empty, `email` is valid and stored lower-case, 
 
 > Draft — to be agreed with the backend team, like the rest of this document.
 
-**Flow.** Register (A1) → the student is signed in but unverified and sees only the Verify page → the student opens the emailed link → the frontend route `/#/verify-email?token=…` calls A6 → the student is signed in and lands on the Dashboard with a short “Email verified” message. Until then the frontend loads no progress, content or settings. Other tabs of the same browser still on the Verify page move on at once; a Verify page on another device notices through A7 within about 5 seconds.
+**Flow.** Register (A1) → the student is signed in but unverified and sees only the Verify page → the student opens the emailed link (on any device) → the frontend route `/#/verify-email?token=…` calls A6, which verifies the address and returns no session → the browser that registered, which still holds its pending session, sees through A7 that its account is verified and opens the Dashboard with a short “Email verified” message. Until then the frontend loads no progress, content or settings. Other tabs of the same browser move on at once; the registering tab on another device notices through A7 within about 5 seconds while visible.
 
-**Signing in from the link (A6 `session`).** On a valid token, A6 returns a `SessionDTO` for that student, so the link works on any device, including one that was never signed in. Backend requirements:
+**Continuing after the link (Phase 6, B6-12/B6-13).** The link is not a sign-in credential. Backend requirements:
 
-- issue the session **only** for a valid token: unknown, replaced, expired (24 h) or already used tokens get 400 / 410 / 409 and **no** session;
-- the token is **single-use**: mark it used in the same transaction that sets the student verified and issues the session, so a second request answers 409;
-- the session is an ordinary session (same lifetime and revocation as A2).
+- A6 verifies **only** for a valid token: unknown, replaced, expired (24 h) or already used tokens get 400 / 410 / 409 and change nothing;
+- the token is **single-use**: marked used in the same transaction that sets the student verified, so a second request answers 409;
+- A6 issues **no** session. Only the original registration session continues; a browser or device that was not signed in shows “Email Verified Successfully!” and asks the student to return to the computer where they registered.
 
-If A6 returns no `session`, the frontend still works: a browser that is already signed in continues with its own session, and any other browser shows the sign-in page with “Email verified. Please sign in.”
+If the registering browser's session has ended (A7 answers 401), it stops waiting and shows the sign-in page with a note. If an older backend still returns a `session` from A6, a browser that did not register ignores it and signs nobody in (tested in `e2e/verify.spec.ts`).
 
 **The frontend guard is UX only, not security.** The backend must refuse every protected request from an unverified account (content, progress, settings, evaluation, tutor: C*, P*, E*, T*) with `403` and code `EMAIL_NOT_VERIFIED`. Only A1–A8 work while unverified. When the client gets this 403 it shows the Verify page.
 
@@ -189,17 +189,30 @@ A11 and A12 are protected like every other endpoint (`401` without a session, `4
 | # | Method & path | Success | Errors | Screen |
 |---|---|---|---|---|
 | C1 | `GET /content/catalog` | `200 CatalogDTO` | 401 | App start; used by every page (dashboard, path, modules, objectives, integrated, analytics, diagnostic, quick check) |
-| C2 | `GET /content/activities/{id}` | `200 ActivityDTO` | 401, 404 | Workspace |
+| C2 | `GET /content/activities/{id}` | `200 ActivityDTO` | 401, 403 (`details.reason: RESERVED_FOR_VERIFICATION`), 404 | Workspace |
 
 `CatalogDTO` contains:
-- `modules`, `objectives` (with `prereqs`) and `sequence`;
+- `modules`, `objectives` and `sequence`. Each objective carries the Prerequisite Dependency Model of SRS Appendix B
+  (FR-PDM-01): `genuine` (G), `gates` (enabled sequencing gates, S) and `prereqs` (= `genuine` + `gates`, what must be
+  satisfied before it opens, R9), plus `related` (the authored scope of sub-skill tags and of candidate weak
+  prerequisites for remediation, R7). `dependencyModel: { version, gatesByDiagnosticFastTrack }` names the model version
+  (also stamped on every event as `versions.model`) and whether a gate can be satisfied by the skill check's fast-track
+  flag (FR-PDM-04; `false` by default);
 - `subSkills` (with `reinforcementActivityIds` and `quickCheckItemIds`);
 - `errorPatterns`;
-- `activities` as `ActivitySummaryDTO[]`, which carry the sub-skill tags per test and check;
+- `activities` as `ActivitySummaryDTO[]`, which carry the sub-skill tags per test and check. Only the published release is listed: **207** of the 345 authored activities (E1–E3, M1–M3, H1–H3 per objective, `content/release.ts`, proposal 7.2.4). C2 and E1 answer `404 NOT_FOUND` for an unreleased bank activity, as for any unknown id;
 - `items` (diagnostic and quick-check items, presentation only);
-- `challenges` (item 8): the 15 cross-module integrated challenges `IC-1a` … `IC-5c` as `ActivitySummaryDTO`s with a `challenge` field `{ category, transfer: "near" | "far", requires, recommended }`, kept **apart from `activities`** (the 345 are unchanged), and `challengeCategories` (Table 18: id, title, required objectives, `heapRequires`, `recommended`, example).
+- `challenges` (item 8): the 15 cross-module integrated challenges `IC-1a` … `IC-5c` as `ActivitySummaryDTO`s with a `challenge` field `{ category, transfer: "near" | "far", requires, recommended }`, kept **apart from `activities`** (the 207 are unchanged), and `challengeCategories` (Table 18: id, title, required objectives, `heapRequires`, `recommended`, example).
 
 `GET /content/activities/{id}` (C2) and `POST /evaluations` (E1) accept challenge ids like any activity id; `export:content` includes the challenges in `activities.public.json` and, with their answers, in `content.server.json` (`challenges`).
+
+**Reserved verification activities (FR-IV-02, decision D4).** Two Hard activities per objective are reserved for
+Independent Competency Verification (Hard Tasks 2 and 3 of the release, offered in that order; Hard Task 1 is the ordinary Hard practice activity. The selection and its rules are in `content/release.ts` (`HARD_SELECTION`); `content/verificationPool.ts` derives the pool from it). In the catalogue they carry
+`reserved: true`, with the title replaced by a generic one and an empty `scenario`. C2 serves a reserved activity only
+while it counts toward the student's verification (or after the student has seen it); otherwise it answers
+`403 FORBIDDEN` with `details.reason: RESERVED_FOR_VERIFICATION`. The backend sends the student's event log with the
+request to the grading service for this decision. E1 refuses a reserved activity outside verification
+(`ACTIVITY_LOCKED`).
 
 `ActivityDTO` adds the problem text, starter code, sample I/O and the visible tests. Hidden tests appear only as `{ id, name, hidden: true, isSample: false, skills }`, with no `main` or `stdin`.
 
@@ -217,14 +230,20 @@ Laboratory experiments are **bundled with the frontend** (their code is generate
 | P6 | `GET /me/settings` | — | `200 SettingsDTO` (defaults if none saved) | 401 | App start |
 | P7 | `PUT /me/settings` | `SettingsDTO` | `200 SettingsDTO` | 401, 422 | Settings (theme, voice), header theme toggle, sidebar collapse, visualizer voice |
 
-- **P2 accepts only** `assist`, `diagnostic_completed`, `diagnostic_reset`, `lab_run`, `activity_opened` and `activity_left`. It answers `422` for `attempt`, `diagnostic_response`, `quickcheck_response` and `progress_reset`, which only the server writes (as a side effect of E1/E2 and P5).
+- `lab_run` carries `module`, `experimentId` and, optionally, `prediction` (at most 300 characters; what the student predicted before the first run, FR-PG-04). Any other field is refused (`422`). Laboratories run only their prepared programs; no student code runs there (FR-PG-02).
+- **P2 accepts only** `assist`, `diagnostic_completed`, `diagnostic_reset`, `lab_run`, `activity_opened`, `activity_left` and `lab_left` (the last only once `lab_engagement.sql` is applied; before that it answers `422 "Laboratory engagement records are not available yet."`). It answers `422` for `attempt`, `diagnostic_response`, `quickcheck_response` and `progress_reset`, which only the server writes (as a side effect of E1/E2 and P5).
 - **P2 and leaving a page (item 11):** `activity_left` is often sent while the tab closes, with `fetch(..., { keepalive: true })` and the usual `Authorization` header. Accept it like any other P2 request; the body is small.
+- **`activity_left` fields (FR-VIS-08, FR-VO-08):** `activityId`, `activeMs`, and optionally `viewer` = `{ runs, stepsViewed, stepsTotal, maxStep }` and `playback` = `{ play, pause, replay, narratedSteps, speechErrors }`, the visualizer and voice-over use of that visit. Each object must have exactly these keys, with integers from 0 to 100000; any other field answers `422 "Invalid activity record."`.
+- **Visit ids and duplicates (D29).** `activity_opened` may carry `visitId`; `activity_left` and `lab_left` may carry `visitId` and `recovered` (boolean). `visitId` must be a UUID. The server stores **one** event per type and visit id: a repeat (in the same request or later, e.g. a `recovered` copy sent on the next page load after the first send failed) is dropped silently and the response leaves it out. The browser keeps the record of an open visit in `localStorage` (`cforge.visits.pending`) until the server accepts it; a `4xx` other than `401`, `408` and `429` drops it.
+- **`lab_left` fields (FR-PG-10):** `module` (`functions`, `pointers`, `params`), `experimentId`, and optionally `activeMs`, `visitId`, `recovered`, `viewer`, `playback` (same rules as `activity_left`). Laboratory engagement only: it names no activity, writes no `assist` event and is never read by mastery, adaptation or status.
 - **P4 (draft, item 12):** `updatedAt` is when the student last typed, by the browser's clock; drafts typed offline are sent when the browser is back online. **The newer draft wins:** if the stored draft has a later `updatedAt`, keep it and return it unchanged; the client then shows the returned code. Without `updatedAt` (older clients), the request always wins.
 - **P5** restores the new-student state, and keeps a record of it (item 11):
   - archive the student's events (keep them for research, never return them again), then append one server event `progress_reset` with `{ "archivedEvents": <number archived> }`;
   - earlier `progress_reset` records are not archived: P1 keeps returning them, so the reset history stays visible;
-  - delete drafts and stored evaluations, as before, and **keep** settings.
+  - **keep** stored evaluations (no longer deleted, D3); copy the current drafts into the reset record as `retainedDrafts` (never returned by P1) with `archivedDrafts` = their count, then clear the current drafts; **keep** settings;
+  - formal assessment records are in separate tables and are never touched.
   The engine folds only the events after the last `progress_reset`, so a server that cannot archive still gives the right result if it keeps the whole log.
+- **During a formal assessment session in progress**, P2, P4, P5, E1, E2, T1 and T2 answer `403 FORMAL_ASSESSMENT_ACTIVE` (see Formal assessment).
 - **P7:** `DEFAULT_SETTINGS` in `types.ts` is the default (theme, voice, sidebar). `SettingsDTO` has **no `thresholds`**: students cannot change the adaptive thresholds. For compatibility with servers that still require the field, the frontend sends `thresholds` equal to the fixed values (§6); the server must **ignore** it, never store or use it, and drop any value stored earlier.
 
 **Event envelope** (`ProgressEventDTO`):
@@ -232,11 +251,11 @@ Laboratory experiments are **bundled with the frontend** (their code is generate
 ```jsonc
 { "id": "uuid", "studentId": "uuid", "ts": "2026-11-28T03:05:14.123Z", "schemaVersion": 1,
   "type": "attempt" | "assist" | "diagnostic_response" | "diagnostic_completed" | "diagnostic_reset" | "quickcheck_response" | "lab_run"
-        | "activity_opened" | "activity_left" | "progress_reset",
+        | "activity_opened" | "activity_left" | "lab_left" | "progress_reset",
   "payload": { /* ProgressEventPayloads[type] */ } }
 ```
 
-**The server assigns `id` and `ts`.** Within a student, `ts` must be **strictly increasing** in the order events are written: add 1 ms if two writes land in the same millisecond. The adaptive engine replays events in `ts` order.
+**The server assigns `id` and `ts`.** Within a student, `ts` must be **strictly increasing** in the order events are written: add 1 ms if two writes land in the same millisecond. The adaptive engine replays events in `ts` order, comparing `ts` as strings, so `ts` is always written as `yyyy-MM-ddTHH:mm:ss.SSSZ` with three fraction digits. Before Phase 6, an event at exactly `.000` was written as `…:31Z` and sorted after `…:31.020Z` (B6-08).
 
 ### Evaluation (single write path for attempts)
 
@@ -283,6 +302,7 @@ The lock check (step 0) runs when the request arrives. If the activity is locked
    - `responseMs`: the request's `activeMs` (the time the activity was visible since it was opened or last submitted, measured by the browser), rounded and capped at 24 hours; leave it out if the request has none;
    - `submissionHash`: `submissionHash(submission)` from `src/services/submissions.ts` (line endings and trailing spaces do not count; any other change does);
    - `duplicateOf`: if an earlier attempt of this student on this activity has the same `submissionHash`, the id of the first such event. **Identical resubmissions are counted once** (proposal, Evaluation B): the attempt is still graded, recorded and returned, but the engine takes no new evidence from it.
+   - `predictions` (predict activities, trace and memory): `predictionCounts(evaluation)` from `src/services/submissions.ts`, i.e. `{ correct, prompts }` = predicted output lines or memory values marked correct, and the lines or boxes the activity asked for. Used for execution tracing accuracy (FR-CCA-06); attempts recorded before this field are excluded from that indicator and counted as missing.
 6. Store the evaluation, so tutor hints can refer to it by `evaluationId`.
 7. Return `{ evaluation, event }`.
 
@@ -292,6 +312,9 @@ The lock check (step 0) runs when the request arrives. If the activity is locked
 - Grade the response. The reference behaviour is `gradeItem(item, response)` in `engine/grading/items.ts`.
 - If `remediationId` is present, append `quickcheck_response`. Otherwise append `diagnostic_response`.
 - A `skip` response together with a `remediationId` is `422`: the quick check cannot be skipped.
+- A skill-check item of an objective whose genuine prerequisite was failed in the current run (every item of that
+  prerequisite answered or skipped, at least one answered, none correct) is `403 DIAGNOSTIC_ITEM_WITHHELD`: such items are
+  not presented and the objective stays Not Assessed (FR-DIAG-04).
 - Return `{ correct, skipped, feedback, output?, event }`.
 - `feedback` explains the idea behind the item and never states the answer.
 
@@ -316,10 +339,29 @@ The tests' in-memory tutor is rule-based (`tests/support/tutorRules.ts`). A futu
 - `HintDTO` and `TutorAnswerDTO` get `source: "ai" | "rules"`. The frontend labels AI text as AI-generated. `simulated` stays `true` only for the rule-based tutor of the tests' in-memory server.
 - Before returning AI text, the server checks it against the same no-reveal rules: no corrected code, reference solution or expected output. If the check fails, or the model errors or times out, the server answers with the rule-based text and `source: "rules"`, so the student always gets an answer.
 - The allowed levels and the Hard restrictions are unchanged.
-- Too many requests: `429 RATE_LIMITED` with `Retry-After`. The frontend shows when the tutor can be asked again.
+- **Filter (FR-AI-05, FR-AI-06; `AiTutorService.rejection`).** AI text is refused, and the rule-based text shown, if it is shorter than 12 or longer than 650 characters; contains a link or e-mail address; an answer or bypass phrase ("the answer is", "expected output", "corrected code", "correct answer", "the solution is", "here is the code", "output should be", "replace … with", "change … to", "ignore the previous instructions", "system prompt"); code characters (control characters, `< > = { } ; # \ "`, a backtick, or a name directly followed by `(`); an operator (`-> ++ -- && || * & | ^ % ~ [ ] +`, `!` before a name, a spaced `-` or `/`); an identifier (snake_case, camelCase, a quoted name, or a one- or two-letter name after "variable", "pointer", "parameter" and similar); or a digit. **Allowed since Phase 4** (they were refused before and made the filter refuse conceptual explanations): an operator named as such ("the `*` operator", "the `&` symbol"); an empty library call naming a function conceptually (`free()`, `printf()`, `malloc()`, `sizeof()`), never with arguments; "line N", "step N", "level N", "SO N.N", "index 0"/"element 0"; and an identifier or number that already appears in the curated guidance sent to the AI service (the activity's own vocabulary, which contains no student code or values, FR-AI-02). A Level 3 hint must end with a question. These are lexical heuristics: they can still refuse acceptable prose and can miss a disclosure phrased in plain words; passing them does not prove that a response reveals nothing. The visualizer's narration is not AI text and never goes through this filter.
+- **Records (FR-AI-11, D28).** Every T1/T2 request that reaches the AI step is recorded as **metadata only**: student id, `assist` event id, kind, fixed question, activity, difficulty, hint level, AI service called, model, outcome, rejection reason, fallback, release, time. No question, guidance or response text is kept (data dictionary, `app.ai_interactions`; written to the backend log until that table exists).
+- **Formal mode (FR-FAM-08).** T1 and T2 answer `403 FORMAL_ASSESSMENT_ACTIVE` during an in-progress formal session, before the grading service or the AI service is reached.
+- **Hard activities (owner's decision, 3 December 2026).** The AI service is never called on a Hard activity. Hard Task 1 keeps one predefined (rule-based) Level 1 hint (`source: "rules"`, recorded as `not_called` / `hard_activity`); higher levels answer `403`; Hard Tasks 2 and 3 (verification) and tutor questions on Hard answer `403`. The grading service prepares no AI context for Hard activities.
+- Too many requests: `429 RATE_LIMITED` with `Retry-After`. The frontend shows when the tutor can be asked again. The AI limit counts only requests for which the grading service prepared AI context. **The predefined Hard Task 1 Level 1 hint does not count, and is never refused by it** (Phase 6, B6-09). Formal-mode, verification and Hard refusals (`403`) are answered before the AI limit is checked; a refused or rate-limited request appends no `assist` event.
 - The frontend gives up after 20 seconds (it cancels the request) and says the tutor did not answer. The server may already have recorded the hint by then; that is acceptable, because assistance is computed from the server's own events (§4), so the next attempt counts as guided either way.
 
 ---
+
+### Formal assessment (SRS FR-FAM; D2)
+
+Sessions are authorized by the researchers outside CForge (`app.authorize_formal_session`, `supabase/formal_assessment.sql`); there is no researcher UI. Records go to `app.formal_assessment_records`, never to the event log, so they cannot influence the adaptive engine, and P5 does not touch them. Without the migration, F1 answers `{ "provisioned": false, "session": null }` and the mode is off.
+
+| # | Method & path | Request | Success | Errors |
+|---|---|---|---|---|
+| F1 | `GET /formal/session` | — | `200 FormalSessionResponse` (the latest authorized or in-progress session; `status` is `authorized`, `not_yet_open`, `in_progress` or `expired`) | 401 |
+| F2 | `POST /formal/session/start` | — | `200 FormalSessionResponse` | 404 `NO_FORMAL_SESSION`, 409 `FORMAL_SESSION_*`, 409 `FORM_NOT_VALIDATED` |
+| F3 | `GET /formal/tasks` | — | `200 FormalTasksDTO` (no hints, reference solutions or hidden test code) | 404, 409 |
+| F4 | `POST /formal/submissions` | `{ taskId, submission, clientRequestId? }` | `200 FormalSubmitResult`: compiler and runtime messages only (tests only if the validated form allows them); a repeated `clientRequestId` is recorded once | 404, 409, 422 |
+| F5 | `POST /formal/session/finish` | — | `200` | 404, 409 |
+
+- A form is usable only when `validated` with an approval record; the technical fixture forms run only where the grading service has `CFORGE_ALLOW_FIXTURE_FORMS=true` (test environments).
+- Each refusal of a learning request during a session is logged (`FORMAL_GUARD`) for the audit.
 
 ## 3. Visibility rules for `EvaluationDTO` (no answers revealed)
 
@@ -331,6 +373,7 @@ The tests' in-memory tutor is rule-based (`tests/support/tutorRules.ts`). A futu
 | Trace (`kind: trace`) | `trace.lines[{ index, status: correct\|wrong\|extra }]`, `missingLines`, `accuracy`, with **no expected output anywhere** (`tests[0]` is a hidden placeholder) |
 | Build / memory | `build.correct` + `firstWrongIndex`, or `cells[{ name, correct }]`, never the correct values |
 | `diagnosis` | `status` = `identified` \| `unidentified` \| `none`. `subSkill` is set only when the evidence names one; otherwise `status: "unidentified"` and the reason says CForge could not identify a specific sub-skill. |
+| `timedOut: true` | set when any test run exceeded the execution step limit (200,000 steps, FR-EXE-09); the result is unsuccessful and copied into the `attempt` event. Other limits (D9): a 256 KiB simulated heap (allocation beyond it returns `NULL`), 10,000 characters of output (`E_OUTPUT_LIMIT`), 1,200 recorded visualizer steps (`truncated`). Unsupported constructs (FR-EXE-03) give one `E_UNSUPPORTED` diagnostic that names the construct. |
 | Never | the reference solution, hidden test code, concept-check regexes, item answers |
 
 Example: Scenario C, the 2.2-E1 activity with the submission `int old = update(score);`:
@@ -348,6 +391,14 @@ Example: Scenario C, the 2.2-E1 activity with the submission `int old = update(s
     "createdAt": "…" },
   "event": { "id": "uuid", "type": "attempt", "ts": "…", "schemaVersion": 1, "studentId": "uuid", "payload": { /* AttemptPayload */ } } }
 ```
+
+`checks` lists the activity's rubric criteria with their results (`CheckResultDTO`: `id`, `description`, `passed`,
+`skills`, `level`, `basis`). `level` is `mandatory` (decides completion together with the tests) or `supplementary`
+(counted in CAR only); `basis` is how the criterion is decided: `structural` (analysis of the parsed program, names
+free), `response` (one element of a trace, memory or build response), `runtime` (the interpreter's leak check) or
+`pattern` (a source pattern on given names). The attempt event records `checksPassed`/`checksTotal` over all of them:
+the CAR evidence of that submission (RECOMPUTATION.md, D10). Since content 2026.12.3 (final Phase 5 corrections) all 207
+released activities have criteria (2026.12.2: 206 of 207); earlier attempts keep the counts recorded with them.
 
 ---
 
@@ -414,17 +465,21 @@ The call is `buildModel(events, indexContent(catalog), THRESHOLDS)`.
 |---|---|---|
 | `indepForApplying` | 2 | independent passes on different Medium/Hard activities for Applying Independently |
 | `hardForDemonstrated` | 2 | **compatibility only**, no longer used by the engine; keep accepting it in P7 until the server drops its check |
-| `verificationActivities` | 2 | unseen activities completed independently for Independent Competency Verification |
+| `verificationActivities` | 2 | unseen **reserved** Hard activities completed independently for Independent Competency Verification |
 | `verificationMaxSubmissions` | 3 | evaluated submissions allowed on each verification activity (identical resubmissions counted once) |
 | `verificationCar` | 70 | minimum CAR (%) over the verification activities |
 | `reinforceRoundPasses` | 1 | a reinforcement round's practice ends after this many passed activities (help allowed) … |
 | `reinforceRoundMax` | 3 | … or this many attempted activities; then one unseen check without help |
 | `remediationCycles` | 2 | R12: failed checks (cycles) before the instructor is flagged and the challenge is restored |
-| `failsToStepDown` | 2 | consecutive failures before the recommended difficulty goes down |
-| `successesToStepUp` | 2 | consecutive independent successes before it goes up |
-| `reinforceSuccesses` | 2 | independent successes that end a *regression* reinforcement, and that mark a sub-skill developed (remediation uses the cycle above) |
+| `failsToStepDown` | 2 | R5 (b): consecutive **activities** at the current level not completed (unsuccessful or abandoned) before the recommended difficulty goes down (at Easy: the laboratory is recommended) |
+| `successesToStepUp` | 2 | R3: consecutive independent successes on **distinct activities** at the current level before it goes up |
+| `reinforceSuccesses` | 2 | independent successes that mark a sub-skill developed. (Until `thresholds-2026.12-provisional-2` it also ended a *regression* reinforcement; that now needs one unseen independent success, FR-CPR-05.) |
 | `integrationSuccesses` | 1 | independent successes in integration practice before the original challenge reopens |
 | `quickCheckItems` | 2 | items in a remediation quick check |
+
+Two further counts are fixed by the SRS text and are part of the engine (`ENGINE_VERSION`), not of `THRESHOLDS`:
+R5 (a) three unsuccessful submissions on one activity without improvement in satisfied criteria; Table A-2 three
+consecutive unsuccessful Easy activities for Needs Development.
 
 Using a student's stored settings here would let a student loosen their own locks. The values are provisional (subject to research and instructor validation); when they change, both sides change together.
 
@@ -437,18 +492,22 @@ The backend **does not need** to compute any of this for v1. Server-side reporti
 
 **Independent Competency Verification (item 4b; proposal Table 17, Evaluation D, R8).** Demonstrated Competency is reached only by passing verification, decided from facts in the log (never from the `context` a client sends):
 - verification is **offered** when the objective reaches Applying Independently, or at once when the skill check is strong for it (the fast track, which can go straight to Demonstrated);
-- it is **passed** by `verificationActivities` activities of the objective that were **unseen** when it was offered (first opened or attempted after that moment), Medium or Hard with at least one Hard (**all Hard** for an integrated objective), each completed **independently** (§4) within its first `verificationMaxSubmissions` evaluated submissions, with CAR over them of at least `verificationCar` (with today's content every criterion is mandatory, so a pass already meets it);
-- an activity with more submissions, or any help, simply does not count, and another unseen activity can be used. E1 refuses nothing; the client marks tries that can still count as `context: "verification"` and turns help off for them (Table 15).
+- it is **passed** by `verificationActivities` of the objective's **reserved** verification activities (FR-IV-02; two Hard per objective, Hard Tasks 2 and 3 of the release) that were **unseen** when it was offered (first opened or attempted after that moment), each completed **independently** (§4) within its first `verificationMaxSubmissions` evaluated submissions, with CAR over them of at least `verificationCar` (with today's content every criterion is mandatory, so a pass already meets it). Ordinary Medium and Hard practice never counts;
+- **not passed (FR-IV-06):** when the reserved activities still usable (unseen at the offer, not passed, fewer than `verificationMaxSubmissions` tries) can no longer complete it, the offer closes (`verification.notPassedAt`); it is offered again after renewed independent evidence (an independent success on a Medium or Hard practice activity);
+- **deferred (FR-IV-08):** when fewer than `verificationActivities` reserved activities are still unseen at the moment of an offer, verification is deferred and the decision is logged (`verification.deferredAt`); it is never waived. With two reserved activities per objective, any failed verification try leads to a deferral (decision D4-E);
+- **withdrawn:** Applying Independently → Developing (two consecutive independent failures on practice, Table A-2) closes an open offer;
+- E1 refuses a reserved activity outside verification (`ACTIVITY_LOCKED`); the server assigns `context: "verification"` to tries that can still count and help is off for them (Table 15).
 - In API mode "unseen" relies on `activity_opened` (P2). A server that does not accept it yet makes "unseen" mean "not attempted before".
 
 **Rules R4, R14 and R12 (item 6; proposal Table 12)**, computed by the engine from the log:
 - **R4, reduce instructional assistance:** a guided success that used a level 2 or 3 hint keeps the recommended difficulty and lowers the next activity's maximum hint level by one (Easy 3 → 2, Medium 2 → 1), until the next activity of that objective is completed. (Reading chosen: one below the activity's usual maximum. The other reading, one below the level used, differs only for Easy after a level 2 hint.)
 - **R14, excessive hint dependency:** when three of the last four successes in an objective are guided, the Concept Playground experiment for that objective is recommended (until it is run or the next submission there) and the next activity allows Level 1 hints only. Integrated objectives have no playground, so only the cap applies.
-- **Reinforcement cycle and R12 (proposal Part E, steps 7–8):** a cycle is a short **round** of 1–3 reinforcement activities (it ends after `reinforceRoundPasses` passed, help allowed, or `reinforceRoundMax` attempted) followed by **one check** on an activity of the reinforcement path the student has **not seen** before the check became due, with **no help** (no hints, tutor, narration or references; T1 and T2 refuse). Passing the check verifies the reinforcement and reopens the interrupted challenge (R11). A failed check ends the cycle and a new round starts. After `remediationCycles` failed cycles (**R12**) the decision log flags the instructor (`instructor_consultation`), the reinforcement ends and the challenge reopens; if it then fails again on the same sub-skill, the remediation is released (stage `released`) instead of starting another cycle, and the challenge becomes ordinary practice. The round sizes and the cycle count are configurable and **pending team confirmation**. Only seen practice activities stay open during a check; they do not count toward it.
+- **Reinforcement cycle and R12 (proposal Part E, steps 7–8):** a cycle is a short **round** of 1–3 reinforcement activities (it ends after `reinforceRoundPasses` passed, help allowed, or `reinforceRoundMax` attempted) followed by **one check** on an activity of the reinforcement path the student has **not seen** before the check became due, with **no help** (no hints, tutor, narration or references; T1 and T2 refuse). Passing the check verifies the reinforcement and reopens the interrupted challenge (R11). A failed check ends the cycle and a new round starts. After `remediationCycles` failed cycles (**R12**) the decision log flags the instructor (`instructor_consultation`), the reinforcement cycle ends and the challenge reopens; if it then fails again on the same sub-skill, the remediation is released (stage `released`) instead of starting another cycle.
+- **Needs Reinforcement ends (FR-CPR-05, FR-RM-11)** only when the unseen check was passed **and** the resumed challenge is solved without help. Otherwise (resumed with guidance, cycle limit, released, or superseded by another sub-skill) the reinforced objective stays at Needs Reinforcement until the student passes, without help, one of its activities first seen after that moment. Its genuine dependents stay locked meanwhile (R9). The round sizes and the cycle count are configurable and **pending team confirmation**. Only seen practice activities stay open during a check; they do not count toward it.
 
 **Integrated challenges (item 8; proposal Table 18, R10)**, computed by the engine:
 - **R10:** a challenge opens when every objective in its `requires` is at Applying Independently or better (the heap variants of IC-2 also need SO 3.3). The lock check on E1 (`activityAccess`) refuses a locked challenge with `ACTIVITY_LOCKED`, like any activity.
-- A challenge never changes an objective's status, difficulty, regression or verification, and it is not part of the 345 (totals, SCR and CAR leave it out). It counts as **completed** when passed independently; challenges are treated as Hard practice (a Level 1 hint, which makes the try guided).
+- A challenge never changes an objective's status, difficulty, regression or verification, and it is not part of the 207 (totals, SCR and CAR leave it out). It counts as **completed** when passed independently; challenges are treated as Hard practice (a Level 1 hint, which makes the try guided).
 - A failure is attributed with the same signature and quick-check procedure as cross-module remediation: every competency the challenge combines counts as a prerequisite, so only the weak one is revisited: the reinforcement uses the activities of the objective the quick check confirmed (Part E, step 6). The objective a challenge is listed under (its anchor, e.g. SO 2.7 for IC-4) is for display only; misconception records from a challenge go to the diagnosed sub-skill's objective. If the quick check is passed (a slip), the student gets integration feedback and another challenge of the same category is recommended.
 - Challenges are offered on the Integrated page as soon as they open, and recommended once every unlocked objective is demonstrated. Transfer distances (near or far) are labels pending instructor review.
 

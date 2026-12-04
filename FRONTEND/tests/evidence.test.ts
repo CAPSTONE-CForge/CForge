@@ -121,6 +121,8 @@ describe('misconception records (proposed transitions, pending team confirmation
     const st = await newStudent()
     const d = item('d3.1a')
     await st.s.evaluation.evaluateItem({ itemId: d.id, response: wrongItemResponse(d) })
+    // the same item can be answered again only in a new run of the skill check (a retake)
+    await st.s.progress.append([{ type: 'diagnostic_reset', payload: {} }])
     await st.s.evaluation.evaluateItem({ itemId: d.id, response: wrongItemResponse(d) })
     const recs = (await st.model()).misconceptions
     expect(recs.length).toBeGreaterThan(0)

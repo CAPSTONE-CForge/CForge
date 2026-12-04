@@ -1,5 +1,5 @@
 // CForge API DTOs — the single source of truth for docs/API_CONTRACT.md.
-// The backend team implements these shapes; the mock services return exactly the same shapes.
+// The backend team implements these shapes; the in-memory test server (tests/support) returns the same shapes.
 // Contract version: 1 (base path /api/v1) — DRAFT, to be agreed with the backend team.
 // Do not change a shape without updating API_CONTRACT.md.
 
@@ -31,14 +31,14 @@ export type ISODate = string
 export type ApiErrorCode =
   | 'BAD_REQUEST' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'VALIDATION' | 'INTERNAL'
   | 'EMAIL_NOT_VERIFIED' | 'EMAIL_IN_USE' | 'ALREADY_VERIFIED' | 'RATE_LIMITED' | 'WRONG_PASSWORD'
+  | 'FORMAL_ASSESSMENT_ACTIVE' | 'NO_FORMAL_SESSION' | 'FORM_NOT_VALIDATED'
+  | 'DIAGNOSTIC_ITEM_WITHHELD'
 export type ApiErrorBody = { error: { code: ApiErrorCode; message: string; details?: Record<string, unknown> } }
 
 // ---------------------------------------------------------------- auth
-/** `demo` is set only for "Demo data — simulated student" accounts created by a demo scenario. */
-export type DemoTag = { scenario: 'A' | 'B' | 'C' | 'D' | 'E'; title: string }
-// emailVerified: the server always sends it. Demo mode treats a missing value on older local accounts as verified; API mode treats it as not verified.
-export type StudentDTO = { id: string; displayName: string; email: string; createdAt: ISODate; demo?: DemoTag | null; emailVerified?: boolean }
-export type RegisterRequest = { displayName: string; email: string; password: string; demo?: DemoTag }
+// emailVerified: the server always sends it. A missing value is treated as not verified.
+export type StudentDTO = { id: string; displayName: string; email: string; createdAt: ISODate; emailVerified?: boolean }
+export type RegisterRequest = { displayName: string; email: string; password: string }
 export type LoginRequest = { email: string; password: string }
 export type SessionDTO = { token: string; expiresAt: ISODate; student: StudentDTO }
 // email verification (A1, A5–A8 in docs/API_CONTRACT.md)
@@ -46,9 +46,11 @@ export type RegisterResult = { status: 'pending_verification' | 'verified'; emai
 export type ResendResult = { status: 'ok' } | { status: 'rate_limited'; retryAfterSec: number }
 /** A6. `session` (when the server sends it) signs the student in on any device; without it the student signs in. */
 /** A10: the reset link's state. */
-export type ResetResult = { status: 'ok' | 'invalid' | 'expired' }
+/** A10. `session`: the server signs the student in with the new password (servers built before this return none). */
+export type ResetResult = { status: 'ok'; session?: SessionDTO } | { status: 'invalid' | 'expired' }
 
-export type VerifyResult = { status: 'verified'; session?: SessionDTO } | { status: 'already_verified' | 'expired' | 'invalid' }
+/** A6. A verified link returns no session: opening it authenticates nobody (B6-12). */
+export type VerifyResult = { status: 'verified' | 'already_verified' | 'expired' | 'invalid' }
 
 // ---------------------------------------------------------------- content (public — never contains reference solutions or hidden test code)
 export type ModuleDTO = { id: ModuleId; title: string; stage: 1 | 2 | 3; summary: string; why: string; next: string }
@@ -58,7 +60,13 @@ export type ObjectiveDTO = {
   module: ModuleId
   title: string
   kind: 'technical' | 'integrated'
+  /** What must be satisfied before the objective opens (R9): `genuine` plus the enabled `gates`. */
   prereqs: ObjectiveId[]
+  /** Prerequisite Dependency Model (SRS Appendix B): genuine prerequisites (G) and enabled sequencing gates (S). */
+  genuine?: ObjectiveId[]
+  gates?: ObjectiveId[]
+  /** Objectives the activities build on, as authored with the content: the scope of candidate weak prerequisites (R7). */
+  related?: ObjectiveId[]
   competencies: string[]
   /** Overview: what the student develops / why it matters / how it connects to the next skills. */
   what: string
@@ -100,7 +108,11 @@ export type TestPublicDTO = {
   expectedOutput?: string
 }
 
-export type CheckPublicDTO = { id: string; description: string; skills: SubSkillId[] }
+/** A rubric criterion. `level`: mandatory criteria decide completion with the tests; supplementary ones count in CAR only.
+ *  `basis`: how it is decided (structural analysis of the code, a runtime check, an interaction response, a source pattern). */
+export type CriterionLevel = 'mandatory' | 'supplementary'
+export type CriterionBasis = 'structural' | 'runtime' | 'response' | 'pattern'
+export type CheckPublicDTO = { id: string; description: string; skills: SubSkillId[]; level?: CriterionLevel; basis?: CriterionBasis }
 
 export type ActivitySummaryDTO = {
   id: string
@@ -117,6 +129,9 @@ export type ActivitySummaryDTO = {
   checkSkills: SubSkillId[][]
   /** Set only on the cross-module integrated challenges (Table 18). */
   challenge?: ChallengeMeta
+  /** Reserved for Independent Competency Verification (FR-IV-02): never offered in practice. Its title and scenario are
+   *  withheld from the catalogue; the activity itself is served only while it counts toward verification. */
+  reserved?: boolean
 }
 
 export type ChallengeCategory = 'IC-1' | 'IC-2' | 'IC-3' | 'IC-4' | 'IC-5'
@@ -179,9 +194,11 @@ export type CatalogDTO = {
   errorPatterns: ErrorPatternDTO[]
   activities: ActivitySummaryDTO[]
   items: ItemDTO[]
-  /** Cross-module integrated challenges IC-1 to IC-5 (Table 18), apart from the 345 activities. Optional for older servers. */
+  /** Cross-module integrated challenges IC-1 to IC-5 (Table 18), apart from the objective-level activities. Optional for older servers. */
   challenges?: ActivitySummaryDTO[]
   challengeCategories?: ChallengeCategoryDTO[]
+  /** Prerequisite Dependency Model version and gate options (FR-PDM-01, FR-PDM-04, FR-PDM-09). Optional for older servers. */
+  dependencyModel?: { version: string; gatesByDiagnosticFastTrack: boolean }
 }
 
 // ---------------------------------------------------------------- evaluation
@@ -230,7 +247,7 @@ export type TestResultDTO = {
   firstMismatch?: { line: number; expected: string; actual: string }
 }
 
-export type CheckResultDTO = { id: string; description: string; passed: boolean; skills: SubSkillId[] }
+export type CheckResultDTO = { id: string; description: string; passed: boolean; skills: SubSkillId[]; level?: CriterionLevel; basis?: CriterionBasis }
 
 export type DiagnosisSignal = 'compiler' | 'runtime' | 'test' | 'check' | 'trace_divergence' | 'signature' | 'prediction'
 
@@ -272,6 +289,8 @@ export type EvaluationDTO = {
   trace?: TraceResultDTO
   cells?: { name: string; correct: boolean }[]
   build?: { correct: boolean; firstWrongIndex: number | null }
+  /** FR-EXE-09: a test run exceeded the execution step limit (probable infinite loop); the result is unsuccessful. */
+  timedOut?: boolean
   createdAt: ISODate
 }
 
@@ -327,8 +346,12 @@ export type AttemptPayload = {
   objective: ObjectiveId
   difficulty: Difficulty
   kind: ActivityKind
+  /** Assigned by the server from the student's own log (never taken from the client). */
   context: AttemptContext
+  /** The remediation active when the server recorded the attempt. */
   remediationId?: string
+  /** Audit only: the context the browser sent, when it differed from the server's. */
+  clientContext?: AttemptContext
   submissionNo: number
   passed: boolean
   compiled: boolean
@@ -340,6 +363,12 @@ export type AttemptPayload = {
   failedSkills: SubSkillId[]
   diagnosis: DiagnosisDTO
   traceAccuracy?: number
+  /** Predict activities (trace, memory): predicted lines or memory values marked correct, and the prompts the activity asked
+   *  for (expected output lines; memory boxes). Server-measured; for execution tracing accuracy (FR-CCA-06). Absent on
+   *  attempts recorded before this field existed. */
+  predictions?: { correct: number; prompts: number }
+  /** FR-EXE-09: copied from the evaluation when a test run exceeded the step limit. */
+  timedOut?: boolean
   /** The submitted code (code/fix kinds). Needed to restore a challenge after remediation. */
   code?: string
   /** Assistance used since the previous attempt on this activity (computed from `assist` events). */
@@ -364,6 +393,8 @@ export type AssistPayload = {
 }
 
 export type DiagnosticResponsePayload = {
+  /** Which run of the skill check this answer belongs to: 1 for the first, +1 after each retake (diagnostic_reset). */
+  run?: number
   itemId: string
   objective: ObjectiveId
   subSkills: SubSkillId[]
@@ -380,20 +411,37 @@ export type QuickCheckResponsePayload = {
   response: string
 }
 
+/** Who measured a stored event, and with which versions (research data integrity, SRS FR-ACT-10, FR-ALE-02, FR-PDM-09).
+ *  'server': computed by the grading service or the backend. 'client': reported by the browser; not tamper-proof.
+ *  `clientFields`: fields of a server event that the browser supplied (for example responseMs, clientSubmittedAt). */
+export type Provenance = {
+  reportedBy: 'server' | 'client'
+  clientFields?: string[]
+  versions?: { software: string; engine: string; content: string; release: string; model: string; thresholds: string }
+}
+type Stamped<T> = T & { provenance?: Provenance }
+
 export type ProgressEventPayloads = {
-  attempt: AttemptPayload
-  assist: AssistPayload
-  diagnostic_response: DiagnosticResponsePayload
-  diagnostic_completed: Record<string, never>
-  diagnostic_reset: Record<string, never>
-  quickcheck_response: QuickCheckResponsePayload
-  lab_run: { module: ModuleId; experimentId: string }
-  /** The student opened an activity (Workspace). Used for "unseen" activities and abandonment. */
-  activity_opened: { activityId: string }
-  /** The student left an activity (another page, closed tab, ended session); `activeMs` = visible time on this visit. */
-  activity_left: { activityId: string; activeMs: number }
-  /** Written by the server on Reset progress (P5): the earlier events are archived, not shown; this record stays. */
-  progress_reset: { archivedEvents: number }
+  attempt: Stamped<AttemptPayload>
+  assist: Stamped<AssistPayload>
+  diagnostic_response: Stamped<DiagnosticResponsePayload>
+  diagnostic_completed: { provenance?: Provenance }
+  diagnostic_reset: { provenance?: Provenance }
+  quickcheck_response: Stamped<QuickCheckResponsePayload>
+  /** `prediction`: what the student predicted before the first run of a visit (FR-PG-04); formative only (FR-PG-10). */
+  lab_run: Stamped<{ module: ModuleId; experimentId: string; prediction?: string }>
+  /** The student opened an activity (Workspace). Used for "unseen" activities and abandonment. `visitId` (D29) links it to
+   *  the visit's `activity_left`. */
+  activity_opened: Stamped<{ activityId: string; visitId?: string }>
+  /** The student left an activity (another page, closed tab, ended session); `activeMs` = visible time on this visit.
+   *  `viewer` (FR-VIS-08) and `playback` (FR-VO-08): what the visualizer and the voice-over recorded on this visit. */
+  activity_left: Stamped<{ activityId: string; activeMs: number; visitId?: string; recovered?: boolean; viewer?: ViewerStats; playback?: PlaybackStats }>
+  /** One visit of a laboratory experiment (D29; needs supabase/lab_engagement.sql): visible time, visualizer and playback
+   *  counts. Engagement only (FR-PG-10): never competency evidence. `recovered`: sent after a reload from the saved copy. */
+  lab_left: Stamped<{ module: ModuleId; experimentId: string; activeMs?: number; visitId?: string; recovered?: boolean; viewer?: ViewerStats; playback?: PlaybackStats }>
+  /** Written by the server on Reset progress (P5): the earlier events are archived, not shown; this record stays.
+   *  `archivedDrafts`: the editor drafts that existed at the reset, kept here instead of being deleted (retention pending approval). */
+  progress_reset: Stamped<{ archivedEvents: number; archivedDrafts?: number }>
 }
 export type ProgressEventType = keyof ProgressEventPayloads
 
@@ -403,7 +451,14 @@ export type ProgressEventDTO<T extends ProgressEventType = ProgressEventType> = 
 
 /** Event types a client may POST directly. `attempt`, `diagnostic_response`, `quickcheck_response` and hint
  *  `assist` events are written by the server as a side effect of /evaluations and /tutor/hints. */
-export type ClientEventType = 'assist' | 'diagnostic_completed' | 'diagnostic_reset' | 'lab_run' | 'activity_opened' | 'activity_left'
+/** Visualizer use on one visit (FR-VIS-08): runs of the student's program; distinct steps viewed, the number of steps,
+ *  and the furthest step reached (1-based) in the last run. */
+export type ViewerStats = { runs: number; stepsViewed: number; stepsTotal: number; maxStep: number }
+/** Voice-over playback on one visit (FR-VO-08): Play, Pause and Replay presses, step explanations read to the end, and
+ *  speech-engine failures (playback stops on one; it never skips ahead). */
+export type PlaybackStats = { play: number; pause: number; replay: number; narratedSteps: number; speechErrors: number }
+
+export type ClientEventType = 'assist' | 'diagnostic_completed' | 'diagnostic_reset' | 'lab_run' | 'activity_opened' | 'activity_left' | 'lab_left'
 export type ClientEventInput = { [K in ClientEventType]: { type: K; payload: ProgressEventPayloads[K] } }[ClientEventType]
 
 export type DraftDTO = { activityId: string; code: string; updatedAt: ISODate }
@@ -466,4 +521,38 @@ export const DEFAULT_SETTINGS: SettingsDTO = {
   theme: 'light',
   voice: { enabled: false, rate: 1 },
   sidebarCollapsed: false,
+}
+
+// ---------------------------------------------------------------- formal assessment (SRS FR-FAM; API_CONTRACT §Formal)
+// Sessions are authorized by the researchers outside CForge. Formal records are kept apart from the progress events:
+// they never reach the adaptive engine and Reset Learning Progress does not touch them.
+export type FormalPhase = 'pre' | 'post'
+/** `expired`: the authorized window ended; `not_yet_open`: it has not started. */
+export type FormalSessionStatus = 'authorized' | 'not_yet_open' | 'in_progress' | 'expired'
+export type FormalSessionDTO = {
+  id: string
+  phase: FormalPhase
+  formId: string
+  status: FormalSessionStatus
+  validFrom: ISODate
+  expiresAt: ISODate
+  startedAt?: ISODate
+  /** What is switched off during the session, as the server enforces it. */
+  restrictions: string[]
+}
+/** `provisioned` false: the formal tables are not installed on this server, so the mode is off. */
+export type FormalSessionResponse = { provisioned: boolean; session: FormalSessionDTO | null }
+/** A formal task as the student sees it: no hints, no reference solution, no hidden test code. */
+export type FormalTaskDTO = Omit<ActivityDTO, 'hints'> & { taskType: 'tracing' | 'repair' | 'completion' | 'construction'; integrated: boolean; transfer: 'near' | null }
+export type FormalTasksDTO = { form: { id: string; title: string; version: string; status: string; showTestResults: boolean }; tasks: FormalTaskDTO[] }
+export type FormalSubmitRequest = { taskId: string; submission: Submission; clientRequestId?: string }
+/** Compiler and runtime messages only (FR-FAM-10); tests only when the validated form allows them. No score is shown. */
+export type FormalSubmitResult = {
+  taskId: string
+  submissionNo: number
+  recorded: true
+  replay?: boolean
+  compiled?: boolean
+  diagnostics?: { severity: string; code: string; message: string; line?: number }[]
+  tests?: { name: string; hidden: boolean; passed: boolean }[]
 }

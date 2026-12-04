@@ -9,6 +9,7 @@ import { chunks } from '../../content/dsl'
 import { allowedFor } from '../../content/tagging'
 import { runC, type TraceEvent } from '../c/interpreter'
 import { assembleProgram } from './harness'
+import { designGaps } from './criteria'
 import type { DivergenceFinding } from './diagnose'
 
 type Ev = TraceEvent & { i: number }
@@ -37,7 +38,21 @@ const key = (e: Ev) => {
 
 const isNum = (s?: string) => !!s && /^-?\d+(\.\d+)?$/.test(s)
 
+type StepContext = { fn?: string; pick?: (cands: SubSkillId[], detail: string) => DivergenceFinding | null }
+
 export function findDivergence(a: Activity, code: string, test: Test | undefined): DivergenceFinding | null {
+  const ctx: StepContext = {}
+  const found = firstStepRule(a, code, test, ctx)
+  if (found || !ctx.fn || !ctx.pick) return found
+  // No rule recognised the step itself. The function the step belongs to is then compared with the reference function
+  // of the same name, and only an unambiguous design gap is named (PHASE6_BUG_FIXES.md B6-15).
+  const gap = designGaps(code, a.ref, ctx.fn)
+  if (gap.plainLocal) return ctx.pick(['1.5.lifetime'], `${ctx.fn} declares ${gap.plainLocal} as an ordinary local variable, so it is created again, with its starting value, on every call. Here it has to keep its value from one call to the next.`)
+  if (gap.unreadParam) return ctx.pick(['1.2.use-params'], `${ctx.fn} never uses its parameter ${gap.unreadParam}, so its result cannot depend on the value it receives.`)
+  return null
+}
+
+function firstStepRule(a: Activity, code: string, test: Test | undefined, ctx: StepContext): DivergenceFinding | null {
   const studentFns = new Set(chunks(code).filter((c) => c.kind === 'fn' && c.name !== 'main').map((c) => c.name!))
   if (a.mode === 'program') studentFns.add('main')
   const given = new Set(chunks(a.ref).filter((c) => c.kind === 'fn' && c.given).map((c) => c.name!))
@@ -60,6 +75,12 @@ export function findDivergence(a: Activity, code: string, test: Test | undefined
     const id = cands.find((c) => allowed.has(c))
     return id ? { subSkill: id, pattern, line, step: i, detail: `${where}, the first step where your program behaves differently from the expected behaviour is${at}: ${detail}` } : null
   }
+  // The student's function the diverging step belongs to, for the design comparison in findDivergence: the function
+  // returning, printing or writing (a static local's write is owned by "global", so the writer counts). Functions given
+  // with the task are not the student's design.
+  const owner = (e?: Ev) => (!e ? undefined : e.k === 'ret' || e.k === 'out' || e.k === 'write' ? e.fn : undefined)
+  const stepFn = [owner(s), owner(r)].find((f) => !!f && studentFns.has(f) && !given.has(f))
+  if (stepFn) { ctx.fn = stepFn; ctx.pick = (c, d) => pick(c, d) }
   // the student's events since the last matching step (including the callee's local writes)
   const from = i > 0 ? (S[i - 1]?.i ?? 0) : 0
   const to = s?.i ?? stu.trace.length

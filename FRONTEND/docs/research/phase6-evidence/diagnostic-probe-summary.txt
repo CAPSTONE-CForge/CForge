@@ -1,0 +1,18 @@
+Diagnostic probe, engine-2026.12.7 / content 2026.12.4 (Phase 6 completion, 2026-12-04T05:10Z)
+Commands: npx tsx scripts/diagnostic-coverage.ts --out probe.json; npx tsx scripts/diagnostic-matrix.ts probe.json --out diagnostic-matrix.json --md diagnostic-matrix-table.md
+
+sub-skills 48 { fully: 43, partially: 5 }
+partially 1.1.declaration-parts channels test-tag qc 1 pool 4 probe {"applied":1,"appliedFailed":1,"confirmed":0,"namedTotal":0,"namedForOtherMistake":0,"namedForUnrelatedSlip":0}
+partially 1.3.nested-calls channels test-tag qc 1 pool 8 probe {"applied":1,"appliedFailed":1,"confirmed":0,"namedTotal":0,"namedForOtherMistake":0,"namedForUnrelatedSlip":0}
+partially 3.5.read-fault channels test-tag qc 1 pool 6 probe {"applied":2,"appliedFailed":2,"confirmed":0,"namedTotal":0,"namedForOtherMistake":0,"namedForUnrelatedSlip":0}
+partially 2.1.return-new-value channels test-tag qc 1 pool 8 probe {"applied":3,"appliedFailed":3,"confirmed":0,"namedTotal":0,"namedForOtherMistake":0,"namedForUnrelatedSlip":0}
+partially 2.2.pointer-and-return channels test-tag qc 1 pool 6 probe {"applied":1,"appliedFailed":1,"confirmed":0,"namedTotal":0,"namedForOtherMistake":0,"namedForUnrelatedSlip":0}
+
+variants 937 outcome {"unidentified":226,"identified":641,"passed":70} signal {"-":296,"prediction":23,"compiler":357,"trace_divergence":75,"test":10,"runtime":156,"check":12,"signature":8}
+drop-static 6 {"1.5.lifetime via check":1,"1.5.lifetime via trace_divergence":5}
+ignore-param 26 {"unidentified via -":15,"1.2.use-params via trace_divergence":9,"1.2.use-params via test":1,"passed":1}
+
+Comparison (same operators as engine-2026.12.6, 905 variants):
+  engine-2026.12.6: unidentified 184, identified 652, passed 69; test signal 50
+  after B6-14 only: unidentified 214, identified 622, passed 69; test signal 9; other mistakes named as the seven partial sub-skills 11 -> 0
+  after B6-15 (+32 variants of two new operators): 3 earlier variants (no-base-case operator, which removed the only use of a parameter) moved from unidentified to 1.2.use-params; no other earlier variant changed

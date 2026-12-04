@@ -6,12 +6,13 @@ import { registerNewStudent } from './util'
 
 /** What the screen showed: the highlighted code line, the step counter and the explanation's first part. */
 type Screen = { line: number; step: string; what: string }
-type Spoken = { text: string; start: number; end?: number; interrupted?: boolean; atStart: Screen; atEnd?: Screen }
+type Spoken = { text: string; start: number; end?: number; interrupted?: boolean; failed?: boolean; atStart: Screen; atEnd?: Screen }
 type Log = { spoken: Spoken[]; events: string[] }
 
-/** A speech engine with no real voice: a sentence takes 200 ms + 9 ms a character; pause() and resume() hold and continue it. */
-async function fakeSpeech(page: Page) {
-  await page.addInitScript(() => {
+/** A speech engine with no real voice: a sentence takes 200 ms + 9 ms a character; pause() and resume() hold and continue it.
+ *  With `failAt`, the engine reports a failure (not a cancellation) on that sentence, counted from 1. */
+async function fakeSpeech(page: Page, failAt = 0) {
+  await page.addInitScript((failAt: number) => {
     const log: Log = { spoken: [], events: [] }
     ;(window as unknown as { __speech: Log }).__speech = log
     const screen = (): Screen => {
@@ -37,6 +38,11 @@ async function fakeSpeech(page: Page) {
         const rec: Spoken = { text: u.text, start: performance.now(), atStart: screen() }
         log.spoken.push(rec)
         cur = { u, rec, left: 200 + u.text.length * 9, since: 0 }
+        if (log.spoken.length === failAt) {
+          const c = cur
+          setTimeout(() => { if (cur !== c) return; cur = null; rec.failed = true; c.u.onerror?.(Object.assign(new Event('error'), { error: 'synthesis-failed' }) as SpeechSynthesisErrorEvent) }, 100)
+          return
+        }
         if (!paused) run(cur)
       },
       cancel() {
@@ -66,7 +72,7 @@ async function fakeSpeech(page: Page) {
       text: string; rate = 1; onend: unknown = null; onerror: unknown = null; onboundary: unknown = null
       constructor(text: string) { this.text = text }
     }
-  })
+  }, failAt)
 }
 const speech = (page: Page) => page.evaluate(() => (window as unknown as { __speech: Log }).__speech)
 const stepText = (page: Page) => page.getByTestId('step-count').first()
@@ -142,4 +148,59 @@ test('Pause holds the voice and the step together; Play continues the same sente
   expect(after.spoken[sentence - 1].interrupted).toBeFalsy()
   expect(after.spoken.filter((s) => s.text === after.spoken[0].text && s.atStart.step === after.spoken[0].atStart.step)).toHaveLength(1)
   await expect(stepText(page)).not.toHaveText(step!, { timeout: 30_000 }) // then playback moves on
+})
+
+test('a speech failure stops playback on that step and says so; Play tries again', async ({ page }) => {
+  test.setTimeout(90_000)
+  await fakeSpeech(page, 2) // the second sentence fails
+  await openLab(page)
+  await page.getByRole('button', { name: 'Play' }).first().click()
+  await expect(page.getByTestId('voice-failed')).toBeVisible()
+  await expect(page.getByTestId('voice-failed')).toContainText('could not read this step aloud')
+  const step = await stepText(page).textContent()
+  // stopped, not skipped: no move to the next step and nothing more is read
+  await expect(page.getByRole('button', { name: 'Play' }).first()).toBeVisible()
+  await page.waitForTimeout(3000)
+  await expect(stepText(page)).toHaveText(step!)
+  const after = await speech(page)
+  expect(after.spoken).toHaveLength(2)
+  expect(after.spoken[1].failed).toBe(true)
+  // Play: the notice goes and the explanation is read again
+  await page.getByRole('button', { name: 'Play' }).first().click()
+  await expect(page.getByTestId('voice-failed')).toHaveCount(0)
+  await expect.poll(async () => (await speech(page)).spoken.length).toBeGreaterThan(2)
+})
+
+test('Medium activities read a short narration: one or two sentences, at most 30 words, only after Play', async ({ page }) => {
+  test.setTimeout(90_000)
+  await fakeSpeech(page)
+  await registerNewStudent(page, 'Medium Voice Student')
+  await page.goto('/#/activity/1.1-M2')
+  await page.locator('.cm-content').first().fill('#include <stdio.h>\nvoid bump(int *p) {\n    *p = *p + 1;\n}\nint main(void) {\n    int x = 4;\n    int *q = &x;\n    bump(q);\n    printf("%d", x);\n    return 0;\n}')
+  await page.getByRole('button', { name: /Run & Visualize/ }).click()
+  await page.getByRole('button', { name: 'Voiceover' }).first().click() // voice on
+  await page.waitForTimeout(1000)
+  expect((await speech(page)).spoken).toHaveLength(0) // nothing is read before Play
+  const written = await page.getByTestId('step-explanation').textContent()
+  await page.getByRole('button', { name: 'Play' }).first().click()
+  await expect(stepText(page)).toHaveText(/^Step 5 of/, { timeout: 60_000 })
+  const { spoken } = await speech(page)
+  const byStep = new Map<string, typeof spoken>()
+  for (const s of spoken) byStep.set(s.atStart.step, [...(byStep.get(s.atStart.step) ?? []), s])
+  expect(byStep.size).toBeGreaterThanOrEqual(4)
+  for (const [step, said] of byStep) {
+    if (!/^Step [1-4] of/.test(step)) continue
+    const words = said.map((s) => s.text).join(' ').split(/\s+/).filter(Boolean).length
+    expect(said.length, step).toBeLessThanOrEqual(2)
+    expect(words, step).toBeLessThanOrEqual(30)
+    for (const s of said) {
+      expect(s.interrupted, `"${s.text}" was cut off`).toBeFalsy()
+      expect(s.atEnd, `"${s.text}"`).toEqual(s.atStart) // the step did not move while it was read
+    }
+  }
+  // the written explanation stays the detailed one
+  const first = byStep.get([...byStep.keys()][0])!.map((s) => s.text).join(' ')
+  expect((written ?? '').length).toBeGreaterThan(first.length)
+  // a step that changes memory names the change
+  expect(spoken.some((s) => /q now points to x/.test(s.text))).toBe(true)
 })

@@ -1,0 +1,11 @@
+Client-side computation, 2026-12-04T07:57:13.481Z (Node v25.6.0, Windows 11 laptop; the browser adds rendering time not measured here). No threshold applied (none defined in the SRS).
+GET /progress/events with 29 stored events (isolated stack): n=10 median=3.2 ms, max=4.7 ms
+learner model (dashboard computation) from 29 stored events (later objectives refused by the sequencing gates): n=20 median=0.8 ms, max=1.2 ms
+visualizer trace recording (1.6-M1, function): n=20 median=1.6 ms, max=2.1 ms
+activity grading, all tests (1.6-M1): n=20 median=4.9 ms, max=10.0 ms
+visualizer trace recording (2.2-M1, function): n=20 median=0.3 ms, max=0.5 ms
+activity grading, all tests (2.2-M1): n=20 median=0.3 ms, max=0.4 ms
+visualizer trace recording (3.3-M1, function): n=20 median=0.5 ms, max=0.7 ms
+activity grading, all tests (3.3-M1): n=20 median=0.4 ms, max=0.6 ms
+visualizer trace recording (2.5-M1, function): n=20 median=0.2 ms, max=0.3 ms
+activity grading, all tests (2.5-M1): n=20 median=0.3 ms, max=0.6 ms

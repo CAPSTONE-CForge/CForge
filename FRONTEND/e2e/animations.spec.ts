@@ -22,14 +22,10 @@ const explanation = (page: Page) => page.getByTestId('step-explanation').locator
 
 async function open(page: Page) {
   await registerNewStudent(page, 'Motion Student')
-  await page.goto('/#/labs/pointers/aim')
-  await page.getByRole('button', { name: 'Edit the code freely' }).click()
-  const editor = page.locator('.cm-content').first()
-  await editor.click()
-  await page.keyboard.press('Control+A')
-  await page.keyboard.press('Delete')
-  await editor.fill(CODE)
-  await page.getByRole('button', { name: 'Run experiment' }).click()
+  // a student's own program runs in the activity workspace (laboratories run only their prepared programs, FR-PG-02)
+  await page.goto('/#/activity/1.1-M2')
+  await page.locator('.cm-content').first().fill(CODE)
+  await page.getByRole('button', { name: /Run & Visualize/ }).click()
 }
 /** Step forward until the explanation says `what`. */
 async function stepTo(page: Page, what: RegExp) {
@@ -39,7 +35,7 @@ async function stepTo(page: Page, what: RegExp) {
 
 test('values, calls, returns and pointers animate as the program runs', async ({ page }) => {
   await open(page)
-  const memory = page.locator('section[aria-label="Execution and memory"]')
+  const memory = page.locator('section[aria-label="Memory visualizer, tutor and transcript"]')
 
   // a pointer is created: its arrow draws itself from p to x
   await stepTo(page, /creates the pointer p/)

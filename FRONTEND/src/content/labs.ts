@@ -38,7 +38,45 @@ export const LABS: Record<ModuleId, { title: string; intro: string; experiments:
         },
       },
       {
-        id: 'args', title: 'Arguments in, value out', so: ['1.2', '1.3'], intro: 'Change the arguments and watch them get copied into the parameters of add().', observe: 'A new frame for add() appears with its own a and b. When it returns, the frame disappears and r receives the value.', predict: { q: 'Before you run: which variables does add() get, and what happens to them when add() returns?', a: 'add() gets its own copies a and b (and its own s). When it returns, that frame disappears and main\'s r receives the returned value.' },
+        // Decision D1: a dedicated SO 1.2 playground (Appendix C lists "Arguments in, value out" for SO 1.2 and 1.3; that
+        // experiment now serves SO 1.3 only). Predefined bodies only: the student chooses one, never types code (FR-PG-02).
+        id: 'body', title: 'Fill in the function body', so: ['1.2'], intro: 'The header int bigger(int a, int b) is fixed. Choose the body that fills it in, change the arguments, and run.', observe: 'The header promises an int. The body computes it from the parameters a and b only, and every path through it must reach a return. If a path ends without one, main receives an undefined value.', predict: { q: 'With bigger(3, 8) and the if / else body, which return statement runs, and what does main print?', a: 'return b; runs, because 3 > 8 is false, and main prints 8. Now choose “return only when a > b”: no return runs for these arguments, the simulator warns that control reaches the end of bigger(), and main receives a meaningless value.' },
+        controls: [
+          { key: 'body', label: 'body of bigger()', type: 'select', options: [{ value: 'ifelse', label: 'if / else, a return in each branch' }, { value: 'local', label: 'keep the bigger value in a local, then return it' }, { value: 'missing', label: 'return only when a > b (learn by breaking)' }], def: 'ifelse' },
+          { key: 'x', label: 'first argument', type: 'number', min: -20, max: 20, def: 3 },
+          { key: 'y', label: 'second argument', type: 'number', min: -20, max: 20, def: 8 },
+        ],
+        code: (v) => {
+          const body = v.body === 'local'
+            ? `    int m = a;
+    if (b > m) {
+        m = b;
+    }
+    return m;
+`
+            : v.body === 'missing'
+              ? `    if (a > b) {
+        return a;
+    }
+`
+              : `    if (a > b) {
+        return a;
+    } else {
+        return b;
+    }
+`
+          return `${H}int bigger(int a, int b) {
+${body}}
+
+int main(void) {
+    int m = bigger(${v.x}, ${v.y});
+    printf("%d\\n", m);
+    return 0;
+}`
+        },
+      },
+      {
+        id: 'args', title: 'Arguments in, value out', so: ['1.3'], intro: 'Change the arguments and watch them get copied into the parameters of add().', observe: 'A new frame for add() appears with its own a and b. When it returns, the frame disappears and r receives the value.', predict: { q: 'Before you run: which variables does add() get, and what happens to them when add() returns?', a: 'add() gets its own copies a and b (and its own s). When it returns, that frame disappears and main\'s r receives the returned value.' },
         controls: [{ key: 'x', label: 'first argument', type: 'number', min: -20, max: 20, def: 4 }, { key: 'y', label: 'second argument', type: 'number', min: -20, max: 20, def: 5 }],
         code: (v) => `${H}int add(int a, int b) {
     int s = a + b;

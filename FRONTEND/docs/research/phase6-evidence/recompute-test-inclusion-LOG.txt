@@ -1,0 +1,22 @@
+CForge indicator recomputation (FR-CCA-12)
+evidence problems: none
+run at: 2026-12-04T03:40:12.856Z
+engine: engine-2026.12.6; content: 2026.12.3; thresholds: thresholds-2026.12-provisional-2; expected release: initial-207-hard-selected-1-substituted-1
+window: from (open) to (open)
+input events: <isolated-run>/q01.csv sha256 377ec4ef58b8a37683b49613c346962de63115c594bb2e2d0c41ac9a43e8627f
+input synthetic accounts: <isolated-run>/q07-empty.csv sha256 c333b98fe2ae4c1fe4ebd42550498ec5070a66eb1ce0780205e5f26ffe7b35d8
+rows read: 508; unreadable: 0; duplicate event ids: 0
+students: 32; synthetic accounts excluded: 0 (0 events)
+events after the window (not folded): 0
+events without version stamps: 0; events of another release: 0
+attempts not server-reported: 0; attempts on activities outside this release: 0
+events sharing a timestamp with another of the same student: 0
+students with more than one release in their events: 0
+attempts per content version: 2026.12.3: 447
+progress resets: 3 (students: 3); research values include the evidence before and after each reset (resets.csv)
+version stamps (release | engine | content | model | thresholds):
+  initial-207-hard-selected-1-substituted-1 | engine-2026.12.6 | 2026.12.3 | pdm-appendixB-2026.12-1 | thresholds-2026.12-provisional-2: 508 events
+CAR research scope (Proposal Table 22: technical subtopics; SO 3.5, 3.6): 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6; the other objectives are reported as "CAR-Independent (operational)" / "CAR-All (operational)"
+values not available: 685 of 1985 (missing_data.csv)
+recomputation identical on a second fold: yes
+output: indicators_long.csv (1985 rows), activities.csv (386 rows), transfers.csv (6 rows), skill_checks.csv (0 rows), resets.csv (3 rows), missing_data.csv, indicators.json, validation.json

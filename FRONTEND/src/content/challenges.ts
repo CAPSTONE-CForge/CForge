@@ -1,5 +1,5 @@
 // Cross-module integrated programming challenges IC-1 to IC-5 (proposal Table 18): three per category, 15 in total,
-// in addition to the 345 objective-level activities (they are not part of ACTIVITIES, so no count or path changes).
+// in addition to the 207 released objective-level activities (they are not part of ACTIVITIES, so no count or path changes).
 // Written for this prototype: tags and transfer distances need instructor review, like the rest of the content.
 import { build, must, noLeak, not, type Activity, type Spec } from './dsl'
 import { tagActivity } from './tagging'

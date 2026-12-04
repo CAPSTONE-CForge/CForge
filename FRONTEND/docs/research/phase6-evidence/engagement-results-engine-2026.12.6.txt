@@ -1,0 +1,17 @@
+PASS | client cannot post the server-only event "attempt" | 422 VALIDATION
+PASS | client cannot post the server-only event "evaluation" | 422 VALIDATION
+PASS | client cannot post the server-only event "item_answered" | 422 VALIDATION
+PASS | client cannot post the server-only event "verification_passed" | 422 VALIDATION
+PASS | client cannot post the server-only event "progress_reset" | 422 VALIDATION
+PASS | client cannot post the server-only event "remediation_started" | 422 VALIDATION
+PASS | client cannot post the server-only event "formal_submission" | 422 VALIDATION
+PASS | a client event with an extra field (passed) is refused | 422
+PASS | a visit id that is not a UUID is refused | 422
+PASS | more than 100 events in one request are refused | 422
+PASS | a visit (opened + left with visualizer and playback counts) is accepted | 201
+PASS | the same visit sent three times (incl. a recovered copy after reload) is stored once | 1
+PASS | the same visit id from another student is stored for that student only (no cross-student merge) | 2
+PASS | lab_run recorded; lab_left de-duplicated by visit id | [{"type":"lab_left","n":1},{"type":"lab_run","n":1}]
+PASS | a lab record for an unknown module is refused | 422
+PASS | engagement and laboratory records change no competency status and are no attempts | {"status":"not_assessed","attempts":0,"labRuns":1}
+INFO | activity_left provenance.reportedBy: client

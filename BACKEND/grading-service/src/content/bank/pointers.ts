@@ -874,8 +874,9 @@ void rotateRight(int *a, int n) {
     for (int i = n - 1; i > 0; i--) a[i] = a[i - 1];
     a[0] = last;
 }`, tests: ['int a[] = {1, 2, 3, 4};\nrotateRight(a, 4);\nprintf("%d %d %d %d\\n", a[0], a[1], a[2], a[3]);', 'int b[] = {5};\nrotateRight(b, 1);\nprintf("%d\\n", b[0]);', 'int c[] = {1, 2};\nrotateRight(c, 2);\nrotateRight(c, 2);\nprintf("%d %d\\n", c[0], c[1]);'] },
-  { d: 'm', t: 'Find the Longest Word', s: 'A crossword helper finds the longest word length in a sentence.', task: 'Write int longestWord(const char *s) walking with a pointer.', ref: `
+  { d: 'm', t: 'Find the Longest Word', s: 'A crossword helper finds the longest word length in a sentence.', task: 'Write int longestWord(const char *s) walking with a pointer. Return 0 when s is NULL (no sentence).', ref: `
 int longestWord(const char *s) {
+    if (s == NULL) return 0;
     int best = 0, cur = 0;
     for (const char *p = s; *p; p++) {
         if (*p == ' ') cur = 0;
@@ -885,7 +886,7 @@ int longestWord(const char *s) {
         }
     }
     return best;
-}`, tests: ['printf("%d\\n", longestWord("a quick brown fox"));', 'printf("%d\\n", longestWord(""));', 'printf("%d\\n", longestWord("one"));'] },
+}`, tests: ['printf("%d\\n", longestWord("a quick brown fox"));', 'printf("%d\\n", longestWord(""));', 'printf("%d\\n", longestWord("one"));', 'printf("%d\\n", longestWord(NULL));'] },
   { d: 'm', t: 'Swap Halves', s: 'A two-team scoreboard swaps the halves of an even-length array.', task: 'Write void swapHalves(int *a, int n) (n is even).', ref: `
 void swapHalves(int *a, int n) {
     int h = n / 2;

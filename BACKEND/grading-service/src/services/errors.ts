@@ -1,6 +1,6 @@
 import type { ApiErrorCode } from './api/types'
 
-/** Error thrown by every service implementation (mock and API) with the contract's error code. */
+/** Error thrown by every service implementation (the API client and the in-memory test server) with the contract's error code. */
 export class ServiceError extends Error {
   code: ApiErrorCode
   status: number

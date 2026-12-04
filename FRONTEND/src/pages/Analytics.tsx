@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useApp } from '../state/store'
-import { BENCHMARKS, evidence, indicators, primaryIndicators, statusOf } from '../adaptive'
+import { BENCHMARKS, evidence, functionalCorrectness, primaryIndicators, statusOf, supplementaryIndicators } from '../adaptive'
 import type { MisconceptionState } from '../adaptive/types'
 import { DiffBadge, Link, fmtTime } from '../components/primitives'
 import { EmptyState, PageHeader, Panel, StatusPill } from '../components/ui'
@@ -12,12 +12,14 @@ export default function Analytics() {
   const model = useApp((s) => s.model)!
   const content = useApp((s) => s.content)!
   const [allHistory, setAllHistory] = useState(false)
-  const ind = indicators(model, content)
+  const sup = supplementaryIndicators(model, content)
   const pri = primaryIndicators(model, content)
-  const ratio = (r: { n: number; d: number; pct: number | null }) => (r.pct === null ? '—' : `${r.pct}%`)
+  // a rate with nothing in its denominator, or a missing value, is reported as not available (never as 0)
+  const NA = 'Not available'
+  const ratio = (r: { n: number; d: number; pct: number | null }) => (r.pct === null ? NA : `${r.pct}%`)
   const of = (r: { n: number; d: number }) => (r.d ? `${r.n} of ${r.d}` : 'none yet')
   const modTitle = (id: string) => catalog.modules.find((x) => x.id === id)?.title ?? id
-  const ev = evidence(model)
+  const ev = evidence(model, content)
   const catalog = useApp((s) => s.catalog)!
   const signatureLabel = (sig: string) => sig.startsWith('subskill:') ? content.subSkills[sig.slice(9)]?.label ?? sig.slice(9) : catalog.errorPatterns.find((p) => p.id === sig)?.label ?? sig
   const at = model.attempts
@@ -30,18 +32,28 @@ export default function Analytics() {
     acc.push({ i: prev.i + (a.independent ? 1 : 0), g: prev.g + (a.guided ? 1 : 0) })
     return acc
   }, [])
-  const fmt = (v: number | null, suf = '%') => (v === null ? '—' : `${v}${suf}`)
+  const fmt = (v: number | null, suf = '%') => (v === null ? NA : `${v}${suf}`)
   const integration = model.remediations.filter((r) => r.stage === 'done' || r.stage === 'integration' || r.stage === 'resume' || r.resumeAttempts > 0)
+  const indSucc = sup.guidedVsIndependent.reduce((t, x) => t + x.independent.n, 0)
+  const guiSucc = sup.guidedVsIndependent.reduce((t, x) => t + x.guided.n, 0)
+  const after = sup.misconceptionRecurrence.filter((r) => r.after)
+  const recurAfter = { n: after.reduce((t, r) => t + r.after!.n, 0), d: after.reduce((t, r) => t + r.after!.d, 0) }
+  const functional = functionalCorrectness(model)
+  // Supplementary indicators (proposal, "Supplementary Adaptive Performance Indicators"), as defined there; functional
+  // correctness is an extra measure, not one of the proposal's indicators
   const INDICATORS: [string, string, string][] = [
-    ['Functional correctness', fmt(ind.functional), 'tests passed of tests run'],
-    ['Conceptual understanding', fmt(ind.conceptual), 'interactive items correct'],
-    ['Execution tracing accuracy', fmt(ind.tracing), 'trace predictions correct'],
-    ['Independent completion rate', ratio(pri.icr), 'passes made without assistance (supplementary)'],
-    ['Error correction', fmt(ind.errorCorrection), 'debug tasks eventually solved'],
-    ['Hint dependency', fmt(ind.hintDependency), 'submissions made after hints'],
-    ['Consistency', fmt(ind.consistency), 'attempted activities solved'],
-    ['Skill integration', fmt(ind.integration), 'integrated and resumed passes'],
-    ['Knowledge transfer', fmt(ind.transfer), 'Hard solved on the first try'],
+    ['Independent completion rate', ratio(sup.independentCompletion), `${of(sup.independentCompletion)} attempted activities completed without any help`],
+    ['Guided vs. independent', sup.guidedVsIndependent.length ? `${indSucc} · ${guiSucc}` : NA, 'independent · guided successes (per objective in the research data)'],
+    ['Hint dependency', fmt(sup.hintDependency.meanHints, ''), sup.hintDependency.activities ? `hints per attempted activity before completing it; highest level ${sup.hintDependency.meanHighestLevel} on average` : 'hints per attempted activity'],
+    ['Conceptual understanding', ratio(sup.conceptual.all), 'first completed skill check and quick checks: items correct of items presented (a skipped item counts as presented)'],
+    ['Execution tracing accuracy', ratio(sup.tracing), 'predicted output lines and memory values correct'],
+    ['Error correction', ratio(sup.errorCorrection.all), 'errors fixed without help (seeded-error tasks and your own errors)'],
+    ['Performance consistency', sup.consistency.length ? String(sup.consistency.reduce((t, x) => t + x.distinctIndependent, 0)) : NA, `distinct activities completed independently, over ${sup.consistency.length} objective${sup.consistency.length === 1 ? '' : 's'}`],
+    ['Misconception recurrence', recurAfter.d ? `${Math.round((recurAfter.n / recurAfter.d) * 100)}%` : NA, 'signature seen again per opportunity after reinforcement'],
+    ['Skill integration', ratio(sup.skillIntegration.all), 'integrated challenges completed independently'],
+    ['Knowledge transfer', sup.knowledgeTransfer.near.d || sup.knowledgeTransfer.far.d ? `${ratio(sup.knowledgeTransfer.near)} · ${ratio(sup.knowledgeTransfer.far)}` : NA, 'near · far: integrated challenges completed independently, by transfer distance'],
+    ['Abandonment rate', ratio(sup.abandonment), 'attempted activities left unfinished (read with ARC and SCR)'],
+    ['Functional correctness', ratio(functional), 'tests passed of tests run (not a proposal indicator)'],
   ]
   const noData = at.length === 0 && model.diagnostic.responses.length === 0
   if (noData) {
@@ -61,8 +73,8 @@ export default function Analytics() {
         <dl className="grid divide-y divide-line sm:grid-cols-3 sm:divide-y-0">
           {([
             ['HLCR', 'Hard-level completion rate', ratio(pri.hlcr), pri.hlcr.d ? `${of(pri.hlcr)} Hard activities attempted were completed independently` : 'No Hard activity attempted yet', `≥ ${BENCHMARKS.hlcr}%`],
-            ['ARC', 'Average retry count', pri.arc.value === null ? '—' : String(pri.arc.value), `unsuccessful submissions per completed activity (${pri.arc.unsuccessful} on ${pri.arc.completed}); read it with the abandonment rate below`, `≤ ${BENCHMARKS.arc}`],
-            ['RTA', 'Retry transfer accuracy', ratio(pri.rta), pri.rta.d ? `${of(pri.rta)} challenges resumed after reinforcement were completed independently` : 'No challenge resumed after reinforcement yet', `≥ ${BENCHMARKS.rta}%`],
+            ['ARC', 'Average retry count', pri.arc.value === null ? NA : String(pri.arc.value), `unsuccessful submissions per completed activity (${pri.arc.unsuccessful} on ${pri.arc.completed}); read it with the abandonment rate below`, `≤ ${BENCHMARKS.arc}`],
+            ['RTA', 'Retry transfer accuracy', ratio(pri.rta), pri.rta.d ? `${of(pri.rta)} unseen activities given after reinforcement were completed independently` : 'No unseen activity given after reinforcement has been tried yet', `≥ ${BENCHMARKS.rta}%`],
           ] as const).map(([abbr, label, value, sub, bench], k) => (
             <div key={abbr} className={`p-4 ${k ? 'sm:border-l sm:border-line' : ''}`}>
               <dt className="text-sm text-ink-muted"><abbr title={label} className="no-underline">{abbr}</abbr> · {label}</dt>
@@ -92,7 +104,7 @@ export default function Analytics() {
           </div>
           <div className="min-w-0 overflow-x-auto border-t border-line lg:border-l lg:border-t-0">
             <h3 className="px-4 pt-3 text-[15px] font-semibold">CAR · Code accuracy rate, per objective</h3>
-            <p className="px-4 pb-2 text-sm text-ink-muted">Tests and concept checks met on the final submission of each attempted activity. Independent is the primary value (benchmark ≥ {BENCHMARKS.car}%).</p>
+            <p className="px-4 pb-2 text-sm text-ink-muted">Concept (rubric) criteria met on the final submission of each attempted activity; tests decide completion and are not counted here, and activities without concept criteria are left out. Independent is the primary value (benchmark ≥ {BENCHMARKS.car}%).</p>
             {pri.car.length ? (
               <table className="w-full text-sm">
                 <thead><tr className="border-y border-line text-left text-ink-muted"><th className="px-4 py-2 font-medium">SO</th><th className="py-2 font-medium">Independent</th><th className="py-2 font-medium">All</th><th className="px-4 py-2 font-medium">Activities</th></tr></thead>
@@ -113,10 +125,10 @@ export default function Analytics() {
         <p className="border-t border-line px-4 py-3 text-sm text-ink-muted">Independent means no hint, tutor question, narration or concept reference on the activity, and on prediction tasks no visualizer before passing and no revealed answer. Attempts to correctness equal ARC + 1 on average. These are indicators from real counts, not grades or validated measures.</p>
       </Panel>
 
-      <Panel title="Other skill indicators" aside={<span className="text-sm text-ink-muted">Observable performance, not lesson completion</span>}>
-        <dl className="grid divide-y divide-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-5">
+      <Panel title="Supplementary indicators" aside={<span className="text-sm text-ink-muted">Proposal definitions; observable performance, not lesson completion</span>} testId="supplementary-indicators">
+        <dl className="grid divide-y divide-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4">
           {INDICATORS.map(([label, value, sub], k) => (
-            <div key={label} className={`p-4 ${k >= 5 ? 'lg:border-t lg:border-line' : ''} ${k % 5 ? 'lg:border-l lg:border-line' : ''}`}>
+            <div key={label} className={`p-4 ${k >= 4 ? 'lg:border-t lg:border-line' : ''} ${k % 4 ? 'lg:border-l lg:border-line' : ''}`}>
               <dt className="text-sm text-ink-muted">{label}</dt>
               <dd className="text-2xl font-semibold">{value}</dd>
               <dd className="text-sm text-ink-muted">{sub}</dd>
@@ -188,8 +200,8 @@ export default function Analytics() {
       <Panel title="Evidence records" aside={<span className="text-sm text-ink-muted">Recorded for research; never changes a status</span>} testId="evidence-records">
         <dl className="grid divide-y divide-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4">
           {([
-            ['Abandoned activities', ev.attempted ? `${ev.abandoned} of ${ev.attempted}` : '—', ev.abandonmentRate === null ? 'attempted, not completed, then left' : `${ev.abandonmentRate}% of attempted activities were left unfinished`],
-            ['Median response time', ev.medianResponseSec === null ? '—' : ev.medianResponseSec < 1 ? 'under 1 s' : `${ev.medianResponseSec} s`, `visible time before a submission (${ev.timedSubmissions} timed)`],
+            ['Abandoned activities', ev.attempted ? `${ev.abandoned} of ${ev.attempted}` : NA, ev.abandonmentRate === null ? 'attempted, not completed, then left' : `${ev.abandonmentRate}% of attempted activities were left unfinished`],
+            ['Median response time', ev.medianResponseSec === null ? NA : ev.medianResponseSec < 1 ? 'under 1 s' : `${ev.medianResponseSec} s`, `visible time before a submission (${ev.timedSubmissions} timed)`],
             ['Identical resubmissions', String(ev.duplicates), 'counted once, not as new evidence'],
             ['Progress resets', String(ev.resets.length), ev.resets.length ? `last on ${fmtTime(ev.resets.at(-1)!)}` : 'the history has never been reset'],
           ] as const).map(([label, value, sub], k) => (

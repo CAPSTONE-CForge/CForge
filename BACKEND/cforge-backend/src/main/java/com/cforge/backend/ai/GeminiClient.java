@@ -21,6 +21,7 @@ public class GeminiClient {
     private final boolean enabled;
     private final String key;
     private final URI endpoint;
+    private final String model;
 
     public GeminiClient(ObjectMapper json,
                         @Value("${cforge.ai.enabled:false}") boolean enabled,
@@ -28,6 +29,7 @@ public class GeminiClient {
                         @Value("${cforge.ai.model:gemini-3.1-flash-lite}") String model) {
         this.json = json;
         this.key = key.trim();
+        this.model = model;
         this.enabled = enabled && !this.key.isBlank();
         if (!model.matches("gemini-[a-z0-9.-]{1,80}")) {
             throw new IllegalArgumentException("Configure a valid Gemini model ID.");
@@ -38,6 +40,8 @@ public class GeminiClient {
     }
 
     public boolean enabled() { return enabled; }
+
+    public String model() { return model; }
 
     Optional<String> generate(String instruction, String context) {
         if (!enabled) return Optional.empty();

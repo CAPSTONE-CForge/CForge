@@ -108,9 +108,10 @@ public class AuthService {
         if (!student.path("emailVerified").asBoolean()) {
             throw new IllegalStateException("Verified account expected.");
         }
-        ObjectNode result = json.createObjectNode().put("status", "verified");
-        result.set("session", start(student));
-        return result;
+        // Opening the emailed link authenticates nobody: it only marks the address verified. The browser that registered
+        // keeps its own (pending) session, notices the change through /auth/verification-status and continues with that
+        // same session. Any other browser or device must sign in itself (Phase 6, PHASE6_BUG_FIXES.md B6-12).
+        return json.createObjectNode().put("status", "verified");
     }
 
     // A10: the new password, the end of every older session and the new session for this browser share one

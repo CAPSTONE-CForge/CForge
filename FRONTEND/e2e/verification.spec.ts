@@ -2,8 +2,12 @@
 import { expect, test } from './fixtures'
 import { registerNewStudent, solveCurrent } from './util'
 
-test('after Applying Independently, an unseen Hard activity is a verification try with no help', async ({ page }) => {
+test('after Applying Independently, a reserved Hard activity is a verification try with no help', async ({ page }) => {
   await registerNewStudent(page, 'Vic Student')
+  // reserved for verification (FR-IV-02): not served before verification is offered
+  await page.goto('/#/activity/1.1-H1')
+  await expect(page.getByText('Activity not available')).toBeVisible()
+  await expect(page.getByText(/reserved for Independent Competency Verification/)).toBeVisible()
   for (const id of ['1.1-M1', '1.1-M2']) {
     await page.goto(`/#/activity/${id}`)
     await solveCurrent(page)

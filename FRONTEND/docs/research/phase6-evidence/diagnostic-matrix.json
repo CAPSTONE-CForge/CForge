@@ -1,0 +1,1639 @@
+[
+ {
+  "subSkill": "1.1.prototype",
+  "objective": "1.1",
+  "label": "declares a function before calling it",
+  "patterns": [
+   "M_NO_PROTOTYPE"
+  ],
+  "codes": [
+   "E_NO_PROTOTYPE"
+  ],
+  "testActivities": 9,
+  "diagnosticChecks": 9,
+  "divergence": false,
+  "diagnosticItems": 2,
+  "quickChecks": 1,
+  "pool": 8,
+  "icvTagged": 2,
+  "dependents": 22,
+  "foundationOf": [],
+  "probe": {
+   "applied": 1,
+   "appliedFailed": 1,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.1.signature-match",
+  "objective": "1.1",
+  "label": "calls a function with the arguments its declaration lists",
+  "patterns": [
+   "M_ARG_COUNT"
+  ],
+  "codes": [
+   "E_ARG_COUNT",
+   "harness:E_ARG_COUNT"
+  ],
+  "testActivities": 1,
+  "diagnosticChecks": 1,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 4,
+  "icvTagged": 1,
+  "dependents": 22,
+  "foundationOf": [],
+  "probe": {
+   "applied": 0,
+   "appliedFailed": 0,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.1.declaration-parts",
+  "objective": "1.1",
+  "label": "tells a prototype, a definition and a call apart",
+  "patterns": [],
+  "codes": [],
+  "testActivities": 1,
+  "diagnosticChecks": 0,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 4,
+  "icvTagged": 0,
+  "dependents": 22,
+  "foundationOf": [],
+  "probe": {
+   "applied": 1,
+   "appliedFailed": 1,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "test-tag"
+  ],
+  "reassess": "quick check",
+  "level": "partially"
+ },
+ {
+  "subSkill": "1.2.use-params",
+  "objective": "1.2",
+  "label": "computes the result from its parameters",
+  "patterns": [],
+  "codes": [],
+  "testActivities": 19,
+  "diagnosticChecks": 0,
+  "divergence": true,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 15,
+  "icvTagged": 4,
+  "dependents": 21,
+  "foundationOf": [],
+  "probe": {
+   "applied": 27,
+   "appliedFailed": 26,
+   "confirmed": 11,
+   "namedTotal": 14,
+   "namedForOtherMistake": 3,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "test-tag",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.2.numeric-types",
+  "objective": "1.2",
+  "label": "keeps the precision the result needs",
+  "patterns": [
+   "M_INT_DIV"
+  ],
+  "codes": [],
+  "testActivities": 1,
+  "diagnosticChecks": 0,
+  "divergence": true,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 4,
+  "icvTagged": 0,
+  "dependents": 21,
+  "foundationOf": [],
+  "probe": {
+   "applied": 1,
+   "appliedFailed": 0,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.2.loop-progress",
+  "objective": "1.2",
+  "label": "makes loops move toward their exit condition",
+  "patterns": [
+   "M_INFINITE_LOOP"
+  ],
+  "codes": [
+   "E_STEP_LIMIT"
+  ],
+  "testActivities": 2,
+  "diagnosticChecks": 0,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 8,
+  "icvTagged": 1,
+  "dependents": 21,
+  "foundationOf": [],
+  "probe": {
+   "applied": 73,
+   "appliedFailed": 73,
+   "confirmed": 69,
+   "namedTotal": 69,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.3.call-order",
+  "objective": "1.3",
+  "label": "follows the order in which calls run and return",
+  "patterns": [
+   "M_CALL_ORDER"
+  ],
+  "codes": [],
+  "testActivities": 6,
+  "diagnosticChecks": 1,
+  "divergence": true,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 6,
+  "icvTagged": 0,
+  "dependents": 20,
+  "foundationOf": [],
+  "probe": {
+   "applied": 14,
+   "appliedFailed": 14,
+   "confirmed": 13,
+   "namedTotal": 13,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.3.nested-calls",
+  "objective": "1.3",
+  "label": "evaluates nested calls from the inside out",
+  "patterns": [],
+  "codes": [],
+  "testActivities": 7,
+  "diagnosticChecks": 0,
+  "divergence": false,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 8,
+  "icvTagged": 3,
+  "dependents": 20,
+  "foundationOf": [],
+  "probe": {
+   "applied": 1,
+   "appliedFailed": 1,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "test-tag"
+  ],
+  "reassess": "quick check",
+  "level": "partially"
+ },
+ {
+  "subSkill": "1.3.reuse-helpers",
+  "objective": "1.3",
+  "label": "calls the given helper functions instead of repeating their work",
+  "patterns": [
+   "M_REUSE_HELPER"
+  ],
+  "codes": [],
+  "testActivities": 7,
+  "diagnosticChecks": 4,
+  "divergence": true,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 12,
+  "icvTagged": 3,
+  "dependents": 20,
+  "foundationOf": [],
+  "probe": {
+   "applied": 0,
+   "appliedFailed": 0,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.4.store-return",
+  "objective": "1.4",
+  "label": "stores or uses a returned value",
+  "patterns": [
+   "M_RET_IGNORED"
+  ],
+  "codes": [
+   "W_UNUSED_RETURN"
+  ],
+  "testActivities": 5,
+  "diagnosticChecks": 3,
+  "divergence": false,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 6,
+  "icvTagged": 2,
+  "dependents": 18,
+  "foundationOf": [
+   "2.2.pointer-and-return"
+  ],
+  "probe": {
+   "applied": 1,
+   "appliedFailed": 1,
+   "confirmed": 0,
+   "namedTotal": 1,
+   "namedForOtherMistake": 1,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.4.return-not-print",
+  "objective": "1.4",
+  "label": "returns a result instead of printing it",
+  "patterns": [
+   "M_PRINT_NOT_RETURN"
+  ],
+  "codes": [],
+  "testActivities": 17,
+  "diagnosticChecks": 3,
+  "divergence": true,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 13,
+  "icvTagged": 4,
+  "dependents": 18,
+  "foundationOf": [],
+  "probe": {
+   "applied": 179,
+   "appliedFailed": 179,
+   "confirmed": 59,
+   "namedTotal": 59,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.4.all-paths-return",
+  "objective": "1.4",
+  "label": "returns a value on every path",
+  "patterns": [
+   "M_NO_RETURN"
+  ],
+  "codes": [
+   "W_NO_RETURN",
+   "W_NO_RETURN_VALUE"
+  ],
+  "testActivities": 0,
+  "diagnosticChecks": 0,
+  "divergence": true,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 7,
+  "icvTagged": 2,
+  "dependents": 18,
+  "foundationOf": [],
+  "probe": {
+   "applied": 178,
+   "appliedFailed": 156,
+   "confirmed": 155,
+   "namedTotal": 155,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.4.void-result",
+  "objective": "1.4",
+  "label": "does not use the result of a void function",
+  "patterns": [
+   "M_RET_VOID"
+  ],
+  "codes": [
+   "E_VOID_USE",
+   "harness:E_VOID_USE"
+  ],
+  "testActivities": 3,
+  "diagnosticChecks": 1,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 4,
+  "icvTagged": 1,
+  "dependents": 18,
+  "foundationOf": [],
+  "probe": {
+   "applied": 46,
+   "appliedFailed": 13,
+   "confirmed": 1,
+   "namedTotal": 1,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.5.local-scope",
+  "objective": "1.5",
+  "label": "uses a variable only where it is visible",
+  "patterns": [
+   "M_SCOPE",
+   "M_UNDECLARED"
+  ],
+  "codes": [
+   "E_SCOPE",
+   "E_UNDECLARED"
+  ],
+  "testActivities": 14,
+  "diagnosticChecks": 1,
+  "divergence": false,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 11,
+  "icvTagged": 3,
+  "dependents": 18,
+  "foundationOf": [],
+  "probe": {
+   "applied": 3,
+   "appliedFailed": 3,
+   "confirmed": 2,
+   "namedTotal": 13,
+   "namedForOtherMistake": 11,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.5.init-before-use",
+  "objective": "1.5",
+  "label": "gives a variable a value before reading it",
+  "patterns": [
+   "M_UNINIT_VAR"
+  ],
+  "codes": [
+   "W_UNINIT_READ"
+  ],
+  "testActivities": 11,
+  "diagnosticChecks": 0,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 12,
+  "icvTagged": 4,
+  "dependents": 18,
+  "foundationOf": [],
+  "probe": {
+   "applied": 94,
+   "appliedFailed": 87,
+   "confirmed": 86,
+   "namedTotal": 87,
+   "namedForOtherMistake": 1,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.5.lifetime",
+  "objective": "1.5",
+  "label": "predicts when local, static and global variables exist",
+  "patterns": [],
+  "codes": [],
+  "testActivities": 6,
+  "diagnosticChecks": 1,
+  "divergence": true,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 5,
+  "icvTagged": 2,
+  "dependents": 18,
+  "foundationOf": [],
+  "probe": {
+   "applied": 7,
+   "appliedFailed": 7,
+   "confirmed": 6,
+   "namedTotal": 6,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "test-tag",
+   "check",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.6.base-case",
+  "objective": "1.6",
+  "label": "has a reachable base case",
+  "patterns": [
+   "M_NO_BASE_CASE"
+  ],
+  "codes": [
+   "E_STACK_OVERFLOW"
+  ],
+  "testActivities": 9,
+  "diagnosticChecks": 0,
+  "divergence": true,
+  "diagnosticItems": 2,
+  "quickChecks": 0,
+  "pool": 7,
+  "icvTagged": 2,
+  "dependents": 0,
+  "foundationOf": [],
+  "probe": {
+   "applied": 47,
+   "appliedFailed": 45,
+   "confirmed": 4,
+   "namedTotal": 6,
+   "namedForOtherMistake": 2,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "divergence"
+  ],
+  "reassess": "own objective",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.6.smaller-call",
+  "objective": "1.6",
+  "label": "makes each recursive call move toward the base case",
+  "patterns": [],
+  "codes": [],
+  "testActivities": 7,
+  "diagnosticChecks": 0,
+  "divergence": true,
+  "diagnosticItems": 1,
+  "quickChecks": 0,
+  "pool": 5,
+  "icvTagged": 2,
+  "dependents": 0,
+  "foundationOf": [],
+  "probe": {
+   "applied": 5,
+   "appliedFailed": 5,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "test-tag",
+   "divergence"
+  ],
+  "reassess": "own objective",
+  "level": "fully"
+ },
+ {
+  "subSkill": "1.6.uses-recursion",
+  "objective": "1.6",
+  "label": "solves the problem with a recursive call",
+  "patterns": [
+   "M_NO_RECURSION"
+  ],
+  "codes": [],
+  "testActivities": 5,
+  "diagnosticChecks": 4,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 0,
+  "pool": 5,
+  "icvTagged": 2,
+  "dependents": 0,
+  "foundationOf": [],
+  "probe": {
+   "applied": 0,
+   "appliedFailed": 0,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check"
+  ],
+  "reassess": "own objective",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.1.address-of",
+  "objective": "3.1",
+  "label": "gets an address with &",
+  "patterns": [
+   "M_ADDR_MISSING"
+  ],
+  "codes": [
+   "E_ARG_NOT_ADDRESS",
+   "E_SCANF_NOT_ADDRESS"
+  ],
+  "testActivities": 12,
+  "diagnosticChecks": 1,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 9,
+  "icvTagged": 4,
+  "dependents": 14,
+  "foundationOf": [
+   "2.2.pass-address"
+  ],
+  "probe": {
+   "applied": 24,
+   "appliedFailed": 24,
+   "confirmed": 21,
+   "namedTotal": 21,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.1.deref-write",
+  "objective": "3.1",
+  "label": "changes a value through *p",
+  "patterns": [
+   "M_DEREF_MISSING"
+  ],
+  "codes": [
+   "E_INT_TO_PTR"
+  ],
+  "testActivities": 24,
+  "diagnosticChecks": 2,
+  "divergence": true,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 21,
+  "icvTagged": 5,
+  "dependents": 14,
+  "foundationOf": [
+   "2.2.write-through-param"
+  ],
+  "probe": {
+   "applied": 41,
+   "appliedFailed": 41,
+   "confirmed": 31,
+   "namedTotal": 34,
+   "namedForOtherMistake": 3,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.1.init-pointer",
+  "objective": "3.1",
+  "label": "initializes a pointer before using it",
+  "patterns": [
+   "M_UNINIT_PTR"
+  ],
+  "codes": [
+   "E_UNINIT_PTR"
+  ],
+  "testActivities": 3,
+  "diagnosticChecks": 1,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 5,
+  "icvTagged": 0,
+  "dependents": 14,
+  "foundationOf": [],
+  "probe": {
+   "applied": 2,
+   "appliedFailed": 2,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.1.value-vs-address",
+  "objective": "3.1",
+  "label": "tells a value (x, *p) from an address (&x, p)",
+  "patterns": [
+   "M_ADDR_EXTRA",
+   "M_STAR_AMP"
+  ],
+  "codes": [
+   "E_ARG_IS_ADDRESS",
+   "E_PTR_TO_INT",
+   "E_DEREF_NONPTR",
+   "E_PRINTF_TYPE"
+  ],
+  "testActivities": 1,
+  "diagnosticChecks": 1,
+  "divergence": false,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 4,
+  "icvTagged": 1,
+  "dependents": 14,
+  "foundationOf": [],
+  "probe": {
+   "applied": 1,
+   "appliedFailed": 1,
+   "confirmed": 0,
+   "namedTotal": 17,
+   "namedForOtherMistake": 17,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.2.ptr-arith",
+  "objective": "3.2",
+  "label": "moves through an array with pointer arithmetic",
+  "patterns": [
+   "M_PTR_ARITH"
+  ],
+  "codes": [],
+  "testActivities": 22,
+  "diagnosticChecks": 2,
+  "divergence": true,
+  "diagnosticItems": 2,
+  "quickChecks": 1,
+  "pool": 18,
+  "icvTagged": 5,
+  "dependents": 5,
+  "foundationOf": [
+   "2.4.array-is-pointer"
+  ],
+  "probe": {
+   "applied": 2,
+   "appliedFailed": 2,
+   "confirmed": 1,
+   "namedTotal": 1,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.2.bounds",
+  "objective": "3.2",
+  "label": "stays inside the array bounds",
+  "patterns": [
+   "M_BOUNDS"
+  ],
+  "codes": [
+   "E_OUT_OF_BOUNDS"
+  ],
+  "testActivities": 10,
+  "diagnosticChecks": 1,
+  "divergence": true,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 9,
+  "icvTagged": 3,
+  "dependents": 5,
+  "foundationOf": [],
+  "probe": {
+   "applied": 44,
+   "appliedFailed": 42,
+   "confirmed": 41,
+   "namedTotal": 76,
+   "namedForOtherMistake": 35,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.3.alloc-size",
+  "objective": "3.3",
+  "label": "requests n * sizeof(type) bytes",
+  "patterns": [
+   "M_SIZEOF_MALLOC"
+  ],
+  "codes": [
+   "W_MALLOC_NO_SIZEOF"
+  ],
+  "testActivities": 21,
+  "diagnosticChecks": 2,
+  "divergence": true,
+  "diagnosticItems": 2,
+  "quickChecks": 1,
+  "pool": 16,
+  "icvTagged": 5,
+  "dependents": 3,
+  "foundationOf": [],
+  "probe": {
+   "applied": 13,
+   "appliedFailed": 13,
+   "confirmed": 12,
+   "namedTotal": 12,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.3.free-once",
+  "objective": "3.3",
+  "label": "frees every heap block exactly once",
+  "patterns": [
+   "M_DOUBLE_FREE",
+   "M_LEAK"
+  ],
+  "codes": [
+   "E_DOUBLE_FREE",
+   "E_FREE_INVALID",
+   "W_LEAK"
+  ],
+  "testActivities": 24,
+  "diagnosticChecks": 8,
+  "divergence": true,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 18,
+  "icvTagged": 7,
+  "dependents": 3,
+  "foundationOf": [],
+  "probe": {
+   "applied": 10,
+   "appliedFailed": 10,
+   "confirmed": 8,
+   "namedTotal": 9,
+   "namedForOtherMistake": 1,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.3.no-use-after-free",
+  "objective": "3.3",
+  "label": "stops using a block after free",
+  "patterns": [
+   "M_USE_AFTER_FREE"
+  ],
+  "codes": [
+   "E_USE_AFTER_FREE"
+  ],
+  "testActivities": 9,
+  "diagnosticChecks": 0,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 7,
+  "icvTagged": 2,
+  "dependents": 3,
+  "foundationOf": [],
+  "probe": {
+   "applied": 2,
+   "appliedFailed": 2,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.4.ptr-levels",
+  "objective": "3.4",
+  "label": "matches pointer levels (int * vs int **)",
+  "patterns": [
+   "M_PTR_LEVEL"
+  ],
+  "codes": [
+   "E_PTR_LEVEL"
+  ],
+  "testActivities": 9,
+  "diagnosticChecks": 0,
+  "divergence": true,
+  "diagnosticItems": 1,
+  "quickChecks": 0,
+  "pool": 7,
+  "icvTagged": 2,
+  "dependents": 0,
+  "foundationOf": [],
+  "probe": {
+   "applied": 2,
+   "appliedFailed": 2,
+   "confirmed": 2,
+   "namedTotal": 8,
+   "namedForOtherMistake": 6,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "divergence"
+  ],
+  "reassess": "own objective",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.4.change-callers-pointer",
+  "objective": "3.4",
+  "label": "changes the caller’s pointer through int **",
+  "patterns": [
+   "M_DOUBLE_PTR"
+  ],
+  "codes": [
+   "harness:E_PTR_LEVEL",
+   "harness:E_ARG_IS_ADDRESS (3.4)"
+  ],
+  "testActivities": 3,
+  "diagnosticChecks": 2,
+  "divergence": true,
+  "diagnosticItems": 1,
+  "quickChecks": 0,
+  "pool": 5,
+  "icvTagged": 1,
+  "dependents": 0,
+  "foundationOf": [],
+  "probe": {
+   "applied": 8,
+   "appliedFailed": 8,
+   "confirmed": 8,
+   "namedTotal": 11,
+   "namedForOtherMistake": 3,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check",
+   "divergence"
+  ],
+  "reassess": "own objective",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.5.null-guard",
+  "objective": "3.5",
+  "label": "checks for NULL before dereferencing",
+  "patterns": [
+   "M_NULL_DEREF"
+  ],
+  "codes": [
+   "E_NULL_DEREF"
+  ],
+  "testActivities": 5,
+  "diagnosticChecks": 0,
+  "divergence": false,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 4,
+  "icvTagged": 1,
+  "dependents": 1,
+  "foundationOf": [],
+  "probe": {
+   "applied": 5,
+   "appliedFailed": 5,
+   "confirmed": 2,
+   "namedTotal": 4,
+   "namedForOtherMistake": 2,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.5.no-dangling",
+  "objective": "3.5",
+  "label": "never uses the address of a variable that no longer exists",
+  "patterns": [
+   "M_DANGLING"
+  ],
+  "codes": [
+   "E_DANGLING",
+   "W_RETURN_LOCAL_ADDR"
+  ],
+  "testActivities": 3,
+  "diagnosticChecks": 0,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 5,
+  "icvTagged": 0,
+  "dependents": 1,
+  "foundationOf": [],
+  "probe": {
+   "applied": 0,
+   "appliedFailed": 0,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "3.5.read-fault",
+  "objective": "3.5",
+  "label": "locates a memory fault from the error and the memory diagram",
+  "patterns": [],
+  "codes": [],
+  "testActivities": 7,
+  "diagnosticChecks": 0,
+  "divergence": false,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 6,
+  "icvTagged": 1,
+  "dependents": 1,
+  "foundationOf": [],
+  "probe": {
+   "applied": 2,
+   "appliedFailed": 2,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "test-tag"
+  ],
+  "reassess": "quick check",
+  "level": "partially"
+ },
+ {
+  "subSkill": "2.1.copy-semantics",
+  "objective": "2.1",
+  "label": "predicts that a parameter is a separate copy",
+  "patterns": [
+   "M_COPY"
+  ],
+  "codes": [
+   "harness:E_ARG_IS_ADDRESS",
+   "harness:E_ARG_IS_ADDRESS"
+  ],
+  "testActivities": 4,
+  "diagnosticChecks": 1,
+  "divergence": true,
+  "diagnosticItems": 2,
+  "quickChecks": 1,
+  "pool": 7,
+  "icvTagged": 0,
+  "dependents": 7,
+  "foundationOf": [],
+  "probe": {
+   "applied": 3,
+   "appliedFailed": 3,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "2.1.return-new-value",
+  "objective": "2.1",
+  "label": "returns the new value instead of changing a copy",
+  "patterns": [],
+  "codes": [],
+  "testActivities": 10,
+  "diagnosticChecks": 0,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 8,
+  "icvTagged": 2,
+  "dependents": 7,
+  "foundationOf": [],
+  "probe": {
+   "applied": 3,
+   "appliedFailed": 3,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "test-tag"
+  ],
+  "reassess": "quick check",
+  "level": "partially"
+ },
+ {
+  "subSkill": "2.1.value-or-address",
+  "objective": "2.1",
+  "label": "chooses a value or an address parameter from what must change",
+  "patterns": [
+   "M_STRATEGY"
+  ],
+  "codes": [
+   "harness:E_ARG_NOT_ADDRESS"
+  ],
+  "testActivities": 7,
+  "diagnosticChecks": 2,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 14,
+  "icvTagged": 4,
+  "dependents": 7,
+  "foundationOf": [],
+  "probe": {
+   "applied": 0,
+   "appliedFailed": 0,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "2.2.pass-address",
+  "objective": "2.2",
+  "label": "passes &var to an int * parameter",
+  "patterns": [],
+  "codes": [],
+  "testActivities": 21,
+  "diagnosticChecks": 5,
+  "divergence": false,
+  "diagnosticItems": 2,
+  "quickChecks": 1,
+  "pool": 16,
+  "icvTagged": 5,
+  "dependents": 5,
+  "foundationOf": [],
+  "probe": {
+   "applied": 1,
+   "appliedFailed": 1,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "test-tag",
+   "check"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "2.2.write-through-param",
+  "objective": "2.2",
+  "label": "writes *param, not param",
+  "patterns": [],
+  "codes": [],
+  "testActivities": 16,
+  "diagnosticChecks": 0,
+  "divergence": true,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 14,
+  "icvTagged": 3,
+  "dependents": 5,
+  "foundationOf": [],
+  "probe": {
+   "applied": 1,
+   "appliedFailed": 1,
+   "confirmed": 0,
+   "namedTotal": 2,
+   "namedForOtherMistake": 2,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "test-tag",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "2.2.pointer-and-return",
+  "objective": "2.2",
+  "label": "combines a pointer parameter with a return value",
+  "patterns": [],
+  "codes": [],
+  "testActivities": 9,
+  "diagnosticChecks": 0,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 6,
+  "icvTagged": 3,
+  "dependents": 5,
+  "foundationOf": [],
+  "probe": {
+   "applied": 1,
+   "appliedFailed": 1,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "test-tag"
+  ],
+  "reassess": "quick check",
+  "level": "partially"
+ },
+ {
+  "subSkill": "2.3.const-readonly",
+  "objective": "2.3",
+  "label": "marks read-only pointer parameters const",
+  "patterns": [
+   "M_CONST_MISSING"
+  ],
+  "codes": [
+   "W_DISCARD_CONST"
+  ],
+  "testActivities": 9,
+  "diagnosticChecks": 0,
+  "divergence": false,
+  "diagnosticItems": 1,
+  "quickChecks": 0,
+  "pool": 7,
+  "icvTagged": 2,
+  "dependents": 0,
+  "foundationOf": [],
+  "probe": {
+   "applied": 1,
+   "appliedFailed": 1,
+   "confirmed": 1,
+   "namedTotal": 1,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag"
+  ],
+  "reassess": "own objective",
+  "level": "fully"
+ },
+ {
+  "subSkill": "2.3.no-write-const",
+  "objective": "2.3",
+  "label": "does not write through a const pointer",
+  "patterns": [
+   "M_CONST_WRITE"
+  ],
+  "codes": [
+   "E_CONST_ASSIGN"
+  ],
+  "testActivities": 7,
+  "diagnosticChecks": 6,
+  "divergence": false,
+  "diagnosticItems": 1,
+  "quickChecks": 0,
+  "pool": 5,
+  "icvTagged": 2,
+  "dependents": 0,
+  "foundationOf": [],
+  "probe": {
+   "applied": 0,
+   "appliedFailed": 0,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check"
+  ],
+  "reassess": "own objective",
+  "level": "fully"
+ },
+ {
+  "subSkill": "2.4.pass-size",
+  "objective": "2.4",
+  "label": "passes the array size separately",
+  "patterns": [
+   "M_ARRAY_SIZE"
+  ],
+  "codes": [],
+  "testActivities": 5,
+  "diagnosticChecks": 2,
+  "divergence": false,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 6,
+  "icvTagged": 4,
+  "dependents": 1,
+  "foundationOf": [],
+  "probe": {
+   "applied": 47,
+   "appliedFailed": 45,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "2.4.string-terminator",
+  "objective": "2.4",
+  "label": "relies on the \\0 terminator",
+  "patterns": [
+   "M_STRING_TERM"
+  ],
+  "codes": [
+   "E_NO_TERMINATOR",
+   "E_STR_LITERAL"
+  ],
+  "testActivities": 5,
+  "diagnosticChecks": 0,
+  "divergence": false,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 4,
+  "icvTagged": 2,
+  "dependents": 1,
+  "foundationOf": [],
+  "probe": {
+   "applied": 4,
+   "appliedFailed": 4,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "2.4.array-is-pointer",
+  "objective": "2.4",
+  "label": "knows an array parameter points to the caller’s elements",
+  "patterns": [
+   "M_ARRAY_PARAM"
+  ],
+  "codes": [],
+  "testActivities": 5,
+  "diagnosticChecks": 0,
+  "divergence": true,
+  "diagnosticItems": 1,
+  "quickChecks": 1,
+  "pool": 5,
+  "icvTagged": 1,
+  "dependents": 1,
+  "foundationOf": [],
+  "probe": {
+   "applied": 2,
+   "appliedFailed": 2,
+   "confirmed": 2,
+   "namedTotal": 3,
+   "namedForOtherMistake": 1,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "2.5.struct-pointer",
+  "objective": "2.5",
+  "label": "uses a struct pointer to change the caller’s struct",
+  "patterns": [
+   "M_STRUCT_COPY"
+  ],
+  "codes": [
+   "harness:E_TYPE",
+   "harness:E_ARG_IS_ADDRESS (2.5)"
+  ],
+  "testActivities": 8,
+  "diagnosticChecks": 0,
+  "divergence": true,
+  "diagnosticItems": 2,
+  "quickChecks": 1,
+  "pool": 4,
+  "icvTagged": 4,
+  "dependents": 1,
+  "foundationOf": [],
+  "probe": {
+   "applied": 1,
+   "appliedFailed": 1,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "2.5.arrow-dot",
+  "objective": "2.5",
+  "label": "uses . with a struct and -> with a struct pointer",
+  "patterns": [
+   "M_ARROW_DOT"
+  ],
+  "codes": [
+   "E_ARROW",
+   "E_DOT"
+  ],
+  "testActivities": 6,
+  "diagnosticChecks": 0,
+  "divergence": true,
+  "diagnosticItems": 0,
+  "quickChecks": 1,
+  "pool": 7,
+  "icvTagged": 2,
+  "dependents": 1,
+  "foundationOf": [],
+  "probe": {
+   "applied": 18,
+   "appliedFailed": 18,
+   "confirmed": 17,
+   "namedTotal": 18,
+   "namedForOtherMistake": 1,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "divergence"
+  ],
+  "reassess": "quick check",
+  "level": "fully"
+ },
+ {
+  "subSkill": "2.6.pass-function",
+  "objective": "2.6",
+  "label": "passes a function by name, not a call",
+  "patterns": [
+   "M_FNPTR"
+  ],
+  "codes": [
+   "E_FNPTR_CALLED"
+  ],
+  "testActivities": 9,
+  "diagnosticChecks": 4,
+  "divergence": false,
+  "diagnosticItems": 1,
+  "quickChecks": 0,
+  "pool": 7,
+  "icvTagged": 2,
+  "dependents": 0,
+  "foundationOf": [],
+  "probe": {
+   "applied": 1,
+   "appliedFailed": 1,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "check"
+  ],
+  "reassess": "own objective",
+  "level": "fully"
+ },
+ {
+  "subSkill": "2.6.call-callback",
+  "objective": "2.6",
+  "label": "declares and calls a function-pointer parameter",
+  "patterns": [
+   "M_CALLBACK"
+  ],
+  "codes": [],
+  "testActivities": 9,
+  "diagnosticChecks": 0,
+  "divergence": true,
+  "diagnosticItems": 1,
+  "quickChecks": 0,
+  "pool": 7,
+  "icvTagged": 2,
+  "dependents": 0,
+  "foundationOf": [],
+  "probe": {
+   "applied": 1,
+   "appliedFailed": 1,
+   "confirmed": 0,
+   "namedTotal": 0,
+   "namedForOtherMistake": 0,
+   "namedForUnrelatedSlip": 0
+  },
+  "channels": [
+   "diagnostic",
+   "test-tag",
+   "divergence"
+  ],
+  "reassess": "own objective",
+  "level": "fully"
+ }
+]

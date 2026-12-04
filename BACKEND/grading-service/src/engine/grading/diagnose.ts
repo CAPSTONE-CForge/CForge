@@ -55,7 +55,13 @@ export function diagnose(input: DiagnoseInput): DiagnosisDTO {
     const p = DIAG_TO_PATTERN[d.code]
     if (p && !byPattern.has(p)) byPattern.set(p, d)
   }
-  const pats = sortPatterns([...byPattern.keys()])
+  let pats = sortPatterns([...byPattern.keys()])
+  // Cause before consequence: a read of an uninitialized variable that happens before a runtime error explains it (an
+  // index or pointer holding garbage runs out of bounds), so the uninitialized read is named, the runtime error kept as
+  // a candidate. Diagnostics are in the order they occurred.
+  const uninitAt = studentDiags.findIndex((d) => d.code === 'W_UNINIT_READ')
+  const runtimeAt = studentDiags.findIndex((d) => d.severity === 'runtime')
+  if (uninitAt >= 0 && runtimeAt > uninitAt && pats.includes('M_UNINIT_VAR')) pats = ['M_UNINIT_VAR', ...pats.filter((x) => x !== 'M_UNINIT_VAR')]
   if (pats.length) {
     const p = PATTERN[pats[0]]
     const d = byPattern.get(pats[0])!
@@ -74,16 +80,28 @@ export function diagnose(input: DiagnoseInput): DiagnosisDTO {
   // 2. failed tests → sub-skill tags not covered by passing tests
   const failed = input.tests.filter((t) => !t.passed)
   // harness *errors* mean a signature mismatch (signal 5); harness warnings (e.g. an uninitialized read) are only effects
+  // When every test fails, the tests no longer tell this sub-skill apart from any other reason a program can be wrong
+  // (a misspelt output, a wrong operator, an unrelated slip). Then a test tag is named only when independent evidence
+  // agrees: a failed diagnostic criterion of the same sub-skill, or the execution trace diverging at that sub-skill.
+  // Otherwise the later signals decide, and without them the result stays unidentified (Phase 6 owner's decision,
+  // PHASE6_BUG_FIXES.md B6-14; earlier: the tag alone was named, limitation L1).
   if (failed.length && !harnessDiags.some((d) => d.severity !== 'warning')) {
     const passedTags = new Set(input.tests.filter((t) => t.passed).flatMap((t) => t.skills))
     const specific = [...new Set(failed.flatMap((t) => t.skills))].filter((s) => !passedTags.has(s) && SUBSKILL[s])
     // Only name a sub-skill when the evidence singles it out: it is the only candidate, or the only one
     // that every failed test shares. Otherwise fall through to the next signals.
     const inAll = specific.filter((s) => failed.every((t) => t.skills.includes(s)))
-    const pick = specific.length === 1 ? specific[0] : inAll.length === 1 ? inAll[0] : undefined
+    let pick = specific.length === 1 ? specific[0] : inAll.length === 1 ? inAll[0] : undefined
+    const allFailed = failed.length === input.tests.length
+    if (pick && allFailed) {
+      const p = pick
+      const agrees = input.checks.some((c) => !c.passed && (c.skills.includes(p) || (c.pattern && PATTERN[c.pattern]?.subSkill === p))) || input.divergence?.subSkill === p
+      if (!agrees) pick = undefined
+    }
     if (pick) {
       const t = failed.find((x) => x.skills.includes(pick))!
-      return identified(pick, 'test', `“${t.name}” checks the sub-skill ${skillName(pick)}, and it did not pass while the other checks of your code did. ${SUBSKILL[pick].explanation}`, { testId: t.id }, specific)
+      const contrast = failed.length < input.tests.length ? ', and it did not pass while the other checks of your code did' : ', and it did not pass'
+      return identified(pick, 'test', `“${t.name}” checks the sub-skill ${skillName(pick)}${contrast}. ${SUBSKILL[pick].explanation}`, { testId: t.id }, specific)
     }
   }
 

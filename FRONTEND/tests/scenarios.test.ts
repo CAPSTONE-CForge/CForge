@@ -7,15 +7,15 @@ import { newStudent, submit } from './helpers'
 const draft = async (st: Awaited<ReturnType<typeof newStudent>>, id: string) => (await st.s.progress.drafts()).find((d) => d.activityId === id)?.code
 
 describe('scenarios A, B and E', () => {
-  it('A: strong 1.1/1.2 are fast-tracked to Demonstrated by verification, and weak 1.4 is prioritized before 1.3', async () => {
+  it('A: strong 1.1–1.3 are fast-tracked to Demonstrated by verification, and weak 1.5 is prioritized before 1.4', async () => {
     const st = await newStudent()
     expect(await seedScenario(st, 'A')).toBe('/')
     const m = await st.model()
-    for (const o of ['1.1', '1.2'] as const) expect(m.objectives[o]).toMatchObject({ status: 'demonstrated', verification: { fastTrack: true } })
-    expect(m.objectives['1.4'].status).toBe('needs_development')
-    expect(recommend(m, st.content).objective).toBe('1.4')
+    for (const o of ['1.1', '1.2', '1.3'] as const) expect(m.objectives[o]).toMatchObject({ status: 'demonstrated', verification: { fastTrack: true } })
+    expect(m.objectives['1.5'].status).toBe('needs_development')
+    expect(recommend(m, st.content).objective).toBe('1.5')
   })
-  it('B: Easy → Medium after two independent successes, back to Easy after two Medium failures', async () => {
+  it('B: Easy → Medium after two independent successes, back to Easy after two failed Medium activities', async () => {
     const st = await newStudent()
     expect(await seedScenario(st, 'B')).toBe('/so/1.4')
     const m = await st.model()

@@ -1,0 +1,100 @@
+// Formal assessment forms: registry, structural validation, equivalence blueprint, scoring and the student-facing task.
+// Server-only (reference solutions and hidden tests).
+import type { Activity } from '../dsl'
+import { toActivityDTO } from '../catalog'
+import { grade, referenceRun } from '../../engine/grading/evaluate'
+import type { ActivityDTO, EvaluationDTO, FormalTaskDTO, Submission } from '../../services/api/types'
+import { FIXTURE_FORMS } from './fixtures'
+import type { FormalForm, FormalTask } from './types'
+
+export type { FormalForm, FormalTask, FormalTaskType, FormalFormStatus } from './types'
+
+/** The instructor-authored research forms A and B, added here once written (status 'draft' until validated).
+ *  None exist yet (SRS 2.5: the forms and rubrics are not yet defined). */
+const RESEARCH_FORMS: FormalForm[] = []
+
+export const allForms = (): FormalForm[] => [...RESEARCH_FORMS, ...FIXTURE_FORMS()]
+export const findForm = (id: string) => allForms().find((f) => f.id === id)
+
+/** Whether a form may be used for a session now. Validated forms always; fixtures only in a test environment. */
+export function formUsable(form: FormalForm, allowFixtures: boolean): { ok: true } | { ok: false; code: string; message: string } {
+  if (form.status === 'validated' && form.validation) return { ok: true }
+  if (form.status === 'fixture' && allowFixtures) return { ok: true }
+  return { ok: false, code: 'FORM_NOT_VALIDATED', message: form.status === 'fixture' ? 'This form is a technical test fixture and cannot be used outside a test environment.' : 'This form has not been validated for formal evaluation.' }
+}
+
+const norm = (code: string) => code.replace(/\/\/.*$/gm, '').replace(/\s+/g, '')
+const SUBMISSION_FOR: Record<string, Submission['kind']> = { code: 'code', fix: 'code', trace: 'trace', build: 'build', memory: 'memory' }
+
+/** The reference submission of a task (used to check that a task can be passed at all). */
+function referenceSubmission(a: Activity): Submission {
+  if (a.kind === 'trace') return { kind: 'trace', lines: referenceRun(a).output.replace(/\n+$/, '').split('\n') }
+  return { kind: 'code', code: a.ref }
+}
+
+/** Structural problems of a form: item separation (FR-FAM-13), duplicate ids, validation record, self-grading. */
+export function validateForm(form: FormalForm, bank: Activity[]): string[] {
+  const problems: string[] = []
+  const bankIds = new Set(bank.map((a) => a.id))
+  const bankRefs = new Map(bank.map((a) => [norm(a.ref), a.id]))
+  const ids = new Set<string>()
+  if (form.status === 'validated' && !form.validation) problems.push(`${form.id}: marked validated without an approval record.`)
+  if (!form.tasks.length) problems.push(`${form.id}: has no tasks.`)
+  for (const t of form.tasks) {
+    if (ids.has(t.id)) problems.push(`${form.id}: duplicate task id ${t.id}.`)
+    ids.add(t.id)
+    if (bankIds.has(t.id) || bankIds.has(t.activity.id)) problems.push(`${t.id}: uses an activity-bank id.`)
+    const same = bankRefs.get(norm(t.activity.ref))
+    if (same) problems.push(`${t.id}: its reference solution is the same as activity-bank item ${same}.`)
+    if (SUBMISSION_FOR[t.activity.kind] === undefined) problems.push(`${t.id}: unsupported task kind ${t.activity.kind}.`)
+    const ref = grade({ activity: t.activity, submission: referenceSubmission(t.activity), context: 'verification', submissionNo: 1, id: 'check', now: '' })
+    if (!ref.passed) problems.push(`${t.id}: its own reference solution does not pass its tests.`)
+  }
+  return problems
+}
+
+/** What makes two forms structurally comparable: per objective, task type, difficulty, integrated and transfer, the count. */
+export function blueprint(form: FormalForm): string[] {
+  const counts = new Map<string, number>()
+  for (const t of form.tasks) {
+    const k = `${t.objective}|${t.taskType}|${t.activity.diff}|${t.integrated ? 'integrated' : 'single'}|${t.transfer ?? 'none'}`
+    counts.set(k, (counts.get(k) ?? 0) + 1)
+  }
+  return [...counts].map(([k, n]) => `${k}×${n}`).sort()
+}
+
+/** Structural differences between two forms (equal blueprints and conditions). Instructor review of content validity and
+ *  difficulty, rater agreement and pilot results are still required (Proposal, "Scoring rubrics and validation"). */
+export function equivalenceProblems(a: FormalForm, b: FormalForm): string[] {
+  const pa = blueprint(a), pb = blueprint(b)
+  const problems = [...pa.filter((x) => !pb.includes(x)).map((x) => `only in ${a.id}: ${x}`), ...pb.filter((x) => !pa.includes(x)).map((x) => `only in ${b.id}: ${x}`)]
+  if (!!a.showTestResults !== !!b.showTestResults) problems.push('the forms show students different feedback (showTestResults).')
+  return problems
+}
+
+/** Score of one submission: satisfied ÷ applicable criteria, where the criteria are the task's tests and its mandatory
+ *  concept checks (the same reading of the rubric as CAR; the final rubric awaits instructor validation, D10). */
+export function score(ev: EvaluationDTO, a: Activity) {
+  const must = new Set(a.checks.filter((c) => c.must).map((c) => c.id))
+  const mandatory = ev.checks.filter((c) => must.has(c.id))
+  const applicable = ev.tests.length + mandatory.length
+  const satisfied = ev.tests.filter((t) => t.passed).length + mandatory.filter((c) => c.passed).length
+  return { satisfied, applicable }
+}
+
+export type { FormalTaskDTO }
+
+/** FR-FAM-09, FR-FAM-10: what the student sees after a formal submission: the standard compiler and runtime messages
+ *  only, never a diagnosis, hint, score or reference output; test results only when the validated form allows them. */
+export function studentView(ev: EvaluationDTO, form: FormalForm) {
+  return {
+    compiled: ev.compiled,
+    diagnostics: ev.diagnostics.filter((d) => d.location === 'student').map((d) => ({ severity: d.severity, code: d.code, message: d.message, line: d.line })),
+    ...(form.showTestResults ? { tests: ev.tests.map((x) => ({ name: x.name, hidden: x.hidden, passed: x.passed })) } : {}),
+  }
+}
+/** The task as the student sees it: no reference solution, no hidden test code, no hints. */
+export function publicTask(t: FormalTask): FormalTaskDTO {
+  const { hints: _h, ...dto } = toActivityDTO(t.activity) as ActivityDTO & { hints?: unknown }
+  return { ...dto, taskType: t.taskType, integrated: t.integrated, transfer: t.transfer }
+}

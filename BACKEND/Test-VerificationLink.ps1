@@ -37,20 +37,20 @@ try {
         $link = $null
     }
     # No Authorization header: equivalent to a browser with no existing login.
+    # Phase 6 (B6-12): the link only verifies. It must NOT sign in the browser or device that opens it; only the
+    # original registration session continues automatically.
     $result = Send-CForge 'POST' '/auth/verify-email' @{ token = $token }
-    if ($result.status -ne 'verified' -or -not $result.session.token -or
-        $result.session.student.id -ne $registration.session.student.id -or
-        $result.session.student.emailVerified -ne $true) {
-        throw 'Expected a verified session for the same student.'
+    if ($result.status -ne 'verified' -or $null -ne $result.session) {
+        throw 'Expected {status: verified} without a session.'
     }
-    $loginHeaders = @{ Authorization = "Bearer $($result.session.token)" }
-    $student = Send-CForge 'GET' '/auth/me' -Headers $loginHeaders
-    if ($student.id -ne $registration.session.student.id -or -not $student.emailVerified) {
-        throw 'New session did not authenticate.'
-    }
+    Write-Host 'PASS: the link verifies without signing in the device that opened it'
     $after = Send-CForge 'GET' '/auth/verification-status' -Headers $pendingHeaders
     if (-not $after.verified) { throw 'Original session did not observe verification.' }
-    Write-Host 'PASS: automatic login and original session status'
+    $student = Send-CForge 'GET' '/auth/me' -Headers $pendingHeaders
+    if ($student.id -ne $registration.session.student.id -or -not $student.emailVerified) {
+        throw 'Original registration session is not verified.'
+    }
+    Write-Host 'PASS: the original registration session continues as verified'
     try {
         Send-CForge 'POST' '/auth/verify-email' @{ token = $token } | Out-Null
         throw 'Used link was incorrectly accepted.'

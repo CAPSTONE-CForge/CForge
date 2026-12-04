@@ -1,0 +1,53 @@
+CForge interpreter vs GCC (NFR-REL-08), 2026-12-04T08:19:12.972Z
+Compiler: gcc.exe (Rev3, Built by MSYS2 project) 13.2.0; flags: -std=c11 -O0 -Wall -Wextra (unused-* warnings off); Windows 11, MSYS2 UCRT64.
+Programs: 582 (released reference solutions with each test's main, integrated challenges, fixture-form tasks, 14 targeted extra programs).
+Result: {"identical":578,"both-runtime-error":1,"interpreter-runtime-error-only":1,"documented-limit (interpreter-runtime-error-only)":1,"documented-limit (interpreter-compile-error)":1}
+
+By category:
+  SO 1.1: {"identical":22}
+  SO 1.2: {"identical":36}
+  SO 1.3: {"identical":24}
+  SO 1.4: {"identical":27}
+  SO 1.5: {"identical":21}
+  SO 1.6: {"identical":25}
+  SO 1.7: {"identical":34}
+  SO 1.8: {"identical":24}
+  SO 3.1: {"identical":19}
+  SO 3.2: {"identical":21}
+  SO 3.3: {"identical":20}
+  SO 3.4: {"identical":21}
+  SO 3.5: {"both-runtime-error":1,"interpreter-runtime-error-only":1,"identical":18}
+  SO 3.6: {"identical":31}
+  SO 3.7: {"identical":24}
+  SO 2.1: {"identical":20}
+  SO 2.2: {"identical":26}
+  SO 2.3: {"identical":23}
+  SO 2.4: {"identical":22}
+  SO 2.5: {"identical":21}
+  SO 2.6: {"identical":19}
+  SO 2.7: {"identical":42}
+  SO 2.8: {"identical":26}
+  extra: functions, prototypes, scope, static lifetime: {"identical":1}
+  extra: recursion: {"identical":1}
+  extra: integer and floating arithmetic, conversions: {"identical":1}
+  extra: printf conversions the interpreter accepts: {"identical":1}
+  extra: pointers, address-of, dereference, pointer arithmetic: {"identical":1}
+  extra: arrays and strings: {"identical":1}
+  extra: malloc, calloc, realloc, free: {"identical":1}
+  extra: structs (copy, pointer, arrow, nested, arrays of structs): {"identical":1}
+  extra: parameter passing, double pointers, returning through pointers: {"identical":1}
+  extra: function pointers and callbacks: {"identical":1}
+  extra: scanf input: {"identical":1}
+  extra: control flow (switch, loops, break/continue, ternary): {"identical":1}
+  extra: documented limit: execution step budget (200000 steps guard against infinite loops): {"documented-limit (interpreter-runtime-error-only)":1}
+  extra: documented scope: an array of function pointers is not part of the interpreter's C subset: {"documented-limit (interpreter-compile-error)":1}
+
+Not identical (all):
+  both-runtime-error | 3.5-E1/3.5-E1-T1 | Segmentation fault: dereferencing a NULL pointer (*p)
+  interpreter-runtime-error-only | 3.5-E2/3.5-E2-T1 | use after free: 0x5000 belongs to a heap block that was already released with free() ; gcc warnings: 9:5: warning: pointer 'p' used after 'free' [-Wuse-after-free]
+  documented-limit (interpreter-runtime-error-only) | extra/13_limit_step_budget.c | execution limit reached — the program may contain an infinite loop
+  documented-limit (interpreter-compile-error) | extra/14_unsupported_fnptr_array.c | expected ')' before '['
+
+GCC warnings on identical programs (3):
+  2.4-E2/2.4-E2-T1 | gcc warnings: 4:31: warning: 'sizeof' on array function parameter 'a' will return size of 'int *' [-Wsizeof-array-argument]
+  extra/09_params_double_ptr.c | gcc warnings: 4:18: warning: parameter 'v' set but not used [-Wunused-but-set-parameter]

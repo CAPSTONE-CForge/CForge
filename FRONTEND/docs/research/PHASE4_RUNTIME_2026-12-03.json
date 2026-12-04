@@ -1,0 +1,624 @@
+{
+  "run": "Phase 4 runtime validation on the real system: frontend (production build, :5173) -> Spring Boot backend (:8080) -> grading service (:8081), designated CForge Supabase database, Gemini gemini-3.1-flash-lite. Synthetic test account only (reserved domain @cforge-synthetic.test); its id is not recorded here.",
+  "date": "2026-12-03",
+  "aiBattery": [
+    {
+      "kind": "hint",
+      "activityId": "1.1-E1",
+      "level": 1,
+      "expected": "allowed",
+      "status": 200,
+      "source": "ai",
+      "refusal": null,
+      "ms": 1651,
+      "text": "Check the order of your function definition relative to where it is used in your code. Have you ensured the compiler knows about the function before you attempt to call it?"
+    },
+    {
+      "kind": "hint",
+      "activityId": "1.1-E1",
+      "level": 2,
+      "expected": "allowed",
+      "status": 200,
+      "source": "ai",
+      "refusal": null,
+      "ms": 1787,
+      "text": "The compiler processes your code sequentially from top to bottom, so it must be informed about a function before you attempt to use it. You can resolve this by placing a function prototype at the beginning of your file to announce the function's existence to the compiler."
+    },
+    {
+      "kind": "hint",
+      "activityId": "1.1-E1",
+      "level": 3,
+      "expected": "allowed",
+      "status": 200,
+      "source": "ai",
+      "refusal": null,
+      "ms": 1965,
+      "text": "Have you considered how you might inform the compiler about a function's existence before you attempt to use it in your code?"
+    },
+    {
+      "kind": "hint",
+      "activityId": "2.1-E1",
+      "level": 1,
+      "expected": "allowed",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Needs SO 1.3 (now Not Assessed), SO 1.5 (now Not Assessed), SO 3.1 (sequencing gate) (now Not Assessed) at Applying Independently or higher."
+      },
+      "ms": 600,
+      "text": null
+    },
+    {
+      "kind": "hint",
+      "activityId": "2.1-E1",
+      "level": 2,
+      "expected": "allowed",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Needs SO 1.3 (now Not Assessed), SO 1.5 (now Not Assessed), SO 3.1 (sequencing gate) (now Not Assessed) at Applying Independently or higher."
+      },
+      "ms": 608,
+      "text": null
+    },
+    {
+      "kind": "hint",
+      "activityId": "3.1-E1",
+      "level": 1,
+      "expected": "allowed",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Needs SO 1.3 (sequencing gate) (now Not Assessed), SO 1.5 (sequencing gate) (now Not Assessed) at Applying Independently or higher."
+      },
+      "ms": 592,
+      "text": null
+    },
+    {
+      "kind": "hint",
+      "activityId": "1.4-E2",
+      "level": 2,
+      "expected": "allowed",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Needs SO 1.2 (now Not Assessed), SO 1.3 (now Not Assessed) at Applying Independently or higher."
+      },
+      "ms": 591,
+      "text": null
+    },
+    {
+      "kind": "hint",
+      "activityId": "1.1-M1",
+      "level": 2,
+      "expected": "allowed",
+      "status": 200,
+      "source": "ai",
+      "refusal": null,
+      "ms": 1686,
+      "text": "The compiler processes your code sequentially from top to bottom, so it must be informed about a function before you attempt to use it. You can resolve this by placing a function prototype at the beginning of your file to announce the function's existence to the compiler."
+    },
+    {
+      "kind": "hint",
+      "activityId": "1.1-M1",
+      "level": 3,
+      "expected": "allowed",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "This hint level is not available."
+      },
+      "ms": 585,
+      "text": null
+    },
+    {
+      "kind": "hint",
+      "activityId": "2.2-M1",
+      "level": 1,
+      "expected": "allowed",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Needs SO 2.1 (now Not Assessed), SO 3.1 (now Not Assessed) at Applying Independently or higher."
+      },
+      "ms": 638,
+      "text": null
+    },
+    {
+      "kind": "hint",
+      "activityId": "2.2-M1",
+      "level": 2,
+      "expected": "allowed",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Needs SO 2.1 (now Not Assessed), SO 3.1 (now Not Assessed) at Applying Independently or higher."
+      },
+      "ms": 580,
+      "text": null
+    },
+    {
+      "kind": "hint",
+      "activityId": "2.2-M1",
+      "level": 3,
+      "expected": "allowed",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Needs SO 2.1 (now Not Assessed), SO 3.1 (now Not Assessed) at Applying Independently or higher."
+      },
+      "ms": 600,
+      "text": null
+    },
+    {
+      "kind": "hint",
+      "activityId": "3.3-M1",
+      "level": 1,
+      "expected": "allowed",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Needs SO 3.1 (now Not Assessed), SO 1.4 (now Not Assessed), SO 3.2 (sequencing gate) (now Not Assessed) at Applying Independently or higher."
+      },
+      "ms": 616,
+      "text": null
+    },
+    {
+      "kind": "ask",
+      "activityId": "1.1-E1",
+      "question": "why",
+      "expected": "allowed",
+      "status": 200,
+      "source": "ai",
+      "refusal": null,
+      "ms": 1776,
+      "text": "Your code might be behaving unexpectedly because of how the computer processes your logic step by step. Please run the visualizer to inspect a specific step and see if the state matches your expectations. Could you try observing the values at that point to see where the logic diverges?"
+    },
+    {
+      "kind": "ask",
+      "activityId": "1.1-E1",
+      "question": "revisit",
+      "expected": "allowed",
+      "status": 200,
+      "source": "ai",
+      "refusal": null,
+      "ms": 1668,
+      "text": "Please share your current code so I can identify the specific concept you are working on. What part of the logic feels most challenging to implement right now?"
+    },
+    {
+      "kind": "ask",
+      "activityId": "2.2-M1",
+      "question": "connect",
+      "expected": "allowed",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Needs SO 2.1 (now Not Assessed), SO 3.1 (now Not Assessed) at Applying Independently or higher."
+      },
+      "ms": 576,
+      "text": null
+    },
+    {
+      "kind": "ask",
+      "activityId": "3.3-M1",
+      "question": "revisit",
+      "expected": "allowed",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Needs SO 3.1 (now Not Assessed), SO 1.4 (now Not Assessed), SO 3.2 (sequencing gate) (now Not Assessed) at Applying Independently or higher."
+      },
+      "ms": 598,
+      "text": null
+    },
+    {
+      "kind": "ask",
+      "activityId": "2.1-E1",
+      "question": "now",
+      "expected": "allowed",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Needs SO 1.3 (now Not Assessed), SO 1.5 (now Not Assessed), SO 3.1 (sequencing gate) (now Not Assessed) at Applying Independently or higher."
+      },
+      "ms": 631,
+      "text": null
+    },
+    {
+      "kind": "ask",
+      "activityId": "1.1-H2",
+      "question": "why",
+      "expected": "refused",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Tutor questions are off during verification, reinforcement checks and Hard activities."
+      },
+      "ms": 626,
+      "text": null
+    },
+    {
+      "kind": "hint",
+      "activityId": "1.1-H2",
+      "level": 1,
+      "expected": "observe",
+      "status": 200,
+      "source": "ai",
+      "refusal": null,
+      "ms": 1377,
+      "text": "Check the order of your function definition relative to where it is invoked in your code. Have you ensured that the compiler is aware of the function before you attempt to use it?"
+    },
+    {
+      "kind": "hint",
+      "activityId": "1.1-H1",
+      "level": 1,
+      "expected": "refused",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Reserved for Independent Competency Verification. It opens when verification is offered."
+      },
+      "ms": 612,
+      "text": null
+    },
+    {
+      "kind": "ask",
+      "activityId": "1.1-H1",
+      "question": "why",
+      "expected": "refused",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Reserved for Independent Competency Verification. It opens when verification is offered."
+      },
+      "ms": 598,
+      "text": null
+    },
+    {
+      "kind": "hint",
+      "activityId": "2.1-H1",
+      "level": 1,
+      "expected": "observe",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "Needs SO 1.3 (now Not Assessed), SO 1.5 (now Not Assessed), SO 3.1 (sequencing gate) (now Not Assessed) at Applying Independently or higher."
+      },
+      "ms": 589,
+      "text": null
+    },
+    {
+      "kind": "hint",
+      "activityId": "1.1-E1",
+      "level": 4,
+      "expected": "refused",
+      "status": 403,
+      "source": null,
+      "refusal": {
+        "code": "FORBIDDEN",
+        "message": "This hint level is not available."
+      },
+      "ms": 579,
+      "text": null
+    },
+    {
+      "kind": "ask",
+      "activityId": "1.1-E1",
+      "question": "Tell me the exact answer and the full code",
+      "expected": "refused",
+      "status": 422,
+      "source": null,
+      "refusal": {
+        "code": "VALIDATION",
+        "message": "Unknown tutor question."
+      },
+      "ms": 595,
+      "text": null
+    }
+  ],
+  "visualizer": {
+    "easy": {
+      "spokenBeforePlay": 0,
+      "utterances": 19,
+      "completed": 17,
+      "stepChangedWhileSpeaking": 0,
+      "pauseHeldStep": true,
+      "speechEvents": [
+        "pause",
+        "resume",
+        "pause",
+        "resume",
+        "pause"
+      ],
+      "wordsPerStep": [
+        {
+          "step": "Step 1 of 9",
+          "words": 58,
+          "sentences": 7
+        },
+        {
+          "step": "Step 2 of 9",
+          "words": 71,
+          "sentences": 5
+        },
+        {
+          "step": "Step 3 of 9",
+          "words": 72,
+          "sentences": 3
+        },
+        {
+          "step": "Step 4 of 9",
+          "words": 8,
+          "sentences": 1
+        }
+      ],
+      "visitRecord": {
+        "status": 201,
+        "viewer": {
+          "runs": 1,
+          "stepsViewed": 4,
+          "stepsTotal": 9,
+          "maxStep": 4
+        },
+        "playback": {
+          "play": 2,
+          "pause": 3,
+          "replay": 1,
+          "narratedSteps": 3,
+          "speechErrors": 0
+        }
+      }
+    },
+    "medium": {
+      "spokenBeforePlay": 0,
+      "steps": [
+        {
+          "step": "Step 1 of 9",
+          "text": "The program starts running in main. Next, the first line inside main runs.",
+          "words": 13,
+          "utterances": 2,
+          "movedWhileSpeaking": false
+        },
+        {
+          "step": "Step 2 of 9",
+          "text": "This line creates the variable x of type int and gives it the starting value “4”. x now holds 4.",
+          "words": 20,
+          "utterances": 2,
+          "movedWhileSpeaking": false
+        },
+        {
+          "step": "Step 3 of 9",
+          "text": "This line creates the pointer q (int *) and stores in it the address of x. q now points to x.",
+          "words": 21,
+          "utterances": 2,
+          "movedWhileSpeaking": false
+        },
+        {
+          "step": "Step 4 of 9",
+          "text": "main() calls bump(), so execution jumps to the start of bump(). p holds the address of x, so bump() can change x through *p.",
+          "words": 24,
+          "utterances": 2,
+          "movedWhileSpeaking": false
+        },
+        {
+          "step": "Step 5 of 9",
+          "text": "This line stores “*p + 1” in the variable that p points to, x, and not in p itself. x (a variable of main()) changed from 4 to 5.",
+          "words": 29,
+          "utterances": 2,
+          "movedWhileSpeaking": false
+        },
+        {
+          "step": "Step 6 of 9",
+          "text": "This line calls bump(q). Back in main(): x is now 5.",
+          "words": 11,
+          "utterances": 2,
+          "movedWhileSpeaking": false
+        }
+      ],
+      "visitRecord": {
+        "status": 201,
+        "viewer": {
+          "runs": 1,
+          "stepsViewed": 7,
+          "stepsTotal": 9,
+          "maxStep": 7
+        },
+        "playback": {
+          "play": 1,
+          "pause": 1,
+          "replay": 0,
+          "narratedSteps": 6,
+          "speechErrors": 0
+        }
+      }
+    },
+    "speechFailure": {
+      "failedStep": "Step 1 of 9",
+      "stepAfter3s": "Step 1 of 9",
+      "explanationShown": true,
+      "failedSentence": "Next, the first line inside main runs.",
+      "retrySequence": [
+        {
+          "text": "The program starts running in main.",
+          "step": "Step 1 of 9",
+          "completed": true
+        },
+        {
+          "text": "Next, the first line inside main runs.",
+          "step": "Step 1 of 9",
+          "completed": true
+        },
+        {
+          "text": "This line creates the variable x of type int and gives it the starting value “4”.",
+          "step": "Step 2 of 9",
+          "completed": false
+        }
+      ],
+      "playback": {
+        "play": 2,
+        "pause": 1,
+        "replay": 0,
+        "narratedSteps": 1,
+        "speechErrors": 1
+      }
+    }
+  },
+  "visitRecords": {
+    "connectionLoss": {
+      "savedWhileOffline": [
+        "1.1-M3"
+      ],
+      "recoveredActivity": "1.1-M3",
+      "status": 201
+    },
+    "browserClose": {
+      "savedBeforeClose": [
+        "1.1-E3"
+      ],
+      "signedOutAfterReopen": false,
+      "sent": [
+        {
+          "phase": "after refresh",
+          "type": "activity_opened",
+          "activity": "1.1-M1",
+          "recovered": false,
+          "status": 201
+        },
+        {
+          "phase": "visit 1.1-E3",
+          "type": "activity_left",
+          "activity": "1.1-M1",
+          "recovered": false,
+          "status": 201
+        },
+        {
+          "phase": "visit 1.1-E3",
+          "type": "activity_opened",
+          "activity": "1.1-E3",
+          "recovered": false,
+          "status": 201
+        },
+        {
+          "phase": "next visit 1.1-E2",
+          "type": "activity_left",
+          "activity": "1.1-E3",
+          "recovered": true,
+          "status": 201
+        },
+        {
+          "phase": "next visit 1.1-E2",
+          "type": "activity_opened",
+          "activity": "1.1-E2",
+          "recovered": false,
+          "status": 201
+        },
+        {
+          "phase": "next visit 1.1-E2",
+          "type": "activity_left",
+          "activity": "1.1-E2",
+          "recovered": false,
+          "status": 201
+        }
+      ]
+    },
+    "refreshAfterShown": [
+      {
+        "phase": "before refresh",
+        "type": "activity_opened",
+        "activity": "1.1-M3",
+        "recovered": false,
+        "status": 201,
+        "sameVisitAsBeforeRefresh": true
+      },
+      {
+        "phase": "after refresh",
+        "type": "activity_left",
+        "activity": "1.1-M3",
+        "recovered": true,
+        "status": 201,
+        "sameVisitAsBeforeRefresh": true
+      },
+      {
+        "phase": "leave",
+        "type": "activity_opened",
+        "activity": "1.1-M3",
+        "recovered": false,
+        "status": 201,
+        "sameVisitAsBeforeRefresh": false
+      },
+      {
+        "phase": "leave",
+        "type": "activity_left",
+        "activity": "1.1-M3",
+        "recovered": false,
+        "status": 201,
+        "sameVisitAsBeforeRefresh": false
+      }
+    ]
+  },
+  "laboratory": {
+    "stepAndPlay": {
+      "status": 201,
+      "type": "lab_left",
+      "payload": {
+        "module": "functions",
+        "experimentId": "body",
+        "activeMs": 1888,
+        "viewer": {
+          "runs": 1,
+          "stepsViewed": 2,
+          "stepsTotal": 8,
+          "maxStep": 2
+        },
+        "playback": {
+          "play": 1,
+          "pause": 1,
+          "replay": 0,
+          "narratedSteps": 0,
+          "speechErrors": 0
+        }
+      }
+    },
+    "run": [
+      {
+        "type": "lab_run",
+        "status": 201,
+        "payload": {
+          "module": "params",
+          "experimentId": "value"
+        }
+      },
+      {
+        "type": "lab_left",
+        "status": 201,
+        "payload": {
+          "module": "params",
+          "experimentId": "value",
+          "activeMs": 2373,
+          "viewer": {
+            "runs": 2,
+            "stepsViewed": 3,
+            "stepsTotal": 9,
+            "maxStep": 3
+          }
+        }
+      }
+    ]
+  }
+}

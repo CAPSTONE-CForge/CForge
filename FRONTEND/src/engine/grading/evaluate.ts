@@ -14,7 +14,8 @@ import type {
   TestResultDTO,
 } from '../../services/api/types'
 import type { Activity, Test } from '../../content/dsl'
-import { chunks } from '../../content/dsl'
+import { chunks, basisOf, isDiagnostic, isMandatory } from '../../content/dsl'
+import { analyse, decide } from './criteria'
 import { PATTERN } from '../../content/misconceptions'
 import { runC, type RunResult } from '../c/interpreter'
 import { assembleProgram, firstMismatch, normalizeOutput, stripComments, studentLineCount } from './harness'
@@ -73,6 +74,9 @@ function hiddenDiag(d: DiagnosticDTO): DiagnosticDTO {
 
 function checkSkills(c: Activity['checks'][number]): SubSkillId[] {
   if (c.skills?.length) return c.skills
+  // A criterion left untagged in review (non-diagnostic) stays untagged in the result. Its misconception pattern is not
+  // evidence of a sub-skill (Phase 6, PHASE6_BUG_FIXES.md B6-11).
+  if (!isDiagnostic(c)) return []
   const p = c.mis ? PATTERN[c.mis] : undefined
   return p ? [p.subSkill] : []
 }
@@ -102,6 +106,7 @@ function gradeCode(a: Activity, code: string, divergence?: GradeInput['divergenc
   const tests: TestResultDTO[] = []
   let compiled = true
   let anyLeak = false
+  let timedOut = false
   let firstFailing: Test | undefined
   const seen = new Set<string>()
   const addDiag = (d: DiagnosticDTO) => {
@@ -123,6 +128,7 @@ function gradeCode(a: Activity, code: string, divergence?: GradeInput['divergenc
     }
     r.warnings.forEach((d) => addDiag(dg(d)))
     if (r.warnings.some((w) => w.code === 'W_LEAK')) anyLeak = true
+    if (r.timedOut) timedOut = true
     if (r.runtimeError) addDiag(dg(r.runtimeError))
     const passed = !r.runtimeError && normalizeOutput(r.output) === normalizeOutput(exp)
     if (!passed) firstFailing ??= t
@@ -136,12 +142,20 @@ function gradeCode(a: Activity, code: string, divergence?: GradeInput['divergenc
     tests.push(res)
   }
   const clean = stripComments(code)
-  const checks: (CheckResultDTO & { pattern?: string })[] = a.checks.map((c) => {
-    const ok = c.special === 'noleak' ? compiled && !anyLeak : new RegExp(c.re, c.flags ?? 'm').test(clean) === c.must
-    return { id: c.id!, description: c.msg, passed: compiled && ok, skills: checkSkills(c), pattern: c.mis }
+  // structural criteria are decided on the parsed program (names free); the reference supplies required signatures
+  const analysis = compiled && a.checks.some((c) => c.rule) ? analyse(clean, a.ref) : null
+  const checks: (CheckResultDTO & { pattern?: string; mandatory: boolean; diagnostic: boolean })[] = a.checks.map((c) => {
+    const ok = c.rule ? !!analysis && decide(c.rule, analysis) : c.special === 'noleak' ? compiled && !anyLeak : new RegExp(c.re, c.flags ?? 'm').test(clean) === c.must
+    return { id: c.id!, description: c.msg, passed: compiled && ok, skills: checkSkills(c), pattern: c.mis, mandatory: isMandatory(c), diagnostic: isDiagnostic(c), level: c.level ?? 'mandatory', basis: basisOf(c) }
   })
+  const mandatory = checks.filter((c) => c.mandatory)
+  // diagnosis and sub-skill evidence: the authored concept checks only (see Check.diagnostic). When the code does not
+  // compile, no check was evaluated: they count as unmet for completion and CAR, but they are no evidence of a concept
+  // weakness (a missing semicolon must not be diagnosed as, say, "solves a recursion task without recursion").
+  const diagnosticChecks = compiled ? checks.filter((c) => c.diagnostic) : []
   const allTests = compiled && tests.length === a.tests.length && tests.every((t) => t.passed)
-  const passed = allTests && checks.every((c) => c.passed)
+  // completion: every test and every mandatory criterion (supplementary criteria count in CAR only)
+  const passed = allTests && mandatory.every((c) => c.passed)
 
   let diagnosis: DiagnosisDTO = NO_DIAGNOSIS
   if (!passed) {
@@ -162,7 +176,7 @@ function gradeCode(a: Activity, code: string, divergence?: GradeInput['divergenc
       objective: a.so,
       diagnostics,
       tests: tests.map((t) => ({ id: t.testId, name: t.name, passed: t.passed, skills: t.skills })),
-      checks,
+      checks: diagnosticChecks,
       divergence: dv,
       signaturePatterns: sigPatterns,
     })
@@ -172,9 +186,10 @@ function gradeCode(a: Activity, code: string, divergence?: GradeInput['divergenc
     compiled,
     diagnostics,
     tests,
-    checks: checks.map(({ pattern: _p, ...c }) => c),
-    bySubSkill: bySubSkill(tests, checks),
+    checks: checks.map(({ pattern: _p, mandatory: _m, diagnostic: _d, ...c }) => c),
+    bySubSkill: bySubSkill(tests, diagnosticChecks),
     diagnosis,
+    ...(timedOut ? { timedOut } : {}),
   }
 }
 
@@ -213,7 +228,7 @@ function gradeTrace(a: Activity, lines: string[]): Graded {
     compiled: true,
     diagnostics: [],
     tests: [{ testId: `${a.id}-P`, name: 'Your prediction', hidden: true, isSample: false, passed, skills: a.skillsUsed }],
-    checks: [],
+    checks: responseChecks(a, (r) => 'line' in r && marks[r.line]?.status === 'correct'),
     bySubSkill: a.skillsUsed.map((s) => ({ subSkill: s, passed: passed ? 1 : 0, failed: passed ? 0 : 1 })),
     diagnosis,
     trace: { lines: marks, missingLines, accuracy },
@@ -225,7 +240,8 @@ function gradeBuild(a: Activity, tokens: string[]): Graded {
   let firstWrongIndex: number | null = null
   for (let i = 0; i < Math.max(answer.length, tokens.length); i++) if (answer[i] !== tokens[i]) { firstWrongIndex = i; break }
   const passed = firstWrongIndex === null
-  return simpleResult(a, passed, { build: { correct: passed, firstWrongIndex } }, `Piece ${(firstWrongIndex ?? 0) + 1} of your construction is not right.`)
+  const checks = responseChecks(a, (r) => 'tokens' in r && answer.slice(r.tokens[0], r.tokens[1] + 1).every((t, i) => tokens[r.tokens[0] + i] === t))
+  return simpleResult(a, passed, { build: { correct: passed, firstWrongIndex }, checks }, `Piece ${(firstWrongIndex ?? 0) + 1} of your construction is not right.`)
 }
 
 function gradeMemory(a: Activity, cells: Record<string, string>): Graded {
@@ -233,7 +249,13 @@ function gradeMemory(a: Activity, cells: Record<string, string>): Graded {
   const marks = expected.map((c) => ({ name: c.name, correct: (cells[c.name] ?? '').trim() === c.answer.trim() }))
   const passed = marks.length > 0 && marks.every((m) => m.correct)
   const wrong = marks.filter((m) => !m.correct).map((m) => m.name)
-  return simpleResult(a, passed, { cells: marks }, `The value in ${wrong.join(', ') || 'a box'} is not what memory holds at the end.`)
+  const checks = responseChecks(a, (r) => 'cell' in r && !!marks.find((m) => m.name === r.cell)?.correct)
+  return simpleResult(a, passed, { cells: marks, checks }, `The value in ${wrong.join(', ') || 'a box'} is not what memory holds at the end.`)
+}
+
+/** Interaction-response criteria (a predicted line, a memory box, a part of a construction): never the answer itself. */
+function responseChecks(a: Activity, ok: (r: NonNullable<Activity['checks'][number]['response']>) => boolean): CheckResultDTO[] {
+  return a.checks.filter((c) => c.response).map((c) => ({ id: c.id!, description: c.msg, passed: ok(c.response!), skills: c.skills ?? [], level: c.level ?? 'mandatory', basis: 'response' as const }))
 }
 
 function simpleResult(a: Activity, passed: boolean, extra: Partial<Graded>, why: string): Graded {

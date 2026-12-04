@@ -6,6 +6,8 @@ import type {
   ClientEventInput,
   EvaluationDTO,
   EvaluationRequest,
+  FormalSessionDTO,
+  FormalSubmitResult,
   ItemResponse,
   LoginRequest,
   ProgressEventDTO,
@@ -45,10 +47,13 @@ export type AppState = {
   evaluations: Record<string, EvaluationDTO>
   /** Work kept on this device until the server has it (drafts typed offline, queued submissions). */
   outbox: { drafts: number; submissions: number }
+  /** The student's open formal assessment session (FR-FAM), or null. While it is in progress the app shows only the
+   *  assessment, and the server refuses every learning, tutor and AI request. */
+  formal: FormalSessionDTO | null
 }
 
 let services: Services | undefined
-let state: AppState = { phase: 'booting', student: null, catalog: null, content: null, labs: null, events: [], drafts: {}, settings: DEFAULT_SETTINGS, model: null, evaluations: {}, outbox: { drafts: 0, submissions: 0 } }
+let state: AppState = { phase: 'booting', student: null, catalog: null, content: null, labs: null, events: [], drafts: {}, settings: DEFAULT_SETTINGS, model: null, evaluations: {}, outbox: { drafts: 0, submissions: 0 }, formal: null }
 const subs = new Set<() => void>()
 
 function emit() { subs.forEach((f) => f()) }
@@ -86,8 +91,9 @@ export async function boot() {
 async function loadStudent(student: StudentDTO) {
   const s = svc()
   set({ phase: 'loading', student })
-  const [catalog, events, drafts, settings, labs] = await Promise.all([s.content.catalog(), s.progress.events(), s.progress.drafts(), s.progress.settings(), s.content.labs()])
+  const [catalog, events, drafts, settings, labs, formal] = await Promise.all([s.content.catalog(), s.progress.events(), s.progress.drafts(), s.progress.settings(), s.content.labs(), formalSession()])
   set({
+    formal,
     phase: 'ready',
     catalog,
     content: indexContent(catalog),
@@ -104,6 +110,23 @@ async function loadStudent(student: StudentDTO) {
   if (newer.length) set({ drafts: { ...state.drafts, ...Object.fromEntries(newer.map(([id, d]) => [id, d.code])) } })
   counted(o)
 }
+
+/** The open formal session; an unreachable formal endpoint never blocks the app (the server still enforces the rules). */
+async function formalSession(): Promise<FormalSessionDTO | null> {
+  try { return (await svc().formal.session()).session } catch { return null }
+}
+export async function refreshFormal() { set({ formal: await formalSession() }) }
+export async function startFormal() { set({ formal: (await svc().formal.start()).session }) }
+export async function submitFormal(taskId: string, submission: Submission, clientRequestId: string): Promise<FormalSubmitResult> {
+  return svc().formal.submit({ taskId, submission, clientRequestId })
+}
+/** Ends the session; the learning environment opens again with the progress it had before (formal records stay apart). */
+export async function finishFormal() {
+  await svc().formal.finish()
+  set({ formal: await formalSession() })
+}
+// a learning request refused because a session started elsewhere (another tab or device): show the assessment
+globalThis.addEventListener?.('cforge:formal-active', () => { if (state.phase === 'ready') void refreshFormal() })
 
 export async function register(req: RegisterRequest) {
   const r = await svc().auth.register(req)
@@ -129,25 +152,38 @@ async function enter(student: StudentDTO) {
     throw e
   }
 }
-/** "I've verified my email": true once the server says so, and then the app loads. */
+/** "I've verified my email": true once the server says so, and then the app loads, with this browser's own session
+ *  (the one that registered). Also true, ending the watch, when that session has expired: the student signs in again. */
 export async function checkVerified(): Promise<boolean> {
-  const { verified } = await svc().auth.getVerificationStatus()
+  let verified: boolean
+  try {
+    ({ verified } = await svc().auth.getVerificationStatus())
+  } catch (e) {
+    if (isServiceError(e) && e.status === 401) {
+      // the registration session ended (expired or signed out elsewhere): never keep polling without a session
+      set({ phase: 'signed_out', student: null, events: [], drafts: {}, evaluations: {}, model: null, authNote: 'Your sign-in session on this browser has ended. If you have verified your email, sign in to continue.' })
+      return true
+    }
+    throw e
+  }
   if (!verified) return false
   announceVerified()
   const student = await svc().auth.current()
   if (student) await loadStudent({ ...student, emailVerified: true })
   return true
 }
-/** The emailed link (A6). Verified: sign in with the session the server returns, else keep this browser's session,
- *  else show the sign-in page. Returns 'signed_in' when the app is open, 'sign_in' when the student must sign in. */
-export async function openVerifyLink(token: string): Promise<Exclude<VerifyResult['status'], 'verified'> | 'signed_in' | 'sign_in'> {
+/** The emailed link (A6). Opening it verifies the address and authenticates nobody (B6-12): the server returns no
+ *  session. Only the browser that registered, which still holds its pending session, continues into the app, after
+ *  the server confirms that this session's own account is now verified. Any other browser or device (for example the
+ *  phone the email was read on) is told to return to the computer where the student registered.
+ *  Returns 'signed_in' when this browser's own session continues, 'verified' when the student must return to it. */
+export async function openVerifyLink(token: string): Promise<VerifyResult['status'] | 'signed_in' | 'sign_in'> {
   const r = await svc().auth.verifyEmail(token)
   if (r.status !== 'verified') return r.status
-  announceVerified()
-  // the session A6 returns belongs to the student this link just verified, whatever flag it carries
-  const student = r.session ? { ...r.session.student, emailVerified: true } : await svc().auth.current()
-  if (!student) { set({ phase: 'signed_out', student: null, authNote: 'Email verified. Please sign in.' }); return 'sign_in' }
-  await enter(student)
+  announceVerified() // this browser's other tabs (the registration tab among them) check their own session at once
+  if (state.phase !== 'unverified') return 'verified'
+  if (!(await checkVerified())) return 'verified' // this browser's pending session belongs to another account
+  if (getState().phase === 'signed_out') { set({ authNote: 'Email verified. Your sign-in session on this browser has ended, so please sign in.' }); return 'sign_in' }
   return 'signed_in'
 }
 /** After a link was opened: load the app if this browser is signed in, else show the sign-in page. */
@@ -166,7 +202,7 @@ export async function changePendingEmail(email: string) {
 globalThis.addEventListener?.('cforge:email-not-verified', () => { if (state.student) set({ phase: 'unverified', model: null }) })
 export async function logout() {
   await svc().auth.logout()
-  set({ phase: 'signed_out', student: null, events: [], drafts: {}, evaluations: {}, model: null })
+  set({ phase: 'signed_out', student: null, events: [], drafts: {}, evaluations: {}, model: null, formal: null })
 }
 
 export async function updateName(displayName: string) {
@@ -237,7 +273,8 @@ let syncing = false
 /** Sends the kept drafts, then the queued submissions, oldest first. Stops when the server cannot be reached; call again later. */
 export async function syncOutbox(): Promise<SyncResult> {
   const out: SyncResult = { checked: 0, passed: 0, refused: [] }
-  if (state.phase !== 'ready' || !state.student || syncing) return out
+  // during a formal session the server refuses learning requests: keep the work on this device until it ends
+  if (state.phase !== 'ready' || !state.student || syncing || state.formal?.status === 'in_progress') return out
   syncing = true
   try {
     for (const [id, d] of Object.entries(box().read().drafts)) {
@@ -278,6 +315,9 @@ export async function appendEvents(events: ClientEventInput[]) {
   pushEvents(list)
   return newDecisions(before)
 }
+
+/** Visit records (D29) go through the usual event request, sent with keepalive so it survives the page closing. */
+export const sendVisitEvents = (events: { type: string; payload: Record<string, unknown> }[]) => appendEvents(events as ClientEventInput[])
 
 export async function openHint(activityId: string, level: 1 | 2 | 3, line?: number) {
   const r = await svc().tutor.hint({ activityId, level, evaluationId: state.evaluations[activityId]?.id, line })
@@ -332,7 +372,7 @@ export async function saveSettings(patch: Partial<SettingsDTO>) {
   await svc().progress.saveSettings(next)
 }
 
-/** Restore the exact new-student state (0/23, 0/345, all Not Assessed). */
+/** Restore the exact new-student state (0/23, 0 of the published activities, all Not Assessed). */
 export async function resetProgress() {
   await svc().progress.reset()
   // the server keeps a reset record (contract P5); the history before it is no longer shown

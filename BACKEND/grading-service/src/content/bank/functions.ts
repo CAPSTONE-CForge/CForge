@@ -706,7 +706,7 @@ int main(void) {
     printf("r = %d\\n", r * 10);
     return 0;
 }` },
-  { d: 'e', t: 'Make It Return, Not Print', s: 'A price helper prints the doubled price, but the cart needs to add it to other values.', task: 'Change doubleIt so it returns the value instead of printing it.', starter: `int doubleIt(int x) {
+  { d: 'e', t: 'Make It Return, Not Print', s: 'A price helper prints the doubled price, but the cart needs to add it to other values.', task: 'Change doubleIt so it returns the value instead of printing it.', starter: `void doubleIt(int x) {
     printf("%d\\n", x * 2);
 }`, ref: `
 int doubleIt(int x) {
@@ -912,7 +912,7 @@ int nextTicket(void) {
     static int t = 0;
     t++;
     return t;
-}`, tests: ['printf("%d\\n", nextTicket());', 'nextTicket();\nnextTicket();\nprintf("%d\\n", nextTicket());'], checks: [must('static\\s+int', 'Use a static local variable.', 'M_SCOPE'), not('^int\\s+\\w+\\s*=?[^;(]*;\\s*$', 'Do not use a global variable here; use static inside the function.', 'M_SCOPE')] },
+}`, tests: ['printf("%d\\n", nextTicket());', 'nextTicket();\nnextTicket();\nprintf("%d\\n", nextTicket());'], checks: [{ ...must('static\\s+int', 'Use a static local variable.', 'M_SCOPE'), skills: ['1.5.lifetime'] }, not('^int\\s+\\w+\\s*=?[^;(]*;\\s*$', 'Do not use a global variable here; use static inside the function.', 'M_SCOPE')] },
   { d: 'm', k: 'fix', t: 'Shadowed Total', s: 'A cart total stays 0 even though items are added.', task: 'A second total is declared inside the loop and hides the outer one. Fix it so the function returns the real sum.', starter: `int cartTotal(int a, int b, int c) {
     int total = 0;
     for (int i = 0; i < 3; i++) {
@@ -1357,15 +1357,21 @@ int sum3(int a, int b, int c) {
     s += c;
     return s;
 }`, tests: ['printf("%d\\n", sum3(1, 2, 3));', 'printf("%d\\n", sum3(0, 0, 7));'] },
-  { d: 'e', k: 'fix', t: 'Semicolon After if', s: 'A discount is always applied.', task: 'Fix the bug so the discount is applied only when amount ≥ 1000.', starter: `int pay(int amount) {
-    if (amount >= 1000);
-        amount -= 100;
-    return amount;
+  // Phase 5 completion (content 2026.12.3): the seeded defect was a stray semicolon after if, which no sub-skill of the
+  // model describes; it is now a block-scoped redeclaration that hides the result (1.5.local-scope), same task and level.
+  { d: 'e', k: 'fix', t: 'Discount Lost in a Block', s: 'A discount is computed but never reaches the result.', task: 'Fix the bug so the discount is applied only when amount ≥ 1000.', starter: `int pay(int amount) {
+    int total = amount;
+    if (amount >= 1000) {
+        int total = amount - 100;
+    }
+    return total;
 }`, ref: `
 int pay(int amount) {
-    if (amount >= 1000)
-        amount -= 100;
-    return amount;
+    int total = amount;
+    if (amount >= 1000) {
+        total = amount - 100;
+    }
+    return total;
 }`, tests: ['printf("%d\\n", pay(500));', 'printf("%d\\n", pay(1500));'] },
   { d: 'e', k: 'trace', t: 'Which x?', s: 'A global and a local share a name.', task: 'Predict the output.', ref: `
 #include <stdio.h>

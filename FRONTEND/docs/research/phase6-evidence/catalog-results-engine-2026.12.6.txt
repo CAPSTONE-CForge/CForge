@@ -1,0 +1,17 @@
+PASS | the served catalogue has 207 objective-level activities | 207
+PASS | distribution per module 72/63/72, Easy = Medium = Hard in each | {"functions":{"easy":24,"medium":24,"hard":24},"pointers":{"easy":21,"medium":21,"hard":21},"params":{"easy":24,"medium":24,"hard":24}}
+PASS | 23 submodules, each 3 Easy, 3 Medium, 1 Hard practice, 2 Hard verification | {"submodules":23,"reserved":46,"practice":161}
+PASS | 15 integrated challenges, served apart from the 207 | 15
+PASS | the grading service serves exactly the frontend content's released set | []
+PASS | challenge ids identical in the frontend content and the served catalogue | 15
+PASS | substitution: 3.7-E4 released in place of 3.7-E1; 3.7-E1 is neither served nor graded | {"get":404,"evaluate":"404 NOT_FOUND"}
+PASS | substitution: 1.4-E5 released in place of 1.4-E3; 1.4-E3 is neither served nor graded | {"get":404,"evaluate":"404 NOT_FOUND"}
+PASS | substitution: 2.4-E5 released in place of 2.4-E3; 2.4-E3 is neither served nor graded | {"get":404,"evaluate":"404 NOT_FOUND"}
+PASS | an unpublished activity (1.1-E4) is not served | 404
+PASS | a reserved verification task (1.1-H1) cannot be submitted as practice by a new student | 403 FORBIDDEN
+PASS | a locked integrated challenge (IC-1a) cannot be submitted (R10) | 403 FORBIDDEN
+PASS | refused submissions leave no attempt in the log | 0
+PASS | 1.8-H1: one untagged mandatory criterion (the reviewed one) plus untagged supplementary quality criteria; none diagnostic | [{"msg":"curve keeps every value it computes (no calculation whose result is thrown away).","level":"mandatory","diagnostic":false},{"msg":"curve returns its result and prints nothing itself.","level":"supplementary","diagnostic":false},{"msg":"curve returns a value on every path.","level":"supplementary","diagnostic":false},{"msg":"finalGrade returns its result and prints nothing itself.","level":"supplementary","diagnostic":false},{"msg":"finalGrade returns a value on every path.","level":"supplementary","diagnostic":false}]
+PASS | 1.8-H1: the reference solution meets every criterion, the untagged one included | []
+INFO | 1.8-H1 variant with a discarded computation | changed=true passed=false failed criteria=["curve keeps every value it computes (no calculation whose result is thrown away)."] diagnosis=unidentified/null/null
+PASS | 1.8-H1: failing the untagged criterion blocks completion (it is mandatory) and names no sub-skill through that criterion | {"passed":false,"signal":null}

@@ -6,6 +6,10 @@ import type {
   DraftDTO,
   EvaluationRequest,
   EvaluationResponse,
+  FormalSessionResponse,
+  FormalSubmitRequest,
+  FormalSubmitResult,
+  FormalTasksDTO,
   HintRequest,
   HintResponse,
   ItemEvaluationRequest,
@@ -24,7 +28,7 @@ import type {
   TutorAskRequest,
 } from './types'
 import { THRESHOLDS } from './types'
-import type { AuthService, ContentService, EvaluationService, ProgressService, Services, TutorService } from '../interfaces'
+import type { AuthService, ContentService, EvaluationService, FormalService, ProgressService, Services, TutorService } from '../interfaces'
 import { ApiClient, type TokenStore } from './client'
 import { isServiceError } from '../errors'
 import { LABS } from '../../content/labs'
@@ -46,9 +50,10 @@ class ApiAuth implements AuthService {
   resendVerification(email: string) { return this.sent(this.c.request<void>('POST', '/auth/verification/resend', { email })) }
   async verifyEmail(token: string): Promise<VerifyResult> {
     try {
-      const r = await this.c.request<VerifyResult>('POST', '/auth/verify-email', { token })
-      if (r.status === 'verified' && r.session?.token) this.c.tokens.set(r.session.token)
-      return r
+      // never take a session from this answer, even from a server that still sends one (B6-12): the link verifies the
+      // address, and only the browser that registered continues, with its own session
+      await this.c.request<unknown>('POST', '/auth/verify-email', { token })
+      return { status: 'verified' }
     } catch (e) {
       if (isServiceError(e) && e.status === 409) return { status: 'already_verified' }
       if (isServiceError(e) && e.status === 410) return { status: 'expired' }
@@ -115,7 +120,23 @@ class ApiTutor implements TutorService {
   ask(req: TutorAskRequest) { return this.c.request<TutorAnswerDTO>('POST', '/tutor/ask', req, { timeoutMs: TUTOR_TIMEOUT_MS }) }
 }
 
+class ApiFormal implements FormalService {
+  c: ApiClient
+  constructor(c: ApiClient) { this.c = c }
+  async session() {
+    try { return await this.c.request<FormalSessionResponse>('GET', '/formal/session') } catch (e) {
+      // a server built before Formal Assessment Mode has no such route: the mode is simply off
+      if (isServiceError(e) && e.status === 404) return { provisioned: false, session: null }
+      throw e
+    }
+  }
+  start() { return this.c.request<FormalSessionResponse>('POST', '/formal/session/start') }
+  tasks() { return this.c.request<FormalTasksDTO>('GET', '/formal/tasks') }
+  submit(req: FormalSubmitRequest) { return this.c.request<FormalSubmitResult>('POST', '/formal/submissions', req) }
+  async finish() { await this.c.request<unknown>('POST', '/formal/session/finish') }
+}
+
 export function createApiServices(baseUrl: string, tokens: TokenStore): Services & { client: ApiClient } {
   const client = new ApiClient(baseUrl, tokens)
-  return { client, auth: new ApiAuth(client), content: new ApiContent(client), progress: new ApiProgress(client), evaluation: new ApiEvaluation(client), tutor: new ApiTutor(client) }
+  return { client, auth: new ApiAuth(client), content: new ApiContent(client), progress: new ApiProgress(client), evaluation: new ApiEvaluation(client), tutor: new ApiTutor(client), formal: new ApiFormal(client) }
 }

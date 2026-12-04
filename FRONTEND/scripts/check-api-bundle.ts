@@ -9,8 +9,10 @@ import { build } from 'vite'
 import { ACTIVITIES } from '../src/content/bank/index'
 import { buildCatalog, toActivityDTO } from '../src/content/catalog'
 import { CHALLENGES } from '../src/content/challenges'
+import { allForms } from '../src/content/formal/forms'
 
-const ALL = [...ACTIVITIES, ...CHALLENGES] // the 345 activities and the integrated challenges
+// the 345 activities, the integrated challenges and the formal assessment tasks (which must never reach the browser at all)
+const ALL = [...ACTIVITIES, ...CHALLENGES, ...allForms().flatMap((f) => f.tasks.map((t) => t.activity))]
 const publicText = JSON.stringify([buildCatalog(), ALL.map(toActivityDTO)])
 const markers = new Set<string>()
 for (const a of ALL) {

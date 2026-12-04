@@ -54,22 +54,46 @@ public class VerificationService {
     public VerificationService(JdbcTemplate db, ObjectMapper json, JavaMailSender mail,
                                ITemplateEngine templates,
                                @Value("${cforge.verification.from}") String from,
-                               @Value("${cforge.verification.frontend-url}") String frontend) {
+                               @Value("${cforge.verification.frontend-url}") String frontend,
+                               @Value("${cforge.verification.allow-private-http:false}") boolean allowPrivateHttp) {
         this.db = db;
         this.json = json;
         this.mail = mail;
         this.templates = templates;
         this.from = from;
+        this.frontend = checkLinkBase(frontend, allowPrivateHttp);
+    }
+
+    /**
+     * The base of the links mailed to students. HTTPS, or plain http on this computer only (localhost). With
+     * `allowPrivateHttp` (CFORGE_ALLOW_PRIVATE_HTTP_LINKS=true, off by default) plain http is also accepted for a private
+     * IPv4 address (10.x, 172.16-31.x, 192.168.x), so a phone on the same Wi-Fi can open the link during a manual test of
+     * the isolated stack (Phase 6, PHASE6_BUG_FIXES.md B6-20). Never set it for a deployment: host names and public
+     * addresses still need HTTPS.
+     */
+    static String checkLinkBase(String frontend, boolean allowPrivateHttp) {
         URI uri = URI.create(frontend);
         if (!("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
                 || uri.getHost() == null || uri.getFragment() != null || uri.getQuery() != null
                 || uri.getUserInfo() != null) {
             throw new IllegalArgumentException("Configure a valid CFORGE_FRONTEND_URL without query or fragment.");
         }
-        if ("http".equals(uri.getScheme()) && !java.util.Set.of("localhost", "127.0.0.1", "[::1]").contains(uri.getHost())) {
+        boolean local = java.util.Set.of("localhost", "127.0.0.1", "[::1]").contains(uri.getHost());
+        if ("http".equals(uri.getScheme()) && !local && !(allowPrivateHttp && privateIpv4(uri.getHost()))) {
             throw new IllegalArgumentException("Use HTTPS for non-local verification URLs.");
         }
-        this.frontend = frontend.replaceAll("/+$", "");
+        return frontend.replaceAll("/+$", "");
+    }
+
+    static boolean privateIpv4(String host) {
+        var m = java.util.regex.Pattern.compile("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$").matcher(host);
+        if (!m.matches()) return false;
+        int[] o = new int[4];
+        for (int i = 0; i < 4; i++) {
+            o[i] = Integer.parseInt(m.group(i + 1));
+            if (o[i] > 255) return false;
+        }
+        return o[0] == 10 || (o[0] == 172 && o[1] >= 16 && o[1] <= 31) || (o[0] == 192 && o[1] == 168);
     }
 
     static String normalizeEmail(JsonNode input) {

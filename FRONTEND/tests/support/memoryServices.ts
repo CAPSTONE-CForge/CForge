@@ -7,12 +7,18 @@ import type {
   DraftDTO,
   EvaluationRequest,
   EvaluationResponse,
+  FormalSessionDTO,
+  FormalSessionResponse,
+  FormalSubmitRequest,
+  FormalSubmitResult,
+  FormalTasksDTO,
   HintRequest,
   HintResponse,
   ItemEvaluationRequest,
   ItemEvaluationResponse,
   LoginRequest,
   ProgressEventDTO,
+  Provenance,
   RegisterRequest,
   RegisterResult,
   ResendResult,
@@ -25,19 +31,40 @@ import type {
   TutorAskRequest,
 } from '../../src/services/api/types'
 import { THRESHOLDS } from '../../src/services/api/types'
-import type { AuthService, ContentService, EvaluationService, ProgressService, Services, TutorService } from '../../src/services/interfaces'
+import type { AuthService, ContentService, EvaluationService, FormalService, ProgressService, Services, TutorService } from '../../src/services/interfaces'
 import { computeAssistance } from '../../src/services/assistance'
-import { MemoryDb, MemoryStore, hashPassword, toStudent, uuid, type KeyValueStore } from './memoryDb'
+import { MemoryDb, MemoryStore, hashPassword, toStudent, uuid, type FormalSessionRow, type KeyValueStore } from './memoryDb'
 import { hintFor, answerFor } from './tutorRules'
-import { activityAccess, buildModel, hintCap, indexContent, reinforcementCheck, verificationActivity, type EngineContent } from '../../src/adaptive'
+import { activityVisible, buildModel, clientProvenance, hintCap, indexContent, reinforcementCheck, resolveItem, resolveSubmission, serverProvenance, verificationActivity, type EngineContent } from '../../src/adaptive'
 import { LABS } from '../../src/content/labs'
-import { submissionHash } from '../../src/services/submissions'
+import { predictionCounts, submissionHash } from '../../src/services/submissions'
 
 type Server = typeof import('../../src/content/server')
 let serverP: Promise<Server> | undefined
 const server = () => (serverP ??= import('../../src/content/server'))
+type Forms = typeof import('../../src/content/formal/forms')
+let formsP: Promise<Forms> | undefined
+const forms = () => (formsP ??= import('../../src/content/formal/forms'))
 
-const CLIENT_EVENTS = new Set(['assist', 'diagnostic_completed', 'diagnostic_reset', 'lab_run', 'activity_opened', 'activity_left'])
+// ---- Formal Assessment Mode: same rules as FormalAssessmentService (backend) and /formal/* (grading service)
+const RESTRICTIONS = ['No execution or memory visualizer', 'No Interactive Concept Playgrounds', 'No AI Virtual Instructor', 'No voice-over', 'No hints or concept references', 'No adaptive recommendations, difficulty changes or remediation', 'Compiler and runtime messages only; no corrective feedback or reference solutions']
+function effective(r: FormalSessionRow, now = new Date().toISOString()): FormalSessionDTO['status'] | 'completed' | 'void' {
+  const open = r.status === 'authorized' || r.status === 'in_progress'
+  if (open && r.expiresAt <= now) return 'expired'
+  if (r.status === 'authorized' && r.validFrom > now) return 'not_yet_open'
+  return r.status
+}
+const currentFormal = (db: MemoryDb, studentId: string) =>
+  db.formalSessions().filter((r) => r.studentId === studentId && (r.status === 'authorized' || r.status === 'in_progress')).sort((a, b) => b.authorizedAt.localeCompare(a.authorizedAt))[0]
+/** FR-FAM-08: a learning, tutor or AI request is refused while a formal session is in progress. */
+function guard(db: MemoryDb): StudentDTO {
+  const student = db.requireStudent()
+  const r = currentFormal(db, student.id)
+  if (r && effective(r) === 'in_progress') db.fail('FORMAL_ASSESSMENT_ACTIVE', 'This is not available during a formal assessment. Finish the assessment first.', 403)
+  return student
+}
+
+const CLIENT_EVENTS = new Set(['assist', 'diagnostic_completed', 'diagnostic_reset', 'lab_run', 'activity_opened', 'activity_left', 'lab_left'])
 const SESSION_DAYS = 30
 
 class MemoryAuth implements AuthService {
@@ -110,10 +137,16 @@ class MemoryContent implements ContentService {
     if (!this.cache) this.cache = (await server()).buildCatalog()
     return this.cache
   }
+  private index?: EngineContent
   async activity(id: string) {
     const s = await server()
     const a = s.ACT[id]
     if (!a) this.db.fail('NOT_FOUND', `Activity ${id} does not exist.`, 404)
+    // like the grading service: a reserved verification activity is served only while it counts (FR-IV-02, D4)
+    this.index ??= indexContent(await this.catalog())
+    if (this.index.activities[id]?.reserved && !activityVisible(buildModel(this.db.events(this.db.requireStudent().id), this.index, THRESHOLDS), this.index, id)) {
+      this.db.fail('FORBIDDEN', 'This activity is reserved for Independent Competency Verification.', 403, { reason: 'RESERVED_FOR_VERIFICATION', activityId: id })
+    }
     return s.toActivityDTO(a)
   }
   async labs() { return LABS }
@@ -124,13 +157,41 @@ class MemoryProgress implements ProgressService {
   constructor(db: MemoryDb) { this.db = db }
   async events() { return this.db.events(this.db.requireStudent().id) }
   async append(list: ClientEventInput[]): Promise<ProgressEventDTO[]> {
-    const id = this.db.requireStudent().id
+    const id = guard(this.db).id
     for (const e of list) if (!CLIENT_EVENTS.has(e.type)) this.db.fail('VALIDATION', `Event type ${e.type} is written by the server.`, 422)
-    return list.map((e) => this.db.append(id, e.type, e.payload as never))
+    // like the backend: a visit record may carry visualizer and playback counts (FR-VIS-08, FR-VO-08), nothing else
+    const counts = (v: unknown, keys: string[]) => v === undefined || (typeof v === 'object' && v !== null && Object.keys(v).length === keys.length && keys.every((k) => Number.isInteger((v as Record<string, unknown>)[k]) && ((v as Record<string, number>)[k] >= 0) && (v as Record<string, number>)[k] <= 100000))
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    const visitOk = (p: Record<string, unknown>, allowed: string[]) => !Object.keys(p).some((k) => !allowed.includes(k))
+      && (p.visitId === undefined || (typeof p.visitId === 'string' && UUID.test(p.visitId))) && (p.recovered === undefined || typeof p.recovered === 'boolean')
+      && counts(p.viewer, ['runs', 'stepsViewed', 'stepsTotal', 'maxStep']) && counts(p.playback, ['play', 'pause', 'replay', 'narratedSteps', 'speechErrors'])
+    for (const e of list) {
+      const p = e.payload as Record<string, unknown>
+      if (e.type === 'activity_left' && !visitOk(p, ['activityId', 'activeMs', 'visitId', 'recovered', 'viewer', 'playback'])) this.db.fail('VALIDATION', 'Invalid activity record.', 422)
+      if (e.type === 'activity_opened' && !visitOk(p, ['activityId', 'visitId'])) this.db.fail('VALIDATION', 'Invalid activity record.', 422)
+      if (e.type === 'lab_left' && (!['functions', 'pointers', 'params'].includes(p.module as string) || !visitOk(p, ['module', 'experimentId', 'activeMs', 'visitId', 'recovered', 'viewer', 'playback']))) this.db.fail('VALIDATION', 'Invalid activity record.', 422)
+    }
+    // like the backend: a lab run names its laboratory and may carry a short prediction (FR-PG-04), nothing else
+    for (const e of list) if (e.type === 'lab_run') {
+      const p = e.payload as Record<string, unknown>
+      if (Object.keys(p).some((k) => !['module', 'experimentId', 'prediction'].includes(k)) || (p.prediction !== undefined && (typeof p.prediction !== 'string' || p.prediction.length > 300))) this.db.fail('VALIDATION', 'Invalid lab.', 422)
+    }
+    // like the backend (D29): one visit record per visit id; a second copy (sent again after a reload) is skipped
+    const stored = new Set(this.db.events(id).flatMap((e) => ((e.type === 'activity_left' || e.type === 'lab_left') && e.payload.visitId ? [`${e.type}:${e.payload.visitId}`] : [])))
+    const fresh = list.filter((e) => {
+      const v = (e.payload as { visitId?: string }).visitId
+      if ((e.type !== 'activity_left' && e.type !== 'lab_left') || !v) return true
+      const k = `${e.type}:${v}`
+      if (stored.has(k)) return false
+      stored.add(k)
+      return true
+    })
+    // like the backend: a client-reported event is labelled as such, with the versions in use
+    return fresh.map((e) => this.db.append(id, e.type, { ...e.payload, provenance: clientProvenance('test') } as never))
   }
   async drafts() { return this.db.drafts(this.db.requireStudent().id) }
   async saveDraft(activityId: string, code: string, updatedAt = new Date().toISOString()): Promise<DraftDTO> {
-    const id = this.db.requireStudent().id
+    const id = guard(this.db).id
     // contract P4: the newer draft wins
     const kept = this.db.drafts(id).find((x) => x.activityId === activityId)
     if (kept && kept.updatedAt > updatedAt) return kept
@@ -143,7 +204,7 @@ class MemoryProgress implements ProgressService {
     this.db.saveSettings(this.db.requireStudent().id, s)
     return s
   }
-  async reset() { this.db.resetProgress(this.db.requireStudent().id) }
+  async reset() { this.db.resetProgress(guard(this.db).id) }
 }
 
 const SUBMISSION_FOR: Record<string, string> = { code: 'code', fix: 'code', trace: 'trace', build: 'build', memory: 'memory' }
@@ -153,7 +214,7 @@ class MemoryEvaluation implements EvaluationService {
   private index?: EngineContent
   constructor(db: MemoryDb) { this.db = db }
   async evaluate(req: EvaluationRequest): Promise<EvaluationResponse> {
-    const student = this.db.requireStudent()
+    const student = guard(this.db)
     const s = await server()
     const a = s.ACT[req.activityId]
     if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
@@ -165,23 +226,25 @@ class MemoryEvaluation implements EvaluationService {
       const evaluation = this.db.evaluations(student.id).find((e) => e.id === repeat.payload.evaluationId)
       if (evaluation) return { evaluation, event: repeat }
     }
-    // Backend requirement (API_CONTRACT §2 E1): refuse grading for an activity that is locked for this student.
+    // Like the grading service: the context and the remediation come from the student's own log (the client's are not
+    // trusted), and a locked activity is refused (API_CONTRACT §2 E1).
     this.index ??= indexContent(s.buildCatalog())
-    const access = activityAccess(buildModel(events, this.index, THRESHOLDS), this.index, a.id)
-    if (!access.allowed || access.readOnly) this.db.fail('FORBIDDEN', access.reason || 'This activity is locked for you right now.', 403, { reason: 'ACTIVITY_LOCKED', activityId: a.id })
+    const access = resolveSubmission(buildModel(events, this.index, THRESHOLDS), this.index, a.id)
+    if (!access.ok) this.db.fail(access.code as never, access.message, access.status, access.details)
     const submissionNo = events.filter((e) => e.type === 'attempt' && e.payload.activityId === a.id).length + 1
     // identical resubmissions are counted once: point at the first identical attempt on this activity
     const hash = submissionHash(req.submission)
     const same = events.find((e) => e.type === 'attempt' && e.payload.activityId === a.id && e.payload.submissionHash === hash)
-    const evaluation = s.grade({ activity: a, submission: req.submission, context: req.context, submissionNo, id: uuid(), now: new Date().toISOString() })
-    const payload: AttemptPayload = {
+    const evaluation = s.grade({ activity: a, submission: req.submission, context: access.context, submissionNo, id: uuid(), now: new Date().toISOString() })
+    const payload: AttemptPayload & { provenance?: Provenance } = {
       evaluationId: evaluation.id,
       activityId: a.id,
       objective: a.so,
       difficulty: a.diff,
       kind: a.kind,
-      context: req.context,
-      ...(req.remediationId ? { remediationId: req.remediationId } : {}),
+      context: access.context,
+      ...(access.remediationId ? { remediationId: access.remediationId } : {}),
+      ...(req.context && req.context !== access.context ? { clientContext: req.context } : {}),
       submissionNo,
       passed: evaluation.passed,
       compiled: evaluation.compiled,
@@ -193,6 +256,8 @@ class MemoryEvaluation implements EvaluationService {
       failedSkills: evaluation.bySubSkill.filter((x) => x.failed > 0).map((x) => x.subSkill),
       diagnosis: evaluation.diagnosis,
       ...(evaluation.trace ? { traceAccuracy: evaluation.trace.accuracy } : {}),
+      ...(predictionCounts(evaluation) ? { predictions: predictionCounts(evaluation) } : {}),
+      ...(evaluation.timedOut ? { timedOut: true } : {}),
       ...(req.submission.kind === 'code' ? { code: req.submission.code } : {}),
       assistance: computeAssistance(events, a.id, a.kind),
       ...(req.clientRequestId ? { clientRequestId: req.clientRequestId } : {}),
@@ -200,22 +265,27 @@ class MemoryEvaluation implements EvaluationService {
       ...(typeof req.activeMs === 'number' && req.activeMs >= 0 ? { responseMs: Math.min(Math.round(req.activeMs), 864e5) } : {}),
       submissionHash: hash,
       ...(same ? { duplicateOf: same.id } : {}),
+      provenance: serverProvenance('test', [...(req.clientSubmittedAt ? ['clientSubmittedAt'] : []), ...(typeof req.activeMs === 'number' && req.activeMs >= 0 ? ['responseMs'] : [])]),
     }
     const event = this.db.append(student.id, 'attempt', payload)
     this.db.saveEvaluation(student.id, evaluation)
     return { evaluation, event }
   }
   async evaluateItem(req: ItemEvaluationRequest): Promise<ItemEvaluationResponse> {
-    const student = this.db.requireStudent()
+    const student = guard(this.db)
     const s = await server()
     const item = s.ITEM[req.itemId]
     if (!item) this.db.fail('NOT_FOUND', `Item ${req.itemId} does not exist.`, 404)
     if (req.response.kind !== 'skip' && req.response.kind !== item.type) this.db.fail('VALIDATION', `Item ${item.id} expects a ${item.type} response.`, 422)
-    if (req.remediationId && req.response.kind === 'skip') this.db.fail('VALIDATION', 'The quick check cannot be skipped.', 422)
+    // quick check or skill check is decided from the log; one answer per item and run (same rules as the grading service)
+    this.index ??= indexContent(s.buildCatalog())
+    const events = this.db.events(student.id)
+    const kind = resolveItem(buildModel(events, this.index, THRESHOLDS), this.index, events, item.id, req.response)
+    if (!kind.ok) this.db.fail(kind.code as never, kind.message, kind.status, kind.details)
     const g = s.gradeItem(item, req.response)
-    const event = req.remediationId
-      ? this.db.append(student.id, 'quickcheck_response', { remediationId: req.remediationId, itemId: item.id, subSkill: item.subSkills[0], correct: g.correct, response: g.response })
-      : this.db.append(student.id, 'diagnostic_response', { itemId: item.id, objective: item.so, subSkills: item.subSkills, correct: g.correct, skipped: g.skipped, response: g.response })
+    const event = kind.type === 'quickcheck_response'
+      ? this.db.append(student.id, 'quickcheck_response', { remediationId: kind.remediationId, itemId: item.id, subSkill: item.subSkills[0], correct: g.correct, response: g.response, provenance: serverProvenance('test') })
+      : this.db.append(student.id, 'diagnostic_response', { run: kind.run, itemId: item.id, objective: item.so, subSkills: item.subSkills, correct: g.correct, skipped: g.skipped, response: g.response, provenance: serverProvenance('test') })
     return { correct: g.correct, skipped: g.skipped, feedback: g.feedback, output: g.output, event }
   }
 }
@@ -231,7 +301,7 @@ class MemoryTutor implements TutorService {
     return { cap: hintCap(m, this.index, activityId), verifying: verificationActivity(m, this.index, activityId) || reinforcementCheck(m, this.index, activityId) }
   }
   async hint(req: HintRequest): Promise<HintResponse> {
-    const student = this.db.requireStudent()
+    const student = guard(this.db)
     const s = await server()
     const a = s.ACT[req.activityId]
     if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
@@ -243,7 +313,7 @@ class MemoryTutor implements TutorService {
     return { hint, event }
   }
   async ask(req: TutorAskRequest): Promise<TutorAnswerDTO> {
-    const student = this.db.requireStudent()
+    const student = guard(this.db)
     const s = await server()
     const a = s.ACT[req.activityId]
     if (!a) this.db.fail('NOT_FOUND', `Activity ${req.activityId} does not exist.`, 404)
@@ -256,7 +326,79 @@ class MemoryTutor implements TutorService {
   }
 }
 
-export function createMemoryServices(kv: KeyValueStore = new MemoryStore()): Services & { auth: MemoryAuth; content: MemoryContent; db: MemoryDb } {
+class MemoryFormal implements FormalService {
+  db: MemoryDb
+  constructor(db: MemoryDb) { this.db = db }
+  /** Test helper standing in for the researchers' app.authorize_formal_session (there is no researcher UI). The test
+   *  server is a test environment, so the technical fixture forms are usable here. */
+  authorize(studentId: string, o: { phase?: 'pre' | 'post'; formId?: string; validFrom?: string; expiresAt?: string } = {}) {
+    const list = this.db.formalSessions()
+    const phase = o.phase ?? 'pre'
+    if (list.some((r) => r.studentId === studentId && r.phase === phase && r.status !== 'void')) this.db.fail('CONFLICT', 'This student already has a session for this phase.', 409)
+    const now = Date.now()
+    const row: FormalSessionRow = {
+      id: uuid(), studentId, phase, formId: o.formId ?? 'FIXTURE-A', status: 'authorized', authorizedAt: this.db.now(), authorizedBy: 'test',
+      validFrom: o.validFrom ?? new Date(now - 60_000).toISOString(), expiresAt: o.expiresAt ?? new Date(now + 3_600_000).toISOString(),
+    }
+    this.db.saveFormalSessions([...list, row])
+    return row
+  }
+  private dto(r: FormalSessionRow | undefined): FormalSessionResponse {
+    if (!r) return { provisioned: true, session: null }
+    return { provisioned: true, session: { id: r.id, phase: r.phase, formId: r.formId, status: effective(r) as FormalSessionDTO['status'], validFrom: r.validFrom, expiresAt: r.expiresAt, ...(r.startedAt ? { startedAt: r.startedAt } : {}), restrictions: RESTRICTIONS } }
+  }
+  private open(expected: 'authorized' | 'in_progress') {
+    const student = this.db.requireStudent()
+    const r = currentFormal(this.db, student.id)
+    if (!r) return this.db.fail('NO_FORMAL_SESSION', 'No formal assessment session is open for you.', 404)
+    const st = effective(r)
+    if (st !== expected) this.db.fail(`FORMAL_SESSION_${st.toUpperCase()}` as never, st === 'expired' ? 'This formal assessment session has ended.' : st === 'not_yet_open' ? 'This formal assessment session has not opened yet.' : 'The formal assessment session is not in the required state.', 409)
+    return { student, r }
+  }
+  private async form(formId: string) {
+    const f = await forms()
+    const form = f.findForm(formId) ?? this.db.fail('NOT_FOUND', 'Unknown formal assessment form.', 404)
+    const usable = f.formUsable(form, true)
+    if (!usable.ok) this.db.fail(usable.code as never, usable.message, 409)
+    return { f, form }
+  }
+  async session() { return this.dto(currentFormal(this.db, this.db.requireStudent().id)) }
+  async start() {
+    const { r } = this.open('authorized')
+    const { form } = await this.form(r.formId)
+    this.db.saveFormalSessions(this.db.formalSessions().map((x) => (x.id === r.id ? { ...x, status: 'in_progress' as const, startedAt: this.db.now(), formVersion: form.version } : x)))
+    return this.session()
+  }
+  async tasks(): Promise<FormalTasksDTO> {
+    const { r } = this.open('in_progress')
+    const { f, form } = await this.form(r.formId)
+    return { form: { id: form.id, title: form.title, version: form.version, status: form.status, showTestResults: !!form.showTestResults }, tasks: form.tasks.map(f.publicTask) }
+  }
+  async submit(req: FormalSubmitRequest): Promise<FormalSubmitResult> {
+    const { student, r } = this.open('in_progress')
+    const records = this.db.formalRecords().filter((x) => x.sessionId === r.id)
+    const repeat = req.clientRequestId ? records.find((x) => x.clientRequestId === req.clientRequestId) : undefined
+    if (repeat) return { taskId: repeat.taskId, submissionNo: repeat.submissionNo, recorded: true, replay: true }
+    const { f, form } = await this.form(r.formId)
+    const t = form.tasks.find((x) => x.id === req.taskId) ?? this.db.fail('NOT_FOUND', 'This task is not on the assigned form.', 404)
+    if (SUBMISSION_FOR[t.activity.kind] !== req.submission?.kind) this.db.fail('VALIDATION', 'Invalid submission kind.', 422)
+    const submissionNo = records.filter((x) => x.taskId === t.id).length + 1
+    const evaluation = (await server()).grade({ activity: t.activity, submission: req.submission, context: 'verification', submissionNo, id: uuid(), now: new Date().toISOString() })
+    const sc = f.score(evaluation, t.activity)
+    this.db.addFormalRecord({
+      id: uuid(), sessionId: r.id, studentId: student.id, taskId: t.id, submissionNo, submission: req.submission, evaluation,
+      scoreSatisfied: sc.satisfied, scoreApplicable: sc.applicable, formVersion: form.version,
+      ...(req.clientRequestId ? { clientRequestId: req.clientRequestId } : {}), provenance: serverProvenance('test'), receivedAt: this.db.now(),
+    })
+    return { ...f.studentView(evaluation, form), taskId: t.id, submissionNo, recorded: true }
+  }
+  async finish() {
+    const { r } = this.open('in_progress')
+    this.db.saveFormalSessions(this.db.formalSessions().map((x) => (x.id === r.id ? { ...x, status: 'completed' as const, finishedAt: this.db.now() } : x)))
+  }
+}
+
+export function createMemoryServices(kv: KeyValueStore = new MemoryStore()): Services & { auth: MemoryAuth; content: MemoryContent; db: MemoryDb; formal: MemoryFormal } {
   const db = new MemoryDb(kv)
-  return { db, auth: new MemoryAuth(db), content: new MemoryContent(db), progress: new MemoryProgress(db), evaluation: new MemoryEvaluation(db), tutor: new MemoryTutor(db) }
+  return { db, auth: new MemoryAuth(db), content: new MemoryContent(db), progress: new MemoryProgress(db), evaluation: new MemoryEvaluation(db), tutor: new MemoryTutor(db), formal: new MemoryFormal(db) }
 }

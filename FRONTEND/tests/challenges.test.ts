@@ -10,12 +10,12 @@ type St = Awaited<ReturnType<typeof newStudent>>
 const snapshot = async (st: St) => { const m = await st.model(); return st.content.sequence.map((o) => [o, m.objectives[o].status, m.objectives[o].recommendedDifficulty]) }
 
 describe('integrated challenges (Table 18)', () => {
-  it('15 challenges, three per category, apart from the 345 activities', async () => {
+  it('15 challenges, three per category, apart from the 207 released activities', async () => {
     const st = await newStudent()
-    expect(st.catalog.activities).toHaveLength(345)
+    expect(st.catalog.activities).toHaveLength(207)
     expect(st.catalog.challenges).toHaveLength(15)
     for (const cat of ['IC-1', 'IC-2', 'IC-3', 'IC-4', 'IC-5']) expect(CHALLENGES.filter((c) => c.challenge?.category === cat)).toHaveLength(3)
-    expect(overall(await st.model(), st.content).total).toBe(345)
+    expect(overall(await st.model(), st.content).total).toBe(207)
     expect(st.content.byObjective['2.7'].some((a) => a.challenge)).toBe(false)
   })
   it('R10: a category opens when every objective it needs is at Applying Independently', async () => {
@@ -28,7 +28,7 @@ describe('integrated challenges (Table 18)', () => {
     expect(challengeProgress(m, st.content).find((p) => p.category.id === 'IC-1')!.missing).toEqual([])
     expect(activityAccess(m, st.content, 'IC-2a').allowed).toBe(false) // needs 3.1 too
   })
-  it('a challenge never changes an objective’s status, difficulty or the 345-based counts', async () => {
+  it('a challenge never changes an objective’s status, difficulty or the 207-based counts', async () => {
     const st = await newStudent()
     for (const so of ['1.1', '1.2', '1.3', '1.4', '1.5']) await applyObjective(st, so)
     const before = await snapshot(st)

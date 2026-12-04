@@ -16,7 +16,7 @@ describe('content validator', () => {
     const tsx = fileURLToPath(new URL('../node_modules/tsx/dist/cli.mjs', import.meta.url))
     const out = execFileSync(process.execPath, [tsx, 'scripts/validate.ts'], { cwd: root, encoding: 'utf8' })
     expect(out).toContain('content validation passed: 0 problems')
-    expect(out).toContain('activities 345')
+    expect(out).toContain('activities 345 (released 207, initial-207)')
   }, 120_000)
 })
 
@@ -44,7 +44,7 @@ describe('interactive items', () => {
     expect(new Set(ITEMS.filter((i) => i.purpose === 'diagnostic').map((i) => i.type))).toEqual(new Set(['build', 'order', 'memory', 'arrow', 'repair', 'params', 'minitask']))
   })
   it('has a dedicated quick check for every sub-skill another objective builds on', () => {
-    const built = new Set(OBJECTIVES.flatMap((o) => o.prereqs))
+    const built = new Set(OBJECTIVES.flatMap((o) => [...o.related, ...o.genuine]))
     for (const s of SUBSKILLS.filter((x) => built.has(x.objective))) expect(ITEMS.some((i) => i.purpose === 'quickcheck' && i.subSkills.includes(s.id)), s.id).toBe(true)
   })
   it('never puts item answers in the public catalogue', () => {

@@ -19,26 +19,58 @@ const dashboard = (page: Page, name: string, timeout?: number) => expect(page.ge
 test.describe('email verification', () => {
   test.use({ baseURL: API })
 
-  test('a valid link signs the student in and opens the Dashboard (session returned, another device)', async ({ page, context }) => {
-    const api = await fakeApi(context, API, { sessionOnVerify: true })
+  const confirmed = async (page: Page) => {
+    await expect(page.getByRole('heading', { name: 'Email Verified Successfully!' })).toBeVisible()
+    await expect(page.getByText('Your email address has been verified. Please return to the computer where you registered. You will be automatically logged in to CForge.')).toBeVisible()
+    await expect(page.getByText('You may now close this page.')).toBeVisible()
+  }
+
+  test('the link on another device (never signed in) verifies, shows the confirmation and signs nobody in, even if a server sends a session', async ({ page, context }) => {
+    const api = await fakeApi(context, API, { sessionOnVerify: true }) // an older server that still returned a session
     api.add('ana@example.com', 'Ana Student')
-    const link = api.issueLink('ana@example.com')
-    await page.goto(link) // this browser was never signed in
-    await dashboard(page, 'Ana Student')
-    await expect(page).toHaveURL(/#\/$/)
-    await expect(page.getByText('Email verified', { exact: true })).toBeVisible() // the toast
+    await page.goto(api.issueLink('ana@example.com'))
+    await confirmed(page)
+    await expect(page.getByRole('heading', { name: /Welcome, / })).toHaveCount(0)
+    await page.goto('/') // nothing was stored: this device is still signed out
+    await expect(page.getByRole('tab', { name: 'Create account' })).toBeVisible()
+    expect(api.calls).not.toContain('GET /content/catalog')
   })
 
-  test('no session returned and not signed in: the sign-in page says the email is verified', async ({ page, context }) => {
-    const api = await fakeApi(context, API, { sessionOnVerify: false })
-    api.add('ben@example.com', 'Ben Student')
-    await page.goto(api.issueLink('ben@example.com'))
-    await expect(page.getByText('Email verified. Please sign in.')).toBeVisible()
+  test('cross-device: registered on the PC, verified on the phone: the PC continues to the Dashboard by itself, the phone does not', async ({ page, context, browser }) => {
+    const api = await fakeApi(context, API, { sessionOnVerify: true })
+    await signUp(page, 'Pia Student', 'pia@example.com') // the PC waits on the Verify page
+    const phoneContext = await browser.newContext({ baseURL: API })
+    await api.attach(phoneContext)
+    const phone = await phoneContext.newPage()
+    await phone.goto(api.linkFor('pia@example.com'))
+    await confirmed(phone)
+    await dashboard(page, 'Pia Student', 12_000) // the PC's own registration session; no refresh, no password, no button
+    await expect(page.getByRole('tab', { name: 'Sign in' })).toHaveCount(0)
+    await expect(phone.getByRole('heading', { name: /Welcome, / })).toHaveCount(0)
+    await phone.goto('/')
+    await expect(phone.getByRole('tab', { name: 'Create account' })).toBeVisible() // the phone was never signed in
+    await phoneContext.close()
+  })
+
+  test('the registration session expired while waiting: the PC explains and asks to sign in instead of waiting forever', async ({ page, context }) => {
+    const api = await fakeApi(context, API)
+    await signUp(page, 'Rex Student', 'rex@example.com')
+    api.expireSessions('rex@example.com')
+    await page.getByRole('button', { name: 'Already verified? Check now' }).click()
+    await expect(page.getByText('Your sign-in session on this browser has ended. If you have verified your email, sign in to continue.')).toBeVisible()
     await expect(page.getByRole('tab', { name: 'Sign in' })).toHaveAttribute('aria-selected', 'true')
-    await page.getByLabel('Email').fill('ben@example.com')
-    await page.getByLabel('Password', { exact: true }).fill('password123')
-    await page.locator('form').getByRole('button', { name: 'Sign in' }).click()
-    await dashboard(page, 'Ben Student')
+  })
+
+  test('a connection failure while opening the link offers Try again; the link still works', async ({ page, context }) => {
+    const api = await fakeApi(context, API)
+    api.add('tom@example.com', 'Tom Student')
+    const link = api.issueLink('tom@example.com')
+    api.net.down = true
+    await page.goto(link)
+    await expect(page.getByRole('heading', { name: 'The link could not be checked' })).toBeVisible()
+    api.net.down = false
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await confirmed(page)
   })
 
   test('same browser, no session returned: the signed-in, unverified session goes on to the Dashboard', async ({ page, context }) => {
@@ -51,7 +83,7 @@ test.describe('email verification', () => {
   })
 
   test('a second tab on the Verify page moves to the Dashboard when the link is opened in another tab', async ({ page, context }) => {
-    const api = await fakeApi(context, API, { sessionOnVerify: true })
+    const api = await fakeApi(context, API)
     await signUp(page, 'Dev Student', 'dev@example.com')
     const other = await context.newPage()
     await other.goto(api.linkFor('dev@example.com'))
@@ -87,15 +119,15 @@ test.describe('email verification', () => {
     await expect(page.getByRole('tab', { name: 'Create account' })).toBeVisible()
     await page.goto('/#/verify-email?token=garbled')
     await expect(page.getByRole('heading', { name: 'Link not valid' })).toBeVisible()
-    await page.goto(link)
-    await expect(page.getByText('Email verified. Please sign in.')).toBeVisible()
-    await page.goto(link) // used again, signed out
+    await page.goto(link) // signed out on this browser now: the link verifies and signs nobody in
+    await confirmed(page)
+    await page.reload() // the same link used again, signed out
     await expect(page.getByRole('heading', { name: 'Already verified' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
   })
 
   test('already verified with a session: straight to the Dashboard with a short message', async ({ page, context }) => {
-    const api = await fakeApi(context, API, { sessionOnVerify: true })
+    const api = await fakeApi(context, API)
     await signUp(page, 'Gia Student', 'gia@example.com')
     const link = api.linkFor('gia@example.com')
     await page.goto(link)

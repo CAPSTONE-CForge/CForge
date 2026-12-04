@@ -13,5 +13,5 @@ test('a new student sees the five categories locked, and a challenge says what o
   await expect(page.getByText('Not available right now')).toBeVisible()
   await expect(page.getByText(/This integrated challenge opens when SO 1\.4, SO 2\.1, SO 2\.2 are at Applying Independently/)).toBeVisible()
   await page.goto('/')
-  await expect(page.getByTestId('stat-activities')).toHaveText('0 / 345') // the challenges are not part of the 345
+  await expect(page.getByTestId('stat-activities')).toHaveText('0 / 207') // the challenges are not part of the 207
 })

@@ -1,0 +1,9 @@
+PASS | live: after the AI limit is reached (6 then 429), the rule-based Hard Task 1 hint is still given | {"burst":[200,200,200,200,200,200,429],"hard":200}
+PASS | live: assistance answered in every allowed context | 18 answers
+PASS | live: Hard Task 1: Level 1 from the rules, Level 2 and the tutor refused | 200 rules / 403 / 403
+PASS | live: Hard Task 2/3 (ICV) before verification: hint and tutor refused | 403 403
+PASS | live: a free-text "question" is not accepted (fixed questions only) | 422
+PASS | live: the Hard Task 1 hint is recorded as not_called / hard_activity | [{"kind":"hint","question":null,"activity_id":"1.1-H2","difficulty":"hard","level":1,"provider_called":false,"model":null,"outcome":"not_called","reason":"hard_activity","fallback":true}]
+PASS | live: one metadata record per answered request (refused requests leave none) | 19 records, 19 answers
+PASS | live: the AI table holds metadata only (no text columns) | ["id","student_id","assist_event_id","kind","question","activity_id","difficulty","level","provider_called","model","outcome","reason","fallback","release_id","created_at"]
+PASS | live: the model was called for the allowed Easy/Medium requests | {"called":18,"outcomes":["accepted","accepted","accepted","accepted","accepted","accepted","accepted","accepted","accepted","accepted","accepted","accepted","accepted","accepted","accepted","accepted","accepted","accepted","not_called:hard_activity"]}

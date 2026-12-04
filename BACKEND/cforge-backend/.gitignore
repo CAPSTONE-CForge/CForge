@@ -4,3 +4,4 @@ target/
 !.env.example
 .idea/
 *.iml
+!.env.test.example

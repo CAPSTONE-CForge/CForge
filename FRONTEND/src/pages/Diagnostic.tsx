@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ItemDTO, ItemResponse, ModuleId } from '../services/api/types'
 import { answerItem, appendEvents, useApp } from '../state/store'
-import { STATUS_LABEL } from '../adaptive'
+import { STATUS_LABEL, diagnosticWithheld } from '../adaptive'
 import { ITEM_TYPE_LABEL, ItemView } from '../components/DiagItems'
 import { askConfirm } from '../components/confirm'
 import { DiffBadge, Link, Notice, navigate } from '../components/primitives'
@@ -16,11 +16,15 @@ const STAGES: { module: ModuleId; title: string }[] = [
 export function DiagnosticPage() {
   const model = useApp((s) => s.model)!
   const catalog = useApp((s) => s.catalog)!
+  const content = useApp((s) => s.content)!
   const dark = useApp((s) => s.settings.theme === 'dark')
-  const items = useMemo(() => {
+  // FR-DIAG-04: an objective's items are not presented when a genuine prerequisite was failed in this run
+  const withheld = diagnosticWithheld(model, content)
+  const all = useMemo(() => {
     const seq = catalog.sequence
     return catalog.items.filter((i) => i.purpose === 'diagnostic').sort((a, b) => seq.indexOf(a.objective) - seq.indexOf(b.objective))
   }, [catalog])
+  const items = all.filter((i) => !withheld.has(i.objective))
   const answered = new Set(model.diagnostic.responses.map((r) => r.itemId))
   const [started, setStarted] = useState(answered.size > 0)
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string; output?: string } | null>(null)
@@ -127,9 +131,10 @@ function DiagnosticSummary() {
   const content = useApp((s) => s.content)!
   const d = model.diagnostic
   const assessed = content.sequence.filter((o) => d.perObjective[o])
+  const withheld = [...diagnosticWithheld(model, content)]
   return (
     <div className="space-y-8">
-      <PageHeader title="Skill check results" summary="These results set where you start. Nothing here is final: each objective still needs independent practical work. Strong evidence lets you verify a skill with one independent Hard activity." actions={<button className="btn btn-primary" onClick={() => navigate('/')}>Go to my dashboard</button>} />
+      <PageHeader title="Skill check results" summary="These results set where you start. Nothing here is final: each objective still needs independent practical work. Strong evidence (every item correct, in at least two formats) offers verification at once." actions={<button className="btn btn-primary" onClick={() => navigate('/')}>Go to my dashboard</button>} />
       <div className="grid gap-6 md:grid-cols-3">
         <Panel title="Recommended assistance"><div className="space-y-1 p-5"><p className="text-lg font-semibold capitalize">{d.assistance ?? '—'}</p><p className="text-[15px] text-ink-muted">{d.assistance === 'full' ? 'Start with guided Easy activities, voiceover and all hint levels.' : d.assistance === 'moderate' ? 'A mix of guided and independent work.' : 'Mostly independent work; hints stay available on Easy and Medium.'}</p></div></Panel>
         <Panel title="Weak sub-skills">{d.weakSubSkills.length ? <ul className="space-y-1.5 p-5 text-[15px]">{d.weakSubSkills.map((s) => <li key={s}>{content.subSkills[s]?.label} <span className="text-sm text-ink-muted">SO {content.subSkills[s]?.objective}</span></li>)}</ul> : <p className="p-5 text-[15px] text-ink-muted">None detected.</p>}</Panel>
@@ -146,7 +151,7 @@ function DiagnosticSummary() {
                 return (
                   <tr key={o}>
                     <td className="px-5 py-3"><Link to={`/so/${o}`} className="hover:underline">SO {o} {content.objectives[o].title}</Link></td>
-                    <td className="py-3">{p.answered === 0 ? 'Not learned yet' : `${p.correct} of ${p.answered} correct`}{p.strong ? <span className="ml-1 text-sm text-ok">strong — verify with one Hard</span> : null}</td>
+                    <td className="py-3">{p.answered === 0 ? 'Not learned yet' : `${p.correct} of ${p.answered} correct`}{p.strong ? <span className="ml-1 text-sm text-ok">strong — verification offered</span> : null}</td>
                     <td className="py-3"><StatusPill status={rec.status} /></td>
                     <td className="px-5 py-3"><DiffBadge d={rec.recommendedDifficulty} /></td>
                   </tr>
@@ -155,7 +160,7 @@ function DiagnosticSummary() {
             </tbody>
           </table>
         </div>
-        <p className="border-t border-line px-5 py-3 text-sm text-ink-muted">A status needs at least two pieces of evidence, so the skill check alone gives {STATUS_LABEL.developing} or {STATUS_LABEL.needs_development} at most.</p>
+        <p className="border-t border-line px-5 py-3 text-sm text-ink-muted">A status needs at least two pieces of evidence, so the skill check alone gives {STATUS_LABEL.developing} or {STATUS_LABEL.needs_development} at most.{withheld.length ? ` Not presented, because a prerequisite skill was not shown: ${withheld.map((o) => `SO ${o}`).join(', ')} (${STATUS_LABEL.not_assessed}).` : ''}</p>
       </Panel>
       <div><button className="btn btn-ghost" disabled={!!model.remediation} onClick={async () => { if (await askConfirm('Retake the skill check? Previous skill-check answers will be replaced; your practice history stays.')) await appendEvents([{ type: 'diagnostic_reset', payload: {} }]) }}>Retake skill check</button></div>
     </div>

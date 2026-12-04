@@ -75,7 +75,8 @@ describe('signal 4 — execution-trace divergence (code runs but behaves wrongly
     expect(d).toMatchObject({ subSkill: '2.5.struct-pointer', signal: 'trace_divergence' })
   })
   it('a function that prints instead of returning → 1.4 “returns a result instead of printing it”', () => {
-    const code = ACT['1.4-E2'].starter.replace(/int doubleIt\(int x\) \{[\s\S]*?\n\}/, 'int doubleIt(int x) {\n    printf("%d\\n", x * 2);\n    return 0;\n}')
+    // the starter is a void function that prints; this submission keeps the print and returns a placeholder
+    const code = 'int doubleIt(int x) {\n    printf("%d\\n", x * 2);\n    return 0;\n}\n'
     const d = ev('1.4-E2', code).diagnosis
     expect(d.subSkill).toBe('1.4.return-not-print')
   })
@@ -111,8 +112,9 @@ describe('signal 2 — failed tests point at their sub-skill tags', () => {
     ] })
     expect(d).toMatchObject({ status: 'identified', subSkill: '2.2.write-through-param', signal: 'test', evidence: { testId: 't2' } })
   })
-  it('the activity’s single tag on every failed test is evidence for that sub-skill', () => {
-    expect(ev('1.2-E2', ACT['1.2-E2'].ref.replace('width * height', 'width + height')).diagnosis).toMatchObject({ subSkill: '1.2.use-params', signal: 'test' })
+  it('every test failed and nothing agrees with the single tag: not named through the tests (B6-14)', () => {
+    const d = ev('1.2-E2', ACT['1.2-E2'].ref.replace('width * height', 'width + height')).diagnosis
+    expect(d.signal === 'test' && d.subSkill === '1.2.use-params').toBe(false)
   })
 })
 

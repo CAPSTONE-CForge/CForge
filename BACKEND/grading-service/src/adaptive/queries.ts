@@ -1,9 +1,9 @@
 // Read-only questions asked of a LearnerModel: locks, access, context, recommendations, path, indicators.
 // Pure functions of (model, content).
-import type { AttemptContext, Difficulty, ObjectiveId, SubSkillId } from '../services/api/types'
-import { dependentsOf, practicePool } from './content'
+import type { ActivityKind, AttemptContext, ChallengeCategory, Difficulty, ModuleId, ObjectiveId, SubSkillId } from '../services/api/types'
+import { dependentsOf, practicePool, rubricCriteria } from './content'
 import { STATUS_LABEL, STATUS_RANK } from './fold'
-import type { ActivityAccess, EngineActivity, EngineContent, LearnerModel, Recommendation } from './types'
+import type { ActivityAccess, AttemptView, EngineActivity, EngineContent, LearnerModel, Recommendation } from './types'
 
 const DIFFS: Difficulty[] = ['easy', 'medium', 'hard']
 const title = (c: EngineContent, o: ObjectiveId) => `SO ${o} ${c.objectives[o]?.title ?? ''}`
@@ -18,19 +18,27 @@ export function blockedByRemediation(m: LearnerModel, c: EngineContent): Set<Obj
   return new Set(dependentsOf(c, r.objective))
 }
 
-/** Prerequisites (objectives, not modules) must be at Applying Independently or higher. */
+/** A sequencing gate (Appendix B, S) is satisfied like a prerequisite, or, when the release enables it, by the skill
+ *  check's fast-track flag on the gate objective (FR-PDM-04). */
+export const gateSatisfied = (m: LearnerModel, c: EngineContent, g: ObjectiveId) => atLeastApplying(m, g) || (c.gatesByDiagnosticFastTrack && !!m.objectives[g]?.verification.fastTrack)
+
+/** R9 / FR-PDM-05: every genuine prerequisite at Applying Independently or higher (FR-PDM-03) and every enabled
+ *  sequencing gate satisfied. Objective level, not module level (FR-PDM-06). */
 export function isUnlocked(m: LearnerModel, c: EngineContent, o: ObjectiveId): boolean {
   if (blockedByRemediation(m, c).has(o)) return false
   const obj = c.objectives[o]
   if (!obj) return false
-  if (!obj.prereqs.every((p) => atLeastApplying(m, p))) return false
-  // A prerequisite anywhere below that needs reinforcement keeps its dependents locked.
-  for (const p of c.closure[o]) if (statusOf(m, p) === 'needs_reinforcement') return false
+  if (!obj.genuine.every((p) => atLeastApplying(m, p))) return false
+  if (!obj.gates.every((g) => gateSatisfied(m, c, g))) return false
+  // A genuine prerequisite anywhere below that needs reinforcement keeps its dependents locked.
+  for (const p of c.genuineClosure[o]) if (statusOf(m, p) === 'needs_reinforcement') return false
   return true
 }
 
 export function missingPrereqs(m: LearnerModel, c: EngineContent, o: ObjectiveId): ObjectiveId[] {
-  return (c.objectives[o]?.prereqs ?? []).filter((p) => !atLeastApplying(m, p))
+  const obj = c.objectives[o]
+  if (!obj) return []
+  return [...obj.genuine.filter((p) => !atLeastApplying(m, p)), ...obj.gates.filter((g) => !gateSatisfied(m, c, g))]
 }
 
 export function lockReason(m: LearnerModel, c: EngineContent, o: ObjectiveId): string {
@@ -38,8 +46,8 @@ export function lockReason(m: LearnerModel, c: EngineContent, o: ObjectiveId): s
   const r = m.remediation
   if (r && blockedByRemediation(m, c).has(o)) return `Locked while you reinforce “${label(c, r.subSkill)}” (${title(c, r.objective)}) — ${title(c, o)} builds on it.`
   const missing = missingPrereqs(m, c, o)
-  if (missing.length) return `Needs ${missing.map((p) => `SO ${p} (now ${STATUS_LABEL[statusOf(m, p)]})`).join(', ')} at Applying Independently or higher.`
-  const weak = [...c.closure[o]].filter((p) => statusOf(m, p) === 'needs_reinforcement')
+  if (missing.length) return `Needs ${missing.map((p) => `SO ${p}${c.objectives[o].gates.includes(p) ? ' (sequencing gate)' : ''} (now ${STATUS_LABEL[statusOf(m, p)]})`).join(', ')} at Applying Independently or higher.`
+  const weak = [...c.genuineClosure[o]].filter((p) => statusOf(m, p) === 'needs_reinforcement')
   return `Locked until ${weak.map((p) => `SO ${p}`).join(', ')} is reinforced.`
 }
 
@@ -107,7 +115,31 @@ export function activityAccess(m: LearnerModel, c: EngineContent, activityId: st
       : { allowed: true, readOnly: false, context: 'practice', reason: '' }
   }
   if (!isUnlocked(m, c, a.objective)) return { allowed: false, readOnly: true, context: null, reason: lockReason(m, c, a.objective) }
+  // FR-IV-02 / D4: a reserved activity opens only while it counts toward verification; once seen it stays viewable
+  if (a.reserved && !verificationActivity(m, c, a.id)) {
+    return m.firstSeen.has(a.id)
+      ? { allowed: true, readOnly: true, context: null, reason: 'This verification activity is closed: it no longer counts toward verification.' }
+      : { allowed: false, readOnly: true, context: null, reason: 'Reserved for Independent Competency Verification. It opens when verification is offered.' }
+  }
   return { allowed: true, readOnly: false, context: contextFor(m, c, a), reason: '' }
+}
+
+/** Whether the full activity (task, starter code) may be served to the student (FR-IV-02, D4): any non-reserved activity;
+ *  a reserved one only while it counts toward verification or after the student has seen it. */
+export function activityVisible(m: LearnerModel, c: EngineContent, activityId: string): boolean {
+  const a = c.activities[activityId]
+  return !!a && (!a.reserved || verificationActivity(m, c, activityId) || m.firstSeen.has(activityId))
+}
+
+/** FR-DIAG-04: objectives whose skill-check items are not presented, because a direct genuine prerequisite was failed in
+ *  this run (every one of its items answered or skipped, at least one answered, none correct). They stay Not Assessed. */
+export function diagnosticWithheld(m: LearnerModel, c: EngineContent): Set<ObjectiveId> {
+  const itemsOf = (o: ObjectiveId) => Object.values(c.items).filter((i) => i.purpose === 'diagnostic' && i.objective === o).length
+  const failed = (o: ObjectiveId) => {
+    const d = m.diagnostic.perObjective[o]
+    return !!d && d.answered > 0 && d.correct === 0 && d.total >= itemsOf(o)
+  }
+  return new Set(c.sequence.filter((o) => c.objectives[o].genuine.some(failed)))
 }
 
 function contextFor(m: LearnerModel, c: EngineContent, a: EngineActivity): AttemptContext {
@@ -117,12 +149,12 @@ function contextFor(m: LearnerModel, c: EngineContent, a: EngineActivity): Attem
 /** Verification is offered (R8) and not passed yet. */
 export const inVerification = (m: LearnerModel, o: ObjectiveId) => !!m.objectives[o]?.verification.offeredAt && !m.objectives[o].verification.passedAt
 
-/** Can this activity still count toward verification? Unseen when verification was offered, Medium or Hard (Hard only for
- *  integrated objectives), not passed, and fewer than the allowed evaluated submissions so far. The engine decides
- *  Demonstrated from the log; this only tells the student which tries count. */
+/** Can this activity still count toward verification? A reserved verification activity of the objective (FR-IV-02),
+ *  unseen when verification was offered, not passed, and fewer than the allowed evaluated submissions so far. The engine
+ *  decides Demonstrated from the log; this only tells the student which tries count. */
 export function verificationActivity(m: LearnerModel, c: EngineContent, activityId: string): boolean {
   const a = c.activities[activityId]
-  if (!a || a.challenge || !inVerification(m, a.objective) || a.difficulty === 'easy' || (c.objectives[a.objective].kind === 'integrated' && a.difficulty !== 'hard')) return false
+  if (!a || a.challenge || !a.reserved || !inVerification(m, a.objective) || (c.objectives[a.objective].kind === 'integrated' && a.difficulty !== 'hard')) return false
   const seen = m.firstSeen.get(activityId)
   if (seen && seen <= m.objectives[a.objective].verification.offeredAt!) return false
   return !m.passedActivities.has(activityId) && verificationTries(m, activityId) < m.thresholds.verificationMaxSubmissions
@@ -161,7 +193,7 @@ export function pickActivity(m: LearnerModel, c: EngineContent, o: ObjectiveId, 
   const weak = new Set((m.objectives[o]?.frequentErrors ?? []).map((e) => e.subSkill).concat(m.diagnostic.weakSubSkills))
   const order = [...DIFFS].sort((x, y) => Math.abs(diffRank(x) - diffRank(d)) - Math.abs(diffRank(y) - diffRank(d)))
   for (const dd of order) {
-    const list = (c.byObjective[o] ?? []).filter((a) => a.difficulty === dd && a.id !== exclude && !m.revealed.has(a.id))
+    const list = (c.byObjective[o] ?? []).filter((a) => a.difficulty === dd && a.id !== exclude && !a.reserved && !m.revealed.has(a.id))
     const targeted = (a: EngineActivity) => [...(c.activitySkills[a.id] ?? [])].some((s) => weak.has(s))
     const fresh = list.filter((a) => !tried.has(a.id))
     const pick = fresh.find(targeted) ?? fresh[0]
@@ -169,7 +201,7 @@ export function pickActivity(m: LearnerModel, c: EngineContent, o: ObjectiveId, 
     const failed = list.filter((a) => !m.passedActivities.has(a.id)).sort((x, y) => (tried.get(x.id) ?? '').localeCompare(tried.get(y.id) ?? ''))
     if (failed[0]) return failed[0]
   }
-  return (c.byObjective[o] ?? []).find((a) => a.id !== exclude)
+  return (c.byObjective[o] ?? []).find((a) => a.id !== exclude && !a.reserved)
 }
 
 const PRIORITY: Record<string, number> = { needs_reinforcement: 0, needs_development: 1, developing: 2, not_assessed: 3, applying: 4 }
@@ -203,7 +235,7 @@ export function recommend(m: LearnerModel, c: EngineContent): Recommendation {
       const next = integrationPath(m, c)[0]
       return { kind: 'integration', decision: 'continue_practice', title: next?.title ?? 'Integration practice', reason: `You developed “${sk}” on its own, but the original challenge still failed. This practice combines it with ${title(c, r.originObjective)} before the challenge reopens.`, action: 'Start integration practice', route: next ? `/activity/${next.id}` : `/so/${r.originObjective}`, activityId: next?.id, objective: r.originObjective, subSkill: r.subSkill }
     }
-    return { kind: 'resume', decision: 'resume_challenge', title: c.activities[r.originActivityId]?.title ?? 'Original challenge', reason: r.cycleLimit ? `“${sk}” was not verified after ${m.thresholds.remediationCycles} reinforcement cycles, so CForge suggests talking with your instructor about it. Your original challenge is open again, with your saved code.` : `You developed “${sk}”. Your original code is saved — resume the challenge to show you can integrate the skill.`, action: 'Resume original challenge', route: `/activity/${r.originActivityId}`, activityId: r.originActivityId, objective: r.originObjective, subSkill: r.subSkill }
+    return { kind: 'resume', decision: 'resume_challenge', title: c.activities[r.originActivityId]?.title ?? 'Original challenge', reason: r.cycleLimit ? `“${sk}” was not verified after ${m.thresholds.remediationCycles} reinforcement cycles. You may benefit from discussing this programming concept with your instructor. Your original challenge is open again, with your saved code.` : `You developed “${sk}”. Your original code is saved — resume the challenge to show you can integrate the skill.`, action: 'Resume original challenge', route: `/activity/${r.originActivityId}`, activityId: r.originActivityId, objective: r.originObjective, subSkill: r.subSkill }
   }
   // R14: a Concept Playground experiment after too much help, until it is run or the next submission in that objective
   const pg = c.sequence.filter((o) => m.objectives[o].playground).sort((x, y) => (m.objectives[y].playground!.since > m.objectives[x].playground!.since ? 1 : -1))[0]
@@ -232,7 +264,7 @@ export function recommend(m: LearnerModel, c: EngineContent): Recommendation {
   const obj = c.objectives[o]
   // R8: verification is offered at Applying Independently, or earlier on the skill-check fast track
   const verification = inVerification(m, o) && (rec.status === 'applying' || rec.verification.fastTrack)
-  const left = verification ? m.thresholds.verificationActivities - (c.byObjective[o] ?? []).filter((x) => m.passedActivities.has(x.id) && (m.firstSeen.get(x.id) ?? '') > rec.verification.offeredAt!).length : 0
+  const left = verification ? m.thresholds.verificationActivities - (c.byObjective[o] ?? []).filter((x) => x.reserved && m.passedActivities.has(x.id) && (m.firstSeen.get(x.id) ?? '') > rec.verification.offeredAt!).length : 0
   const a = verification ? verificationPick(m, c, o) : pickActivity(m, c, o)
   const diff = verification ? a?.difficulty ?? 'hard' : rec.recommendedDifficulty
   let reason: string
@@ -241,21 +273,19 @@ export function recommend(m: LearnerModel, c: EngineContent): Recommendation {
   if (verification) {
     kind = 'verification'
     decision = 'increase_difficulty'
-    reason = `${rec.verification.fastTrack && rec.status !== 'applying' ? `The skill check suggests you already understand ${obj.title.toLowerCase()}.` : `You apply ${obj.title.toLowerCase()} independently.`} Verify it: ${Math.max(1, left)} more ${left === 1 ? 'activity' : 'activities'} you have not seen, at least one Hard${obj.kind === 'integrated' ? ' (all Hard here)' : ''}, with no help and at most ${m.thresholds.verificationMaxSubmissions} submissions each. Passing it marks the objective Demonstrated Competency.`
+    reason = `${rec.verification.fastTrack && rec.status !== 'applying' ? `The skill check suggests you already understand ${obj.title.toLowerCase()}.` : `You apply ${obj.title.toLowerCase()} independently.`} Verify it: ${Math.max(1, left)} more reserved Hard ${left === 1 ? 'activity' : 'activities'} you have not seen, with no help and at most ${m.thresholds.verificationMaxSubmissions} submissions each. Passing it marks the objective Demonstrated Competency.`
   } else if (rec.status === 'needs_reinforcement') reason = `${title(c, o)} needs reinforcement: ${rec.reinforcement.reason ?? 'recent attempts were unsuccessful'}. Dependent objectives stay locked until it is reinforced.`
-  else if (obj.kind === 'integrated') reason = `You have the prerequisite skills for this integrated objective. It combines ${obj.prereqs.map((p) => `SO ${p}`).join(', ')} in one problem.`
+  else if (obj.kind === 'integrated') reason = `You have the prerequisite skills for this integrated objective. It combines ${obj.genuine.map((p) => `SO ${p}`).join(', ')} in one problem.`
   else if (rec.status === 'needs_development') reason = `${rec.diagnostic && rec.diagnostic.correct < rec.diagnostic.answered ? 'The skill check' : 'Your recent attempts'} showed gaps in ${obj.title.toLowerCase()}, and later skills build on it. It comes first, at ${diff} level with more guidance.`
   else if (rec.status === 'developing') reason = `You have ${rec.successes} successful attempt(s) in ${title(c, o)}, but not yet ${m.thresholds.indepForApplying} independent successes on different Medium or Hard activities. Recommended level: ${diff}.`
   else reason = `This is the next skill in the sequence and its prerequisites are in place. Starting at ${diff} level.`
   return { kind, decision, title: a?.title ?? obj.title, reason, action: verification ? 'Verify this skill' : 'Continue learning', route: a ? `/activity/${a.id}` : `/so/${o}`, activityId: a?.id, objective: o }
 }
 
-/** An unseen verification activity: Hard first while no Hard one has been verified, then Medium (Hard only for integrated). */
+/** The next reserved verification activity: one already started first, then an unopened one. */
 function verificationPick(m: LearnerModel, c: EngineContent, o: ObjectiveId): EngineActivity | undefined {
   const open = (c.byObjective[o] ?? []).filter((a) => verificationActivity(m, c, a.id))
-  const offered = m.objectives[o].verification.offeredAt!
-  const hardDone = (c.byObjective[o] ?? []).some((a) => a.difficulty === 'hard' && m.passedActivities.has(a.id) && (m.firstSeen.get(a.id) ?? '') > offered)
-  return open.find((a) => a.difficulty === 'hard' && !m.firstSeen.has(a.id)) ?? (hardDone ? open.find((a) => !m.firstSeen.has(a.id)) : undefined) ?? open[0]
+  return open.find((a) => m.firstSeen.has(a.id)) ?? open[0]
 }
 
 /** A challenge counts as completed only when passed independently (Hard practice rules: a hint makes it guided). */
@@ -287,7 +317,7 @@ export function learningPath(m: LearnerModel, c: EngineContent): PathEntry[] {
       : skipped
         ? `Demonstrated: verification passed${rec.verification.fastTrack ? ' on the skill-check fast track' : ''} — skipped; it is revisited only if later work shows a weakness.`
         : inVerification(m, o) && (rec.status === 'applying' || rec.verification.fastTrack)
-          ? `Verification offered: ${m.thresholds.verificationActivities} activities you have not seen, at least one Hard, with no help.`
+          ? `Verification offered: ${m.thresholds.verificationActivities} reserved Hard activities you have not seen, with no help.`
           : rec.status === 'needs_reinforcement'
           ? `Reinforcement needed: ${rec.reinforcement.reason ?? ''}`
           : 'Open for practice.'
@@ -311,16 +341,41 @@ export function overall(m: LearnerModel, c: EngineContent) {
 
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : null)
 
+// ---------------------------------------------------------------- research indicators (proposal Evaluation B; SRS FR-CCA-05/06/12)
+// One implementation serves the app (Learning Analytics) and the research recomputation (grading-service
+// scripts/recompute-indicators.ts), so both read the same raw evidence the same way. Indicators are computed from the event
+// log alone and never change a status. A rate whose denominator is zero is "not available" (`pct: null`), never 0.
+
+/** Measurement window ("the formal intervention period", Evaluation B): evidence recorded at or after `from` and before `to`
+ *  (ISO times; a missing end is open). The app passes none (everything after the last reset); the research recomputation
+ *  passes the study period and folds the log only up to `to`. */
+export type MeasurementWindow = { from?: string; to?: string }
+export function inWindow(ts: string | undefined, w?: MeasurementWindow): boolean {
+  if (!w || (!w.from && !w.to)) return true
+  if (!ts) return false
+  const t = Date.parse(ts)
+  return (!w.from || t >= Date.parse(w.from)) && (!w.to || t < Date.parse(w.to))
+}
+
+/** A rate: n ÷ d. `pct` (rounded whole percent) is null when d is 0: reported as "not available". */
+export type Ratio = { n: number; d: number; pct: number | null }
+const rate = (n: number, d: number): Ratio => ({ n, d, pct: pct(n, d) })
+/** A mean rounded to two decimals; null (not available) when there is nothing to average. */
+const mean = (total: number, d: number) => (d ? Math.round((total / d) * 100) / 100 : null)
+const before = (a: string, b: string) => Date.parse(a) < Date.parse(b)
+
 /** Evidence records (item 11): abandonment, response time, identical resubmissions, resets, misconception records. */
-export function evidence(m: LearnerModel) {
+export function evidence(m: LearnerModel, c?: EngineContent) {
   const real = m.attempts.filter((a) => !a.duplicate)
-  const attempted = new Set(real.map((a) => a.activityId)).size
+  // abandonment uses the same activities as SCR and ARC (objective-level; integrated challenges are reported apart)
+  const scope = new Set(real.filter((a) => !c?.activities[a.activityId]?.challenge).map((a) => a.activityId))
+  const abandoned = [...m.abandoned].filter((id) => scope.has(id)).length
   const times = real.map((a) => a.responseMs).filter((x): x is number => typeof x === 'number').sort((x, y) => x - y)
   const median = times.length ? (times[(times.length - 1) >> 1] + times[times.length >> 1]) / 2 : null
   return {
-    attempted,
-    abandoned: m.abandoned.size,
-    abandonmentRate: pct(m.abandoned.size, attempted),
+    attempted: scope.size,
+    abandoned,
+    abandonmentRate: pct(abandoned, scope.size),
     medianResponseSec: median === null ? null : Math.round(median / 1000),
     timedSubmissions: times.length,
     duplicates: m.attempts.length - real.length,
@@ -332,33 +387,123 @@ export function evidence(m: LearnerModel) {
 /** Provisional benchmarks from the proposal (Table 23). Indicators, not grades; they need instructor validation. */
 export const BENCHMARKS = { scr: 80, car: 70, hlcr: 70, arc: 2, rta: 70 } as const
 
-const rate = (n: number, d: number) => ({ n, d, pct: pct(n, d) })
+/** One attempted activity, classified with the terms of Evaluation B:
+ *  - attempted: at least one evaluated submission in the window (Run is not a submission); identical resubmissions count once;
+ *  - completed: a submission passed every test and every mandatory concept check (`completedAt` = the first such submission);
+ *  - guided: assistance (hints, tutor questions, narration, concept references; on predict activities the visualizer before
+ *    passing or a revealed answer) was used on a submission up to the first success, or on any submission when the activity
+ *    was not completed; otherwise independent. Submissions made after the activity was completed do not change it;
+ *  - unsuccessfulBeforeSuccess: unsuccessful submissions before the first success (ARC); all of them when not completed;
+ *  - satisfied / applicable: rubric (concept-specific) criteria met on the final evaluated submission in the window (CAR;
+ *    D10). Test cases decide completion and are kept apart (`testsPassed` / `testsTotal` of that submission);
+ *  - abandoned: attempted, not completed, and left (FR-CCA-08), with the leave inside the window. */
+export type ActivityRecord = {
+  id: string
+  objective: ObjectiveId
+  module: ModuleId
+  difficulty: Difficulty
+  kind: ActivityKind
+  challenge: { category: ChallengeCategory; transfer: 'near' | 'far' } | null
+  submissions: number
+  firstAt: string
+  completedAt: string | null
+  completed: boolean
+  guided: boolean
+  independentlyCompleted: boolean
+  unsuccessful: number
+  unsuccessfulBeforeSuccess: number
+  satisfied: number
+  applicable: number
+  testsPassed: number
+  testsTotal: number
+  abandoned: boolean
+}
 
-/** The five primary indicators, exactly as Table 22 of the proposal (Evaluation B) defines them.
- *  - Attempted activity: at least one evaluated submission; identical resubmissions are counted once.
- *  - Successfully completed: a submission passed every test and every mandatory concept check.
- *  - Independent: no assistance was used on the activity at all (hints, tutor questions, narration, concept references,
- *    and on predict activities the visualizer before passing or a revealed answer); otherwise the activity is guided.
- *  - Measurement window: everything after the last reset. */
-export function primaryIndicators(m: LearnerModel, c: EngineContent) {
-  // the 345 activities only: integrated challenges are reported apart (challengeProgress)
-  const real = m.attempts.filter((a) => !a.duplicate && !c.activities[a.activityId]?.challenge)
-  const assisted = (a: (typeof real)[number]) => (a.passed ? !a.independent : a.assistance.hintMax > 0 || a.assistance.visualizerBeforePass || a.assistance.revealed || !!a.assistance.help?.length)
-  const acts = new Map<string, typeof real>()
-  for (const a of real) (acts.get(a.activityId) ?? acts.set(a.activityId, []).get(a.activityId)!).push(a)
-  const stats = [...acts].map(([id, list]) => {
+export function activityRecords(m: LearnerModel, c: EngineContent, w?: MeasurementWindow): ActivityRecord[] {
+  const acts = new Map<string, AttemptView[]>()
+  for (const a of m.attempts) {
+    if (a.duplicate || !c.activities[a.activityId] || !inWindow(a.ts, w)) continue
+    const list = acts.get(a.activityId)
+    if (list) list.push(a)
+    else acts.set(a.activityId, [a])
+  }
+  return [...acts].map(([id, list]) => {
     const act = c.activities[id]
-    const completed = list.some((a) => a.passed)
-    const guided = list.some(assisted)
+    const first = list.findIndex((a) => a.passed)
+    const counted = first >= 0 ? list.slice(0, first + 1) : list
+    const completed = first >= 0
+    const guided = counted.some((a) => !a.unassisted)
     const final = list.at(-1)!
-    const applicable = Math.max(act.testSkills.length + act.checkSkills.length, final.testsTotal + final.checksTotal, 1)
     return {
-      id, objective: act.objective, module: c.objectives[act.objective].module, difficulty: act.difficulty,
-      completed, guided, independentlyCompleted: completed && !guided,
+      id,
+      objective: act.objective,
+      module: c.objectives[act.objective].module,
+      difficulty: act.difficulty,
+      kind: act.kind,
+      challenge: act.challenge ? { category: act.challenge.category, transfer: act.challenge.transfer } : null,
+      submissions: list.length,
+      firstAt: list[0].ts,
+      completedAt: completed ? list[first].ts : null,
+      completed,
+      guided,
+      independentlyCompleted: completed && !guided,
       unsuccessful: list.filter((a) => !a.passed).length,
-      satisfied: final.testsPassed + final.checksPassed, applicable,
+      unsuccessfulBeforeSuccess: counted.filter((a) => !a.passed).length,
+      ...rubricCriteria(final),
+      testsPassed: final.testsPassed,
+      testsTotal: final.testsTotal,
+      abandoned: m.abandoned.has(id) && inWindow(m.abandonedAt?.[id], w),
     }
   })
+}
+
+/** RTA when no eligible near-transfer activity was attempted in the window. */
+export const RTA_NOT_AVAILABLE = 'Not available: no near-transfer activity assigned after reinforcement has been attempted yet.'
+
+/** Near-transfer assignments (D6) with their eligibility. The near-transfer activity of a reinforcement cycle is its check:
+ *  a released practice activity (not a reserved verification task, not a challenge) that exercises the reinforced
+ *  sub-skill (tagged with it, or with a sub-skill founded on it and applied in the original objective's context, the same
+ *  test as the reinforcement pool), other than the interrupted activity (a different scenario), given after the quick check and a practice round,
+ *  to be solved without help. It is eligible only when the student had never opened or attempted it before the check
+ *  became due; otherwise it is reported, not counted. When no unseen activity of the sub-skill was left at that time (the
+ *  pool was exhausted; the engine then gives a seen one), the reason says so. Window: the try's time. `unseenAtAssignment`
+ *  counts the activities of the reinforcement pool (own and contextual, the interrupted one excluded) not yet seen when
+ *  the check fell due (computed only with the content). */
+export function transferAssignments(m: LearnerModel, w?: MeasurementWindow, c?: EngineContent) {
+  return m.transfers.filter((t) => inWindow(t.ts, w)).map((t) => {
+    const unseen = Date.parse(t.firstSeenAt) >= Date.parse(t.assignedAt)
+    const act = c?.activities[t.activityId]
+    const exercises = c ? [...(c.activitySkills[t.activityId] ?? [])].some((x) => x === t.subSkill || c.subSkills[x]?.foundation === t.subSkill) : true
+    const released = c ? !!act && !act.reserved && !act.challenge : true
+    const unseenAtAssignment = c ? reinforcementPool(c, t.subSkill, t.originObjective, t.originActivityId).filter((a) => (m.firstSeen.get(a.id) ?? '9') >= t.assignedAt).length : null
+    const reason =
+      t.activityId === t.originActivityId ? 'the resumed (interrupted) activity, not a transfer activity'
+      : !released ? 'not a released practice activity (verification task or integrated challenge)'
+      : !exercises ? 'does not exercise the reinforced sub-skill'
+      : !unseen ? (unseenAtAssignment === 0 ? 'pool exhausted: every released practice activity of the sub-skill had been seen before the check fell due' : 'seen before the assignment (not unseen)')
+      : null
+    return { ...t, eligible: reason === null, reason, exercisesSubSkill: exercises, unseenAtAssignment, completedIndependently: t.passed && t.independent }
+  })
+}
+
+/** The reinforcement pool of a cycle, own and contextual (the activities a check may be given on). */
+const reinforcementPool = (c: EngineContent, s: SubSkillId, origin: ObjectiveId, exclude: string) => { const p = practicePool(c, s, origin, exclude); return [...new Map([...p.own, ...p.contextual].map((a) => [a.id, a])).values()] }
+
+/** The current reinforcement check, due but not tried yet, when no unseen activity of its sub-skill is left (exhausted). */
+export function transferUnavailable(m: LearnerModel, c: EngineContent): { remediationId: string; subSkill: SubSkillId; since: string; reason: string } | null {
+  const r = m.remediation
+  if (!r || r.stage !== 'reinforce' || r.phase !== 'check' || !r.checkSince) return null
+  if (m.transfers.some((t) => t.remediationId === r.id && t.cycle === r.failedCycles + 1)) return null
+  const left = reinforcementPool(c, r.subSkill, r.originObjective, r.originActivityId).filter((a) => (m.firstSeen.get(a.id) ?? '9') >= r.checkSince!)
+  return left.length ? null : { remediationId: r.id, subSkill: r.subSkill, since: r.checkSince, reason: 'pool exhausted: no unseen released practice activity of the reinforced sub-skill is left, so this cycle cannot give an eligible transfer activity' }
+}
+
+/** The five primary indicators, as Table 22 of the proposal (Evaluation B) defines them, on the published objective-level
+ *  activities (integrated challenges are reported apart). SCR-Independent/Guided and CAR follow the operational reading
+ *  of D10: SCR per activity, completed ÷ attempted, separately over independent and guided attempts; CAR over rubric
+ *  criteria. */
+export function primaryIndicators(m: LearnerModel, c: EngineContent, w?: MeasurementWindow) {
+  const stats = activityRecords(m, c, w).filter((x) => !x.challenge)
   const modules = [...new Set(c.sequence.map((o) => c.objectives[o].module))]
   // SCR: (successfully completed activities ÷ attempted activities) × 100, per module; independent and guided reported apart
   const scr = modules.map((module) => {
@@ -367,53 +512,169 @@ export function primaryIndicators(m: LearnerModel, c: EngineContent) {
     const gui = all.filter((x) => x.guided)
     return { module, all: rate(all.filter((x) => x.completed).length, all.length), independent: rate(ind.filter((x) => x.completed).length, ind.length), guided: rate(gui.filter((x) => x.completed).length, gui.length) }
   })
-  // CAR: (Σ satisfied applicable criteria ÷ Σ applicable criteria) × 100 on the final submission of each attempted activity, per objective;
-  // the primary value uses independent activities. Criteria = the activity's tests and mandatory concept checks.
+  // CAR: (Σ satisfied applicable rubric criteria ÷ Σ applicable rubric criteria) × 100 on the final submission of each
+  // attempted activity, per objective; the primary value uses independent activities. An activity without rubric criteria
+  // adds nothing to either sum (`withoutCriteria`); an objective with none applicable is not available.
   const sum = (xs: typeof stats) => rate(xs.reduce((t, x) => t + x.satisfied, 0), xs.reduce((t, x) => t + x.applicable, 0))
   const car = c.sequence.map((objective) => {
     const all = stats.filter((x) => x.objective === objective)
-    return { objective, activities: all.length, independent: sum(all.filter((x) => !x.guided)), all: sum(all) }
+    return { objective, activities: all.length, withoutCriteria: all.filter((x) => x.applicable === 0).length, independent: sum(all.filter((x) => !x.guided)), all: sum(all) }
   }).filter((x) => x.activities > 0)
   // HLCR: (Hard activities completed independently ÷ Hard activities attempted) × 100
   const hard = stats.filter((x) => x.difficulty === 'hard')
   const hlcr = rate(hard.filter((x) => x.independentlyCompleted).length, hard.length)
-  // ARC: Σ unsuccessful submissions on completed activities ÷ number of completed activities (read with the abandonment rate)
+  // ARC: Σ unsuccessful submissions on completed activities ÷ completed activities. Only the submissions before the first
+  // success count: once completed, later submissions are not retries. Read with the abandonment rate.
   const done = stats.filter((x) => x.completed)
-  const unsuccessful = done.reduce((t, x) => t + x.unsuccessful, 0)
-  const arc = { unsuccessful, completed: done.length, value: done.length ? Math.round((unsuccessful / done.length) * 100) / 100 : null }
-  // RTA: (transfer activities completed independently ÷ transfer activities assigned) × 100. CForge has no variant families yet,
-  // so the near-transfer task assigned after reinforcement is the interrupted challenge, resumed in context.
-  const assigned = m.remediations.filter((r) => r.resumeAttempts > 0 || r.stage === 'resume' || r.stage === 'done' || r.stage === 'integration')
-  const transferred = assigned.filter((r) => real.some((a) => a.activityId === r.originActivityId && a.context === 'resume' && a.passed && a.independent && a.ts >= r.startedAt))
-  const rta = rate(transferred.length, assigned.length)
-  // supplementary: Independent Completion Rate (the "hint-less" construct), passes made without assistance ÷ all passes
-  const passes = real.filter((a) => a.passed)
-  const icr = rate(passes.filter((a) => a.independent).length, passes.length)
-  return { scr, car, hlcr, arc, rta, icr }
+  const unsuccessful = done.reduce((t, x) => t + x.unsuccessfulBeforeSuccess, 0)
+  const arc = { unsuccessful, completed: done.length, value: mean(unsuccessful, done.length) }
+  // RTA: (transfer activities completed independently ÷ transfer activities assigned) × 100 after corrective guidance or
+  // reinforcement. Assigned = eligible near-transfer activities attempted in the window (unattempted ones are excluded from
+  // denominators, Evaluation B); reported apart: assignments not counted (seen before) and checks due but not tried yet.
+  const transfers = transferAssignments(m, w, c)
+  const eligible = transfers.filter((t) => t.eligible)
+  const ratio = rate(eligible.filter((t) => t.completedIndependently).length, eligible.length)
+  const pending = m.remediation?.stage === 'reinforce' && m.remediation.phase === 'check' && !m.transfers.some((t) => t.remediationId === m.remediation!.id && t.cycle === m.remediation!.failedCycles + 1) ? 1 : 0
+  const unavailable = transferUnavailable(m, c)
+  const rta = { ...ratio, available: eligible.length > 0, reason: eligible.length ? null : RTA_NOT_AVAILABLE, notCounted: transfers.length - eligible.length, pending, exhausted: transfers.filter((t) => t.reason?.startsWith('pool exhausted')).length + (unavailable ? 1 : 0) }
+  return { scr, car, hlcr, arc, rta }
 }
 
-/** Skill indicators computed only from recorded interactions. Compilation alone never counts. */
-export function indicators(m: LearnerModel, c: EngineContent) {
-  const at = m.attempts.filter((a) => !a.duplicate) // identical resubmissions are counted once
-  const code = at.filter((a) => a.kind === 'code' || a.kind === 'fix')
-  const trace = at.filter((a) => a.kind === 'trace')
-  const fixes = at.filter((a) => a.kind === 'fix')
-  const perActivity = new Map<string, typeof at>()
-  for (const a of at) (perActivity.get(a.activityId) ?? perActivity.set(a.activityId, []).get(a.activityId)!).push(a)
-  const solved = [...perActivity.values()].filter((l) => l.some((x) => x.passed))
-  const integ = at.filter((a) => c.objectives[a.objective]?.kind === 'integrated' || a.context === 'resume' || a.context === 'integration')
-  const hardFirst = at.filter((a) => a.difficulty === 'hard' && a.submissionNo === 1)
-  const items = m.diagnostic.responses.filter((r) => !r.skipped)
-  return {
-    functional: pct(code.reduce((x, a) => x + a.testsPassed, 0), code.reduce((x, a) => x + a.testsTotal, 0)),
-    conceptual: pct(items.filter((r) => r.correct).length + m.quickCheckAnswers.correct, items.length + m.quickCheckAnswers.total),
-    tracing: trace.length ? Math.round((trace.reduce((x, a) => x + (a.traceAccuracy ?? 0), 0) / trace.length) * 100) : null,
-    errorCorrection: pct(new Set(fixes.filter((a) => a.passed).map((a) => a.activityId)).size, new Set(fixes.map((a) => a.activityId)).size),
-    hintDependency: pct(at.filter((a) => a.assistance.hintMax > 0).length, at.length),
-    consistency: pct(solved.length, perActivity.size),
-    integration: pct(integ.filter((a) => a.passed).length, integ.length),
-    transfer: pct(hardFirst.filter((a) => a.passed).length, hardFirst.length),
-    guided: at.filter((a) => a.guided).length,
-    independent: at.filter((a) => a.independent).length,
+/** The eleven supplementary indicators (proposal, "Supplementary Adaptive Performance Indicators"; SRS FR-CCA-06), each as
+ *  its definition states. They enrich interpretation and are kept apart from the five primary indicators. Where a
+ *  definition leaves an operational choice open, the choice is stated here and listed for researcher confirmation. */
+export function supplementaryIndicators(m: LearnerModel, c: EngineContent, w?: MeasurementWindow) {
+  const records = activityRecords(m, c, w)
+  const acts = records.filter((x) => !x.challenge)
+  const challenges = records.filter((x) => x.challenge)
+  const attempts = m.attempts.filter((a) => !a.duplicate && c.activities[a.activityId] && inWindow(a.ts, w))
+
+  // 1. Independent Completion Rate: independently completed ÷ attempted activities × 100, all levels
+  const independentCompletion = rate(acts.filter((x) => x.independentlyCompleted).length, acts.length)
+
+  // 2. Guided vs. independent performance: counts and rates of guided and independent successes per objective. Over time:
+  //    the research recomputation lists every activity with its completion time (activityRecords).
+  const guidedVsIndependent = c.sequence.map((objective) => {
+    const xs = acts.filter((x) => x.objective === objective)
+    return { objective, attempted: xs.length, independent: rate(xs.filter((x) => x.independentlyCompleted).length, xs.length), guided: rate(xs.filter((x) => x.completed && x.guided).length, xs.length) }
+  }).filter((x) => x.attempted > 0)
+
+  // 3. Hint dependency: mean hints and mean highest hint level per attempted activity (the student's hint requests in the
+  //    window on the attempted activities, up to the activity's first success; an activity without hints counts as 0).
+  //    Hints asked after completion (review) are reported apart and do not count (D31-a, D31-b).
+  const byId = new Map(acts.map((x) => [x.id, x]))
+  const windowed = m.hintRequests.filter((h) => byId.has(h.activityId) && inWindow(h.ts, w))
+  const afterDone = (h: (typeof windowed)[number]) => { const done = byId.get(h.activityId)!.completedAt; return !!done && Date.parse(h.ts) > Date.parse(done) }
+  const hints = windowed.filter((h) => !afterDone(h))
+  const highest = new Map<string, number>()
+  for (const h of hints) highest.set(h.activityId, Math.max(highest.get(h.activityId) ?? 0, h.level))
+  const hintDependency = {
+    activities: acts.length,
+    hints: hints.length,
+    meanHints: mean(hints.length, acts.length),
+    meanHighestLevel: mean([...highest.values()].reduce((t, x) => t + x, 0), acts.length),
+    hintsAfterCompletion: windowed.length - hints.length,
   }
+
+  // 4. Conceptual understanding: correct prediction/explanation items ÷ items presented. Items: the research skill-check run
+  //    (D15: the first completed run in the window; a skipped item was presented and is not correct; an item never
+  //    presented is not counted) and the quick-check (probe) items in the window.
+  const skillCheck = researchSkillCheck(m, c, w)
+  const probes = m.quickChecks.filter((q) => inWindow(q.ts, w))
+  const conceptual = {
+    all: rate(skillCheck.correct + probes.filter((q) => q.correct).length, skillCheck.presented + probes.length),
+    diagnostic: rate(skillCheck.correct, skillCheck.presented),
+    quickCheck: rate(probes.filter((q) => q.correct).length, probes.length),
+    skillCheck,
+  }
+
+  // 5. Execution tracing accuracy: correct step/value predictions ÷ prediction prompts, over the evaluated submissions of
+  //    predict activities (trace: output lines; memory: memory values). Submissions recorded without the counts are
+  //    excluded and reported as `missing`.
+  const predict = attempts.filter((a) => a.kind === 'trace' || a.kind === 'memory')
+  const counted = predict.filter((a) => a.predictions)
+  const tracing = {
+    ...rate(counted.reduce((t, a) => t + a.predictions!.correct, 0), counted.reduce((t, a) => t + a.predictions!.prompts, 0)),
+    submissions: counted.length,
+    missing: predict.length - counted.length,
+  }
+
+  // 6. Error correction ability: independently fixed errors ÷ error opportunities. Seeded: each attempted fix (seeded-error)
+  //    activity. Own: each other activity with an unsuccessful submission before it was completed (or never completed).
+  //    Fixed independently = the activity was then completed independently.
+  const seeded = acts.filter((x) => x.kind === 'fix')
+  const own = acts.filter((x) => x.kind !== 'fix' && x.unsuccessfulBeforeSuccess > 0)
+  const fixed = (xs: ActivityRecord[]) => xs.filter((x) => x.independentlyCompleted).length
+  const errorCorrection = { all: rate(fixed(seeded) + fixed(own), seeded.length + own.length), seeded: rate(fixed(seeded), seeded.length), own: rate(fixed(own), own.length) }
+
+  // 7. Performance consistency: independent successes on distinct activities of one objective
+  const consistency = c.sequence.map((objective) => ({ objective, distinctIndependent: acts.filter((x) => x.objective === objective && x.independentlyCompleted).length, attempted: acts.filter((x) => x.objective === objective).length }))
+    .filter((x) => x.attempted > 0)
+
+  // 8. Misconception recurrence: signature occurrences ÷ opportunities, before vs. after reinforcement. Opportunity = an
+  //    evaluated submission on an activity that exercises the signature's sub-skill (or, without one, on an activity of its
+  //    objective). Split at the first reinforcement of the signature; `after` is not available until then.
+  const misconceptionRecurrence = m.misconceptions.map((r) => {
+    const split = r.evidence.find((e) => e.kind === 'reinforced')?.ts ?? null
+    const opp = attempts.filter((a) => (r.subSkill ? c.activitySkills[a.activityId]?.has(r.subSkill) : c.activities[a.activityId]?.objective === r.objective))
+    const occ = new Set(r.evidence.filter((e) => e.kind === 'attempt').map((e) => e.ref))
+    const part = (xs: AttemptView[]) => rate(xs.filter((a) => occ.has(a.eventId)).length, xs.length)
+    return {
+      objective: r.objective, signature: r.signature, state: r.state, reinforcedAt: split,
+      before: part(split ? opp.filter((a) => before(a.ts, split)) : opp),
+      after: split ? part(opp.filter((a) => !before(a.ts, split))) : null,
+    }
+  })
+
+  // 9. Skill integration performance: independent successes ÷ attempts on integrated challenges, by category
+  const skillIntegration = {
+    all: rate(challenges.filter((x) => x.independentlyCompleted).length, challenges.length),
+    byCategory: c.challengeCategories.map((cat) => {
+      const xs = challenges.filter((x) => x.challenge!.category === cat.id)
+      return { category: cat.id, ...rate(xs.filter((x) => x.independentlyCompleted).length, xs.length) }
+    }),
+  }
+
+  // 10. Knowledge transfer: independent successes ÷ attempts on transfer tasks, by distance. The practice tasks with a
+  //     recorded transfer distance are the integrated challenges (FR-IC-05); objective-level activities do not record one yet.
+  const byDistance = (d: 'near' | 'far') => {
+    const xs = challenges.filter((x) => x.challenge!.transfer === d)
+    return rate(xs.filter((x) => x.independentlyCompleted).length, xs.length)
+  }
+  const knowledgeTransfer = { near: byDistance('near'), far: byDistance('far') }
+
+  // 11. Abandonment rate: abandoned ÷ attempted activities (context for ARC and SCR)
+  const abandonment = rate(acts.filter((x) => x.abandoned).length, acts.length)
+
+  return { independentCompletion, guidedVsIndependent, hintDependency, conceptual, tracing, errorCorrection, consistency, misconceptionRecurrence, skillIntegration, knowledgeTransfer, abandonment }
+}
+
+/** D15: the skill-check run used for research: the first completed run whose answers and completion all fall in the window.
+ *  Later runs stay recorded and are never preferred, even with a better score; runs are never combined. Not available
+ *  (run null) when no completed run qualifies. Counts keep correct, incorrect and skipped answers apart; items of the skill
+ *  check that the run never presented are reported as `notPresented`, not as incorrect. */
+export function researchSkillCheck(m: LearnerModel, c: EngineContent, w?: MeasurementWindow) {
+  const completed = m.diagnosticRuns.filter((r) => r.completedAt)
+  const chosen = completed.find((r) => inWindow(r.completedAt, w) && r.responses.every((x) => inWindow(x.ts, w)))
+  const bank = Object.values(c.items).filter((i) => i.purpose === 'diagnostic').length
+  const rs = chosen?.responses ?? []
+  return {
+    run: chosen?.run ?? null,
+    completedAt: chosen?.completedAt ?? null,
+    runsRecorded: m.diagnosticRuns.length,
+    runsCompleted: completed.length,
+    presented: rs.length,
+    correct: rs.filter((x) => x.correct).length,
+    incorrect: rs.filter((x) => !x.correct && !x.skipped).length,
+    skipped: rs.filter((x) => x.skipped).length,
+    notPresented: chosen ? Math.max(0, bank - rs.length) : 0,
+    reason: chosen ? null : completed.length ? 'Not available: no completed skill check inside the measurement window.' : 'Not available: no completed skill check.',
+  }
+}
+
+/** Functional correctness: tests passed ÷ tests run on code submissions. Shown in Learning Analytics; not one of the
+ *  proposal's indicators. Compilation alone never counts. */
+export function functionalCorrectness(m: LearnerModel, w?: MeasurementWindow): Ratio {
+  const code = m.attempts.filter((a) => !a.duplicate && (a.kind === 'code' || a.kind === 'fix') && inWindow(a.ts, w))
+  return rate(code.reduce((x, a) => x + a.testsPassed, 0), code.reduce((x, a) => x + a.testsTotal, 0))
 }

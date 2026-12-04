@@ -12,15 +12,18 @@ async function unlock22() {
 }
 
 describe('new student', () => {
-  it('starts at 0/23, 0/345, 0% with every competency Not Assessed and correct locks', async () => {
+  it('starts at 0/23, 0/207, 0% with every competency Not Assessed and correct locks', async () => {
     const st = await newStudent()
     const m = await st.model()
     const o = overall(m, st.content)
-    expect(o).toMatchObject({ demonstrated: 0, completed: 0, total: 345, objectives: 23, progress: 0 })
+    expect(o).toMatchObject({ demonstrated: 0, completed: 0, total: 207, objectives: 23, progress: 0 })
     expect(Object.values(m.objectives).every((r) => r.status === 'not_assessed')).toBe(true)
     expect(st.content.sequence.filter((x) => isUnlocked(m, st.content, x))).toEqual(['1.1'])
-    expect(lockReason(m, st.content, '2.1')).toContain('SO 1.4')
-    expect(lockReason(m, st.content, '2.1')).toContain('SO 3.1')
+    // Appendix B: 2.1 needs SO 1.3 and SO 1.5 (genuine) and the SO 3.1 sequencing gate
+    expect(lockReason(m, st.content, '2.1')).toContain('SO 1.3')
+    expect(lockReason(m, st.content, '2.1')).toContain('SO 1.5')
+    expect(lockReason(m, st.content, '2.1')).toContain('SO 3.1 (sequencing gate)')
+    expect(lockReason(m, st.content, '2.1')).not.toContain('SO 1.4')
     expect(recommend(m, st.content).kind).toBe('diagnostic')
   })
 })
@@ -87,12 +90,16 @@ describe('Scenario C — int old = update(score);', () => {
     m = await st.model()
     expect(m.remediation!.stage).toBe('resume')
     expect(activityAccess(m, st.content, '2.2-E1')).toMatchObject({ allowed: true, readOnly: false, context: 'resume' })
-    // resume and pass → integrated competency confirmed
+    // FR-CPR-05: the unseen check is passed, but 3.1 needs reinforcement until the interrupted challenge is resumed
+    expect(m.objectives['3.1'].status).toBe('needs_reinforcement')
+    // resume and pass without help → integrated competency confirmed, and 3.1 returns (FR-RM-11)
     await submit(st, '2.2-E1')
     m = await st.model()
     expect(m.remediation).toBeNull()
     expect(m.remediations.at(-1)!.stage).toBe('done')
     expect(m.decisions.some((d) => d.kind === 'integration_confirmed')).toBe(true)
+    expect(m.objectives['3.1'].status).toBe('applying')
+    expect(m.objectives['3.1'].reinforcementHistory.at(-1)).toMatchObject({ endedAt: expect.any(String), outcome: expect.stringMatching(/solved without help/) })
   })
 
   it('confirmed-slip branch: passing the quick check keeps the student on the challenge with a Level 1 hint', async () => {

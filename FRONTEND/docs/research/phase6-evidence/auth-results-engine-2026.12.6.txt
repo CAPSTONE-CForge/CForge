@@ -1,0 +1,63 @@
+PASS | register: 201 pending_verification with a pending session | 201 pending_verification
+PASS | duplicate registration (same address, other case): refused 409 | 409 CONFLICT
+PASS | registration with a password under 8 characters: 422 validation | 422
+PASS | unverified account: GET /progress/events refused | 403 EMAIL_NOT_VERIFIED
+PASS | unverified account: POST /evaluations refused | 403 EMAIL_NOT_VERIFIED
+PASS | unverified account: POST /tutor/hints refused | 403 EMAIL_NOT_VERIFIED
+PASS | unverified account: POST /tutor/ask refused | 403 EMAIL_NOT_VERIFIED
+PASS | unverified account: GET /content/catalog refused | 403 EMAIL_NOT_VERIFIED
+PASS | original session: verification-status false before the link is used | {"verified":false}
+PASS | verification-status without a session: 401 (no status by address) | 401
+PASS | verification mail delivered to the SMTP sink with a 43-character link token | 1796356572276-64.eml
+PASS | verify with an unknown token: 400 invalid | 400
+PASS | resend within 60 s of the last mail: 429 RATE_LIMITED (cooldown) | 429 retryAfter=61
+PASS | resend to an address that is not the account’s: 403 | 403
+PASS | resend after the cooldown: 204 | 204
+PASS | resend: a new link token was mailed | 1796356572598-65.eml
+PASS | the earlier link after a resend: refused (invalidated) | 400 This verification link is invalid.
+PASS | link opened on another device (no session): verified, signed in there | 200 verified
+PASS | original session detects the verification (polled with its own session token) | {"verified":true}
+PASS | original session continues without signing in again (same token now verified) | 200
+PASS | the used link again: 409 already verified | 409 ALREADY_VERIFIED
+PASS | login with a wrong password: 401 | 401
+PASS | login with an unknown address: same 401 and message (no account enumeration) | 401
+PASS | login with the right password | 200
+PASS | logout: 204 | 204
+PASS | the logged-out token is refused | 401
+PASS | a tampered token is refused | 401
+PASS | no token: 401 | 401
+PASS | an expired session (expiry moved into the past in the isolated DB): 401 | 401
+PASS | forgot for an unknown address: 204 (no enumeration) | 204
+PASS | forgot for the account: 204 | 204
+PASS | reset mail delivered with a link token | 1796356573855-66.eml
+PASS | reset: 200 with a new session for the same student (automatic sign-in) | 200 ok
+PASS | the reset session works immediately (the app routes to the dashboard: e2e) | 200
+PASS | every older session ended by the reset | 401
+PASS | the used reset link again: refused | 400 This reset link is invalid or has already been used.
+PASS | the old password no longer works | 401
+PASS | the new password works | 200
+PASS | a second forgot for the same address right away: 429 throttled, no new mail | 429 no new mail
+PASS | the same throttle for an address with no account (204 then 429): the throttle reveals no account | 204 429
+PASS | an expired reset link (expiry moved into the past in the isolated DB): 410 | 410 This reset link has expired.
+PASS | the expired link changed nothing: the old password still works | 200
+PASS | a compile failure (missing semicolon): not a success, no concept diagnosis; stamped engine-2026.12.6 | {"status":201,"diagnosis":"unidentified","engine":"engine-2026.12.6","diags":["E_SYNTAX"]}
+PASS | events readable after the evaluation | 200
+PASS | client cannot post a server-only "evaluation" event | 422 VALIDATION
+PASS | client cannot post a server-only "activity_passed" event | 422 VALIDATION
+PASS | client cannot post a server-only "verification_passed" event | 422 VALIDATION
+PASS | client cannot post a server-only "progress_reset" event | 422 VALIDATION
+PASS | client cannot post a server-only "formal_submission" event | 422 VALIDATION
+PASS | a client event with an unexpected field (passed) is refused | 422
+PASS | a client-supplied evaluation result is ignored or refused (the server grades) | 422 passed=undefined
+PASS | served catalogue holds no reference solution and no hidden test program | {"refs":0,"hidden":0,"hiddenChecked":220}
+PASS | a reserved verification activity is not served with its solution before it is offered | 200
+PASS | another student sees none of the first student’s events | 0 events
+PASS | non-terminating code: stopped, not a success, the request returns | {"ms":100,"timedOut":true,"diags":["E_STEP_LIMIT"]}
+PASS | a 2 GB allocation: refused or failed, not a success | ["E_NULL_DEREF"]
+PASS | an output flood: cut off, not a success, bounded response | {"bytes":1614}
+PASS | file access: not available to student code (does not compile) | ["E_UNSUPPORTED"]
+PASS | shell command: not available to student code (does not compile) | ["E_UNDECLARED"]
+PASS | environment variable: not available to student code (does not compile) | ["E_UNDECLARED"]
+PASS | network socket: not available to student code (does not compile) | ["E_UNDECLARED"]
+PASS | unbounded recursion: stack limit, not a success | ["E_STACK_OVERFLOW"]
+PASS | every event time has three-digit milliseconds (an event at exactly .000 is served as .000Z) and string order equals time order | {"served":"2026-12-04T03:56:25.000Z","n":9}

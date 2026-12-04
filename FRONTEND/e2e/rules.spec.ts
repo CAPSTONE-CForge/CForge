@@ -10,7 +10,7 @@ test('R4: a level 2 hint lowers the next activity’s maximum, and the tutor say
   await page.getByRole('button', { name: /Open level 2 hint/ }).click()
   await expect(page.getByTestId('hints-remaining')).toHaveText('Hints left: 1')
   await solveCurrent(page)
-  await page.goto('/#/activity/1.1-E5')
+  await page.goto('/#/activity/1.1-E3')
   await expect(page.getByTestId('hints-remaining')).toHaveText('Hints left: 2')
   await page.getByRole('tab', { name: 'AI tutor' }).click()
   await expect(page.getByText('Hints go up to level 2 for this activity, because you needed a level 2 hint.')).toBeVisible()
@@ -19,7 +19,7 @@ test('R4: a level 2 hint lowers the next activity’s maximum, and the tutor say
 
 test('Table 15: Hard practice offers a Level 1 hint only and no concept reference', async ({ page }) => {
   await registerNewStudent(page, 'Hal Student')
-  await page.goto('/#/activity/1.1-H1')
+  await page.goto('/#/activity/1.1-H2')
   await expect(page.getByTestId('hints-remaining')).toHaveText('Hints left: 1')
   await page.getByRole('tab', { name: 'AI tutor' }).click()
   await expect(page.getByRole('button', { name: /Open level 1 hint/ })).toBeVisible()

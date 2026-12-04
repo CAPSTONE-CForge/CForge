@@ -55,6 +55,11 @@ export async function memoryApi(context: BrowserContext, base: string) {
       case 'POST /evaluations/items': return [200, await s.evaluation.evaluateItem(body)]
       case 'POST /tutor/hints': return [200, await s.tutor.hint(body)]
       case 'POST /tutor/ask': return [200, await s.tutor.ask(body)]
+      case 'GET /formal/session': return [200, await s.formal.session()]
+      case 'POST /formal/session/start': return [200, await s.formal.start()]
+      case 'GET /formal/tasks': return [200, await s.formal.tasks()]
+      case 'POST /formal/submissions': return [200, await s.formal.submit(body)]
+      case 'POST /formal/session/finish': await s.formal.finish(); return [200, { finished: true }]
     }
     const activity = method === 'GET' ? tail('/content/activities/') : undefined
     if (activity) return [200, await s.content.activity(activity)]
@@ -83,6 +88,8 @@ export async function memoryApi(context: BrowserContext, base: string) {
   const api = {
     services: s,
     /** Build a test scenario's history for the signed-in student, server side. Returns the route to open. */
+    /** Authorize a formal session for the signed-in student (stands in for the researchers' SQL function). */
+    authorizeFormal(o?: Parameters<typeof s.formal.authorize>[1]) { return s.formal.authorize(s.db.requireStudent().id, o) },
     async seed(id: ScenarioId) {
       const content = indexContent(await s.content.catalog())
       return seedScenario({ s, content, model: async () => buildModel(await s.progress.events(), content, THRESHOLDS) }, id)

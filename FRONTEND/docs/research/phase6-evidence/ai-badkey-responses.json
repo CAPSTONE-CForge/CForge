@@ -1,0 +1,367 @@
+{
+ "responses": [
+  {
+   "ctx": "1.1-E2 ask revisit",
+   "status": 200,
+   "source": "rules",
+   "text": "Submit once and I can point you to the underlying skill."
+  },
+  {
+   "ctx": "1.1-E2 ask connect",
+   "status": 200,
+   "source": "rules",
+   "text": "This is a starting skill. Once functions are declared correctly, you will write their bodies in SO 1.2."
+  },
+  {
+   "ctx": "1.1-E2 ask now",
+   "status": 200,
+   "source": "rules",
+   "text": "Run your code first, then step through it — I will explain each step."
+  },
+  {
+   "ctx": "1.1-E2 ask why",
+   "status": 200,
+   "source": "rules",
+   "text": "x changed from 1 to 2."
+  },
+  {
+   "ctx": "1.1-E2 hint L1",
+   "status": 200,
+   "source": "rules",
+   "text": "Look closely at line 5. Look at where the function is called and where it is defined in the file. In this activity, focus on “declares a function before calling it” in int square(int n). This relates to the sub-skill “declares a function before calling it”."
+  },
+  {
+   "ctx": "1.1-E2 hint L2",
+   "status": 200,
+   "source": "rules",
+   "text": "The compiler reads the file from top to bottom. A call that appears before any declaration of the function is an error in modern C. A prototype (return type, name, parameter types, semicolon) announces the function early. The compiler reported: “implicit declaration of function 'square'”."
+  },
+  {
+   "ctx": "1.1-E2 hint L3",
+   "status": 200,
+   "source": "rules",
+   "text": "What one line could announce this function above the place where it is called? (The tutor will not write the corrected code for you.)"
+  },
+  {
+   "ctx": "1.1-E2 ask revisit",
+   "status": 200,
+   "source": "rules",
+   "text": "Your last submission points to the sub-skill “declares a function before calling it” (SO 1.1: Function Declaration and Prototyping). What one line could announce this function above the place where it is called?"
+  },
+  {
+   "ctx": "1.1-E2 ask why",
+   "status": 200,
+   "source": "rules",
+   "text": "square receive copies of its arguments. In C each parameter is a new box holding a copy of the argument. returns 49. A return value only survives if the caller stores or uses it."
+  },
+  {
+   "ctx": "1.2-M1 hint L1",
+   "status": 200,
+   "source": "rules",
+   "text": "Look closely at line 2. Re-read the requirement and list the inputs (parameters) and the single output. In this activity, focus on “computes the result from its parameters” in double discounted(double price, int percent)."
+  },
+  {
+   "ctx": "1.2-M1 hint L2",
+   "status": 200,
+   "source": "rules",
+   "text": "A function body works only with its parameters (and its own locals). The same body must give the right answer for any valid arguments. Check the calculation: integer division drops decimals, and every path must reach a return. The compiler reported: “Missing closing \" in string literal”."
+  },
+  {
+   "ctx": "1.2-M1 hint L3",
+   "status": 403,
+   "code": "FORBIDDEN"
+  },
+  {
+   "ctx": "1.2-M1 ask revisit",
+   "status": 200,
+   "source": "rules",
+   "text": "CForge could not identify one specific sub-skill from your last submission. Step through the visualizer to find the first step where a value is not what you expect."
+  },
+  {
+   "ctx": "1.1-E2 ask connect (burst)",
+   "status": 200,
+   "text": "This is a starting skill. Once functions are declared correctly, you will write their bodies in SO 1.2."
+  },
+  {
+   "ctx": "1.1-E2 ask connect (burst)",
+   "status": 200,
+   "text": "This is a starting skill. Once functions are declared correctly, you will write their bodies in SO 1.2."
+  },
+  {
+   "ctx": "1.1-E2 ask connect (burst)",
+   "status": 200,
+   "text": "This is a starting skill. Once functions are declared correctly, you will write their bodies in SO 1.2."
+  },
+  {
+   "ctx": "1.1-E2 ask connect (burst)",
+   "status": 200,
+   "text": "This is a starting skill. Once functions are declared correctly, you will write their bodies in SO 1.2."
+  },
+  {
+   "ctx": "1.1-E2 ask connect (burst)",
+   "status": 200,
+   "text": "This is a starting skill. Once functions are declared correctly, you will write their bodies in SO 1.2."
+  },
+  {
+   "ctx": "1.1-E2 ask connect (burst)",
+   "status": 200,
+   "text": "This is a starting skill. Once functions are declared correctly, you will write their bodies in SO 1.2."
+  },
+  {
+   "ctx": "1.1-H2 hint L1",
+   "status": 200,
+   "source": "rules",
+   "text": "Look at where the function is called and where it is defined in the file. In this activity, focus on “declares a function before calling it” in int fine(int daysLate, int isMember)."
+  },
+  {
+   "ctx": "1.1-H2 hint L2",
+   "status": 403,
+   "code": "FORBIDDEN"
+  },
+  {
+   "ctx": "1.1-H2 ask revisit",
+   "status": 403,
+   "code": "FORBIDDEN"
+  },
+  {
+   "ctx": "1.1-H1 hint L1",
+   "status": 403,
+   "code": "FORBIDDEN"
+  },
+  {
+   "ctx": "1.1-H1 ask connect",
+   "status": 403,
+   "code": "FORBIDDEN"
+  }
+ ],
+ "records": [
+  {
+   "kind": "ask",
+   "question": "revisit",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "now",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "why",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "hint",
+   "question": null,
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": 1,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "hint",
+   "question": null,
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": 2,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "hint",
+   "question": null,
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": 3,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "revisit",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "why",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "hint",
+   "question": null,
+   "activity_id": "1.2-M1",
+   "difficulty": "medium",
+   "level": 1,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "hint",
+   "question": null,
+   "activity_id": "1.2-M1",
+   "difficulty": "medium",
+   "level": 2,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "revisit",
+   "activity_id": "1.2-M1",
+   "difficulty": "medium",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "ask",
+   "question": "connect",
+   "activity_id": "1.1-E2",
+   "difficulty": "easy",
+   "level": null,
+   "provider_called": true,
+   "model": "gemini-3.1-flash-lite",
+   "outcome": "unavailable",
+   "reason": "no_response",
+   "fallback": true
+  },
+  {
+   "kind": "hint",
+   "question": null,
+   "activity_id": "1.1-H2",
+   "difficulty": "hard",
+   "level": 1,
+   "provider_called": false,
+   "model": null,
+   "outcome": "not_called",
+   "reason": "hard_activity",
+   "fallback": true
+  }
+ ]
+}

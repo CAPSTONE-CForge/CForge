@@ -60,6 +60,8 @@ export const DIAG_TO_PATTERN: Record<string, string> = {
   E_ARG_IS_ADDRESS: 'M_ADDR_EXTRA',
   E_PTR_TO_INT: 'M_ADDR_EXTRA',
   E_DEREF_NONPTR: 'M_STAR_AMP',
+  // a pointer printed with %d (value vs address). A floating value with %d or a non-string with %s is E_PRINTF_FORMAT,
+  // a format slip with no sub-skill of its own: it is reported, never diagnosed as & / * confusion
   E_PRINTF_TYPE: 'M_STAR_AMP',
   W_UNUSED_RETURN: 'M_RET_IGNORED',
   E_VOID_USE: 'M_RET_VOID',
@@ -99,6 +101,8 @@ export const HARNESS_TO_PATTERN: Record<string, string> = {
   E_PTR_LEVEL: 'M_DOUBLE_PTR',
   E_TYPE: 'M_STRUCT_COPY',
   E_ARG_COUNT: 'M_ARG_COUNT',
+  // the tests use the function's result, but the student declared it void (Phase 6: was undiagnosed)
+  E_VOID_USE: 'M_RET_VOID',
 }
 
 // More specific / conceptual patterns first.

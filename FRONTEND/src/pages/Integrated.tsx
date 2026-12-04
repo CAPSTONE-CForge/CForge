@@ -62,7 +62,7 @@ export default function Integrated() {
         })}
       </div>
 
-      <Panel title="Integrated programming challenges" aside={<span className="text-sm text-ink-muted">IC-1 to IC-5 · three per category · apart from the 345 activities</span>} testId="ic-challenges">
+      <Panel title="Integrated programming challenges" aside={<span className="text-sm text-ink-muted">IC-1 to IC-5 · three per category · apart from the practice activities</span>} testId="ic-challenges">
         <p className="border-b border-line px-5 py-3 text-[15px] text-ink-muted">Each category combines skills from different modules in one problem you have not practised. It opens when every skill it needs is at Applying Independently or better. A challenge counts as completed when you pass it without help. If one skill breaks down inside it, CForge checks only that skill.</p>
         <ul className="divide-y divide-line">
           {challengeProgress(model, content).map(({ category: cat, missing, challenges }) => (

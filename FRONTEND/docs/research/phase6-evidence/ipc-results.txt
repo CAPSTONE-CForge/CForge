@@ -1,0 +1,28 @@
+Phase 6 completion §10: integrated programming challenges on the isolated stack, 2026-12-04T05:54:49.945Z
+Synthetic accounts only; AI off in this stack.
+
+PASS | a challenge before its objectives are at Applying Independently is refused by the server | 403 FORBIDDEN
+PASS | the refused attempt left no evaluation and no completion | {"events":0,"evaluations":0}
+PASS | a submission without a session: 401 | 401
+PASS | the learner reached Applying Independently on SO 1.3, 1.4 and 1.5 through graded attempts | ["applying","applying","applying"]
+PASS | IC-1 opens; IC-2 (needs SO 3.1) stays closed | 
+PASS | a Level 2 hint on a challenge is refused (hint cap 1) | 403 FORBIDDEN
+PASS | the Level 1 hint on a challenge is the predefined rule-based hint, not AI | 200 rules
+PASS | no AI provider call was recorded for the challenge | [{"outcome":"not_called","reason":"disabled","provider_called":false,"difficulty":null}]
+PASS | a tutor question on a challenge gets no AI answer | 403 ai=false
+PASS | an incorrect solution (the starter) is graded and not passed | 201 passed=false
+PASS | no completion is recorded for the incorrect solution | 
+PASS | the correct solution is graded server-side: every test passes | 201 tests=3
+PASS | the completion is persisted: evaluation row passed, attempt event passed, stamped engine-2026.12.7 | {"eval":{"passed":true,"activity_id":"IC-1a"},"events":[{"type":"attempt","passed":"true","context":"practice","engine":"engine-2026.12.7"}]}
+PASS | the challenge counts as done in the learner model built from the stored events | 
+PASS | a repeated correct submission is graded again | 201
+PASS | repeats do not inflate completion: the 207-based count is unchanged (the challenge is outside it) | 10 -> 10 / 207; passes recorded 2
+PASS | no objective status, difficulty or verification (ICV) changed through the challenge | 
+PASS | SCR is unchanged by the challenge | 
+PASS | the same request sent twice (network retry) is stored once | 201/200 evaluations 12 -> 14
+PASS | IC-3 opens after SO 3.1, 2.1 and 2.2 are applied | 
+PASS | a solution that never changes the caller’s value is traced to a combined prerequisite sub-skill | 2.2.write-through-param via check
+PASS | first occurrence of an already applied skill: practice with a hint, no cycle yet | 
+PASS | the returning weakness opens a reinforcement cycle (quick check first), the challenge saved | {"stage":"confirm","subSkill":"2.2.write-through-param","origin":"IC-3a"}
+
+23 passed, 0 failed

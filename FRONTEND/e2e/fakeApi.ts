@@ -9,7 +9,9 @@ import { DEFAULT_SETTINGS } from '../src/services/api/types'
 type Account = { id: string; displayName: string; email: string; password: string; verified: boolean; createdAt: string }
 type Link = { accountId: string; email: string; used: boolean; replaced: boolean; expiresAt: number }
 
-/** `sessionOnVerify` / `sessionOnReset`: A6 / A10 return a session (the contract); false behaves like a server that does not. */
+/** `sessionOnReset`: A10 returns a session (the contract); false behaves like a server that does not. `sessionOnVerify`:
+ *  simulates an older server whose A6 still returned a session; the contract now returns none (B6-12) and the client
+ *  must ignore one if it comes. */
 export async function fakeApi(context: BrowserContext, base: string, opts: { sessionOnVerify?: boolean; sessionOnReset?: boolean } = {}) {
   /** The AI tutor's state: `busy` answers 429 with Retry-After. */
   const tutor = { busy: false, retryAfterSec: 30 }
@@ -55,7 +57,7 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
   }
   const byEmail = (email: string) => accounts.find((a) => a.email === email.toLowerCase())!
 
-  await context.route(`${base}/api/v1/**`, async (route: Route) => {
+  const handler = async (route: Route) => {
     if (net.down) return route.abort('internetdisconnected')
     const req = route.request()
     const path = new URL(req.url()).pathname.replace(/^\/api\/v1/, '')
@@ -185,9 +187,14 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
     }
     if (key === 'GET /me/settings') return send(200, { ...DEFAULT_SETTINGS, theme: 'dark' })
     return fail(404, 'NOT_FOUND', `No fake route for ${key}.`)
-  })
+  }
+  await context.route(`${base}/api/v1/**`, handler)
 
   return {
+    /** Serve another browser context (another device: its own storage, no session) from this same server. */
+    attach: (other: BrowserContext) => other.route(`${base}/api/v1/**`, handler),
+    /** Every session of this email ends (expired on the server). */
+    expireSessions: (email: string) => { const id = byEmail(email).id; for (const [t, a] of sessions) if (a === id) sessions.delete(t) },
     calls,
     tutor,
     net,

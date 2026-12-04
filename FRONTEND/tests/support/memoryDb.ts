@@ -19,6 +19,15 @@ export { uuid }
 
 type Account = StudentDTO & { passwordHash: string; salt: string }
 type Session = { token: string; studentId: string; expiresAt: string }
+export type FormalSessionRow = {
+  id: string; studentId: string; phase: 'pre' | 'post'; formId: string; formVersion?: string
+  status: 'authorized' | 'in_progress' | 'completed' | 'void'
+  authorizedAt: string; authorizedBy: string; validFrom: string; expiresAt: string; startedAt?: string; finishedAt?: string
+}
+export type FormalRecordRow = {
+  id: string; sessionId: string; studentId: string; taskId: string; submissionNo: number; submission: unknown; evaluation: unknown
+  scoreSatisfied: number; scoreApplicable: number; formVersion: string; clientRequestId?: string; provenance: unknown; receivedAt: string
+}
 
 const P = 'cforge:v2:'
 
@@ -106,6 +115,12 @@ export class MemoryDb {
     list.push(e)
     this.write(`s:${studentId}:evals`, list.slice(-60))
   }
+  // ---- formal assessment (kept apart from the events, like app.formal_assessment_*; a reset does not touch them)
+  formalSessions(): FormalSessionRow[] { return this.read<FormalSessionRow[]>('formal:sessions', []) }
+  saveFormalSessions(list: FormalSessionRow[]) { this.write('formal:sessions', list) }
+  formalRecords(): FormalRecordRow[] { return this.read<FormalRecordRow[]>('formal:records', []) }
+  addFormalRecord(r: FormalRecordRow) { this.write('formal:records', [...this.formalRecords(), r]) }
+
   /** Contract P5: earlier events are archived (kept, never shown again) and a reset record is written; earlier reset records stay. */
   resetProgress(studentId: string) {
     const events = this.events(studentId)

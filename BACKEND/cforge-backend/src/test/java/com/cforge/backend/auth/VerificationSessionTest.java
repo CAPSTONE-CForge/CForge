@@ -24,24 +24,23 @@ class VerificationSessionTest {
     private final AuthService auth = spy(new AuthService(db, json, tokens, verification, resets));
 
     @Test
-    void verifiedLinkReturnsNormalSessionForTokenOwner() {
+    void verifiedLinkAuthenticatesNobody() {
+        // B6-12: opening the link (for example on a phone) verifies the address only. No session is created or returned;
+        // the registering browser continues with its own session.
         UUID owner = UUID.randomUUID();
         var input = json.createObjectNode().put("token", "test-token");
         when(verification.verify(input)).thenReturn(owner);
         doReturn(json.createObjectNode().put("id", owner.toString()).put("emailVerified", true))
                 .when(auth).loadStudent(owner);
-        when(tokens.issue(eq(owner), any(UUID.class), any(Instant.class))).thenReturn("issued-jwt");
 
         var result = auth.verifyEmail(input);
 
         assertEquals("verified", result.path("status").asText());
-        assertEquals("issued-jwt", result.path("session").path("token").asText());
-        assertTrue(result.path("session").path("student").path("emailVerified").asBoolean());
-        assertEquals(owner.toString(), result.path("session").path("student").path("id").asText());
-        assertTrue(Instant.parse(result.path("session").path("expiresAt").asText()).isAfter(Instant.now()));
-        verify(db).update(eq("insert into app.sessions(id, student_id, expires_at) values (?,?,?)"),
-                any(UUID.class), eq(owner), any(Timestamp.class));
-        verify(tokens).issue(eq(owner), any(UUID.class), any(Instant.class));
+        assertTrue(result.path("session").isMissingNode());
+        assertEquals(1, result.size());
+        verify(db, never()).update(eq("insert into app.sessions(id, student_id, expires_at) values (?,?,?)"),
+                any(UUID.class), any(UUID.class), any(Timestamp.class));
+        verifyNoInteractions(tokens);
     }
 
     @ParameterizedTest

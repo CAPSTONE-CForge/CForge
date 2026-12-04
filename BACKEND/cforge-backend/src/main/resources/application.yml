@@ -35,6 +35,8 @@ cforge:
   verification:
     from: ${SMTP_FROM:}
     frontend-url: ${CFORGE_FRONTEND_URL:http://localhost:5173}
+    # test only (manual phone test of the isolated stack on a private Wi-Fi): plain http links to a private IPv4 address
+    allow-private-http: ${CFORGE_ALLOW_PRIVATE_HTTP_LINKS:false}
 
   ai:
     enabled: ${CFORGE_AI_ENABLED:false}

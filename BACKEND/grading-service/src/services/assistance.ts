@@ -1,5 +1,5 @@
 // How much assistance an attempt used, computed from the event log. Implemented identically by the
-// server in API mode (see API_CONTRACT.md → "Assistance").
+// server (see API_CONTRACT.md → "Assistance").
 import type { AssistancePayload, AssistHelp, ProgressEventDTO } from './api/types'
 
 export function computeAssistance(events: ProgressEventDTO[], activityId: string, activityKind: string): AssistancePayload {
