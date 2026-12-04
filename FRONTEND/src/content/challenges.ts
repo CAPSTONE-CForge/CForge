@@ -51,7 +51,10 @@ int nextTicket(int code) {
   { transfer: 'far', spec: { d: 'h', t: 'Longest Rising Streak', s: 'A fitness tracker receives one daily step count at a time and reports the longest run of rising days seen so far.', task: 'Write observe(value): it returns the length of the longest run of strictly rising values received so far (a single value is a run of 1). Use the given maxOf() helper. Whatever must be remembered between calls must survive them.', ...skills('1.5.lifetime', '1.5.init-before-use', '1.3.reuse-helpers'), ref: `
 // @given
 int maxOf(int a, int b) {
-    return a > b ? a : b;
+    if (a > b) {
+        return a;
+    }
+    return b;
 }
 
 int observe(int value) {
@@ -71,7 +74,10 @@ int observe(int value) {
 const IC2: C[] = [
   { transfer: 'near', spec: { d: 'h', t: 'Nearest to the Target', s: 'A dart scorer picks whichever of two throws landed nearer the bullseye and then adjusts that score directly.', task: 'Write nearest(a, b, target): it receives the addresses of two ints and returns the address of the one whose value is closer to target (the first on a tie), so that the caller can change that variable through the returned pointer.', ...skills('3.1.deref-write', '3.1.address-of', '1.4.return-not-print'), ref: `
 int distance(int x, int target) {
-    return x > target ? x - target : target - x;
+    if (x > target) {
+        return x - target;
+    }
+    return target - x;
 }
 
 int *nearest(int *a, int *b, int target) {
@@ -90,7 +96,7 @@ char *banner(char c, int n) {
     for (int i = 0; i < n; i++) s[i] = c;
     s[n] = 0;
     return s;
-}`, tests: ['char *b = banner(\'*\', 4);\nprintf("[%s]\\n", b);\nfree(b);', 'char *b = banner(\'-\', 0);\nprintf("[%s]\\n", b);\nfree(b);', 'char *b = banner(\'#\', 7);\nprintf("%s|%d\\n", b, (int)strlen(b));\nfree(b);'], checks: [{ ...must('malloc\\s*\\(', 'The banner must be built on the heap with malloc so it outlives the function.', 'M_DANGLING'), skills: ['3.3.alloc-size'] }] } },
+}`, tests: ['char *b = banner(\'*\', 4);\nprintf("[%s]\\n", b);\nfree(b);', 'char *b = banner(\'-\', 0);\nprintf("[%s]\\n", b);\nfree(b);', 'char *b = banner(\'#\', 7);\nint len = strlen(b);\nprintf("%s|%d\\n", b, len);\nfree(b);'], checks: [{ ...must('malloc\\s*\\(', 'The banner must be built on the heap with malloc so it outlives the function.', 'M_DANGLING'), skills: ['3.3.alloc-size'] }] } },
 ]
 
 const IC3: C[] = [
@@ -172,7 +178,9 @@ int totalQty(const Item *items, int n) {
 ${ITEM}int *lowStock(const Item *items, int n, int limit, int *count) {
     int k = 0;
     for (int i = 0; i < n; i++) if (items[i].qty < limit) k++;
-    int *ids = malloc((k > 0 ? k : 1) * sizeof(int));
+    int size = k;
+    if (size < 1) size = 1;
+    int *ids = malloc(size * sizeof(int));
     int j = 0;
     for (int i = 0; i < n; i++) if (items[i].qty < limit) ids[j++] = items[i].id;
     *count = k;

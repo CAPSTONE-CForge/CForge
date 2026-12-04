@@ -339,12 +339,14 @@ int main(void) {
         id: 'arr', title: 'Arrays travel as addresses', so: ['2.4'], intro: 'Choose whether the function changes an element, and compare sizeof inside and outside.', observe: 'The parameter is a pointer to nums[0]. Changes stay, and sizeof(a) inside is the pointer size (8).', predict: { q: 'Inside use(), what does sizeof(a) print: the size of the whole array, or something else? And does nums[0] change?', a: 'It prints 8, the size of a pointer, because an array parameter is a pointer to nums[0]. Since it is an address, a[0] = 0 changes the caller\'s array and main prints 0 6 7.' },
         controls: [{ key: 'w', label: 'function writes a[0]', type: 'toggle', def: true }],
         code: (v) => `${H}void use(int a[], int n) {
-    printf("inside: sizeof(a) = %d, n = %d\\n", (int)sizeof(a), n);
+    int size = sizeof(a);
+    printf("inside: sizeof(a) = %d, n = %d\\n", size, n);
 ${v.w ? '    a[0] = 0;\n' : ''}}
 
 int main(void) {
     int nums[3] = {5, 6, 7};
-    printf("outside: sizeof(nums) = %d\\n", (int)sizeof(nums));
+    int size = sizeof(nums);
+    printf("outside: sizeof(nums) = %d\\n", size);
     use(nums, 3);
     printf("%d %d %d\\n", nums[0], nums[1], nums[2]);
     return 0;
