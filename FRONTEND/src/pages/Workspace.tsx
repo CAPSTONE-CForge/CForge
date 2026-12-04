@@ -178,6 +178,17 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const [runPrediction, setRunPrediction] = useState('')
   const [predictedFor, setPredictedFor] = useState<string | null>(null)
   const [run, setRun] = useState<RunResult>()
+  // the code that produced `run`, and the failed runs of this visit (kept only while the page is open)
+  const [ran, setRan] = useState('')
+  const [failedRuns, setFailedRuns] = useState<{ run: RunResult; source: string; no: number }[]>([])
+  const runCount = useRef(0)
+  const [zoom, setZoom] = useState(1)
+  const record = (result: RunResult, source: string) => {
+    setRun(result)
+    setRan(source)
+    const no = ++runCount.current
+    if (result.compileErrors.length || result.runtimeError) setFailedRuns((list) => [...list, { run: result, source, no }].slice(-10))
+  }
   const [step, setStep] = useState(0)
   const [ev, setEv] = useState<EvaluationDTO | undefined>(() => getState().evaluations[a.id])
   const [decisions, setDecisions] = useState<Decision[]>([])
@@ -227,6 +238,20 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const sample = a.tests.find((t) => t.isSample && !t.hidden)
   const locked = isPredict && !vizOpen
   const answerRef = useRef<HTMLElement>(null)
+  // State B: the visualizer is open on a run with steps; the middle shows only the code
+  const stepping = tool === 'viz' && !predicting && !locked && a.kind !== 'build' && !!run?.snapshots.length
+  const steps = run?.snapshots.length ?? 0
+  useEffect(() => {
+    if (!stepping) return
+    const onKey = (e: KeyboardEvent) => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+      if (!d || e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest?.('input, textarea, select, [contenteditable="true"], [role=separator]')) return
+      e.preventDefault()
+      setStep((n) => Math.min(steps - 1, Math.max(0, n + d)))
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [stepping, steps])
   const [checkSlot, setCheckSlot] = useState<HTMLSpanElement | null>(null)
   const [answerNo, setAnswerNo] = useState(0) // remounts the pieces or memory boxes on Reset
   const [jump, setJump] = useState<{ line: number }>()
@@ -235,6 +260,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
       if (e.target !== document.body && !answerRef.current?.contains(e.target as Node)) return
+      if (answerRef.current?.dataset.stepping === 'true') return
       e.preventDefault()
       e.stopPropagation()
       answerRef.current?.querySelector<HTMLButtonElement>('[data-check]')?.click()
@@ -265,7 +291,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
     setErr('')
     openTool('viz')
     if (isPredict) {
-      if (vizOpen) setRun(runC(predictProgram))
+      if (vizOpen) record(runC(predictProgram), predictProgram)
     } else if (isCode && a.difficulty === 'easy' && !run) {
       setPredicting(true) // Easy tasks start with a prediction; the visualizer then confirms it
       return
@@ -274,7 +300,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   }
   const selectTool = (t: Tool | null) => (t === 'viz' ? visualize() : openTool(t))
   const runCode = (pred: string | null) => {
-    setRun(runC(assembleProgram(a.mode, code, sample?.main), { stdin: stdinText }))
+    record(runC(assembleProgram(a.mode, code, sample?.main), { stdin: stdinText }), code)
     setPredictedFor(pred)
     setPredicting(false)
     setStep(0)
@@ -305,7 +331,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         const title = TOAST[d.kind]
         if (title) toast(title, { description: d.reason })
       }
-      if (isCode) setRun(runC(assembleProgram(a.mode, code, sample?.main), { stdin: sample?.stdin }))
+      if (isCode) record(runC(assembleProgram(a.mode, code, sample?.main), { stdin: sample?.stdin }), code)
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       setErr(msg)
@@ -326,7 +352,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const openVisualizerEarly = async () => {
     if (!(await askConfirm('Open the visualizer before your prediction is correct? This attempt will then count as guided, not independent.'))) return
     await markVisualizerUsed(a.id)
-    setRun(runC(predictProgram))
+    record(runC(predictProgram), predictProgram)
     setStep(0)
   }
   const diagnostics = ev?.diagnostics ?? []
@@ -341,21 +367,29 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const task = <ProblemContent a={a} prereqs={prereqs} />
 
   const editorPanel = (
-    <section ref={answerRef} className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Code">
+    <section ref={answerRef} data-stepping={stepping} className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Code">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-        <span className="code text-xs text-ink-muted">{fileLabel}</span>
+        {stepping && snap ? (
+          <>
+            <span className={`text-sm font-medium ${snap.kind === 'error' ? 'text-error' : 'text-ink'}`} data-testid="exec-line">Line {snap.line}: {snap.kind === 'error' ? 'stops here' : 'executing'}</span>
+            <button type="button" className="btn btn-outline btn-sm ml-auto min-h-[44px]" onClick={() => openTool(null)}>Back to building</button>
+          </>
+        ) : <span className="code text-xs text-ink-muted">{fileLabel}</span>}
       </div>
-      <div className="min-h-[72px] flex-1 overflow-hidden">
+      {stepping && (a.kind === 'build' || a.kind === 'memory') && <div className="min-h-[240px] flex-1 overflow-hidden"><Editor value={ran} readOnly hlLine={snap?.kind === 'error' ? undefined : snap?.line} errLine={snap?.kind === 'error' ? snap.line : undefined} /></div>}
+      <div className={`min-h-[72px] flex-1 overflow-hidden ${stepping && (a.kind === 'memory') ? 'hidden' : ''}`}>
         {a.kind === 'build' ? (
           <div className="scroll-thin h-full overflow-auto p-4">{a.starter && <CodeBlock code={a.starter} lines className="mb-3" />}<p className="mb-3 text-sm">{a.build?.prompt}</p><TokenBuilder key={answerNo} actionSlot={checkSlot} tokens={a.build?.tokens ?? []} disabled={busy || readOnly} label="Check my skill" onSubmit={(tokens) => void send({ kind: 'build', tokens })} /></div>
         ) : a.kind === 'memory' ? (
           <div className="scroll-thin h-full overflow-auto p-4"><p className="mb-3 text-sm">{a.memory?.prompt}</p><MemoryBoxes key={answerNo} actionSlot={checkSlot} code={a.memory?.program} cells={a.memory?.cells ?? []} disabled={busy || readOnly} label="Check my skill" onSubmit={(cells) => void send({ kind: 'memory', cells })} /></div>
         ) : (
-          <Editor value={isTrace ? a.program ?? '' : code} onChange={isTrace || readOnly ? undefined : (v) => { setJump(undefined); setCode(v); saveDraft(a.id, v) }} readOnly={isTrace || readOnly} hlLine={snap?.line} errLine={jump?.line ?? diagnostics.find((d) => d.location === 'student' && d.severity !== 'warning')?.line} jump={jump} />
+          <Editor value={stepping ? ran : isTrace ? a.program ?? '' : code} onChange={stepping || isTrace || readOnly ? undefined : (v) => { setJump(undefined); setCode(v); saveDraft(a.id, v) }} readOnly={stepping || isTrace || readOnly}
+            hlLine={stepping && snap?.kind !== 'error' ? snap?.line : undefined}
+            errLine={stepping ? (snap?.kind === 'error' ? snap.line : undefined) : jump?.line ?? diagnostics.find((d) => d.location === 'student' && d.severity !== 'warning')?.line} jump={jump} />
         )}
       </div>
-      {isCode && !readOnly && <p className="shrink-0 border-t border-line px-3 py-1.5 text-xs text-ink-muted">Tab indents. To move on with the keyboard, press Esc, then Tab.</p>}
-      {isTrace && (
+      {isCode && !readOnly && !stepping && <p className="shrink-0 border-t border-line px-3 py-1.5 text-xs text-ink-muted">Tab indents. To move on with the keyboard, press Esc, then Tab.</p>}
+      {isTrace && !stepping && (
         <div className="shrink-0 border-t border-line p-3">
           <label className="label" htmlFor="pred">Your predicted output (one line per printed line)</label>
           <textarea id="pred" value={prediction} onChange={(e) => setPrediction(e.target.value)} rows={2} className="input code mt-1" spellCheck={false} placeholder="One line per printed line" disabled={readOnly} />
@@ -367,7 +401,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
           )}
         </div>
       )}
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-3 py-2" data-testid="answer-footer">
+      <div className={`shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-3 py-2 ${stepping ? 'hidden' : 'flex'}`} data-testid="answer-footer">
         {checkBtn}
         <span ref={setCheckSlot} className="contents" />
         {!readOnly && (
@@ -388,6 +422,28 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   if (ev) badges.feedback = ev.passed ? { text: 'OK', label: 'passed' } : failed ? { text: String(failed), label: `${failed} not passed` } : { text: '!', label: 'not yet' }
   if (errorCount) badges.errors = { text: String(errorCount), label: `${errorCount} to look at` }
 
+  const replayRun = (f: { run: RunResult; source: string }) => {
+    setPredicting(false)
+    setRun(f.run)
+    setRan(f.source)
+    setStep(Math.max(0, f.run.snapshots.length - 1))
+    openTool('viz')
+  }
+  const runHistory = failedRuns.length > 0 && (
+    <div className="space-y-2">
+      <h3 className="label">Errors from your runs</h3>
+      {[...failedRuns].reverse().map((f) => {
+        const e = f.run.compileErrors[0] ?? f.run.runtimeError!
+        return (
+          <div key={f.no} className={`${msg} border-error bg-error-soft text-error`}>
+            Run {f.no}, line {e.line}: {e.msg}
+            {f.run.snapshots.length > 0 && <button type="button" className="btn btn-outline btn-sm mt-2 block min-h-[44px] font-sans" onClick={() => replayRun(f)}>Replay that run</button>}
+          </div>
+        )
+      })}
+    </div>
+  )
+
   const vizBody = predicting ? (
     <div className="space-y-2" data-testid="predict-first">
       <label className="label" htmlFor="runpred">Before you run: what will {a.mode === 'function' ? 'the sample test' : 'the program'} print?</label>
@@ -401,8 +457,41 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
     </div>
   ) : a.kind === 'build' ? (
     <Notice tone="slate">Step-by-step runs are not available for Build a construction activities.</Notice>
-  ) : run && run.snapshots.length ? (
-    <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard && !verifying} activityId={a.id} narration={a.difficulty === 'medium' ? 'short' : 'detailed'} />
+  ) : run && run.snapshots.length && snap ? (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <span className="font-medium">Step {Math.min(step, steps - 1) + 1} · line {snap.line}</span>
+        <button type="button" className="btn btn-outline ml-auto w-11 px-0" aria-label="Zoom out" title="Zoom out" disabled={zoom <= 0.8} onClick={() => setZoom((z) => Math.round((z - 0.2) * 10) / 10)}>-</button>
+        <button type="button" className="btn btn-outline w-11 px-0" aria-label="Zoom in" title="Zoom in" disabled={zoom >= 1.4} onClick={() => setZoom((z) => Math.round((z + 0.2) * 10) / 10)}>+</button>
+      </div>
+      <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard && !verifying} activityId={a.id} narration={a.difficulty === 'medium' ? 'short' : 'detailed'} flow callMarks heap={run.snapshots.some((x) => x.heap.length > 0)}
+        render={(p) => (
+          <>
+            <div className="flex flex-wrap items-start gap-3">
+              <div className="min-w-[230px] flex-[3] space-y-3" style={{ zoom }}>{p.memory}</div>
+              <div className="min-w-[200px] flex-[2]"><h3 className="label mb-1">What’s happening</h3>{p.narration}</div>
+            </div>
+            {p.controls}
+            {p.slider}
+          </>
+        )} />
+      {runHistory}
+      <div>
+        <h3 className="label mb-1">Timeline</h3>
+        <ol className="scroll-thin flex overflow-x-auto" aria-label="Timeline">
+          {run.snapshots.map((x, i) => {
+            const state = x.kind === 'error' ? 'error' : i === step ? 'current' : i < step ? 'done' : 'ahead'
+            return (
+              <li key={i}>
+                <button type="button" className="flex h-11 w-7 items-center justify-center rounded" aria-current={i === step ? 'step' : undefined} aria-label={`Step ${i + 1}, line ${x.line}${state === 'ahead' ? '' : `, ${state}`}`} title={`Step ${i + 1}, line ${x.line}`} onClick={() => setStep(i)}>
+                  <span aria-hidden className={`block rounded-full border-2 ${i === step ? 'h-4 w-4' : 'h-3 w-3'} ${state === 'error' ? 'border-error bg-error' : state === 'current' ? 'border-warn bg-warn' : state === 'done' ? 'border-ok bg-ok' : 'border-line-strong'}`} />
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+      </div>
+    </div>
   ) : run && runErrors.length ? (
     <Notice tone="rose" title="Did not compile">Fix the compile error to visualize execution. Errors explains where.</Notice>
   ) : (
@@ -415,6 +504,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       {run?.runtimeError && <div className={`${msg} border-error bg-error-soft text-error`}>runtime error (line {run.runtimeError.line}): {run.runtimeError.msg}</div>}
       {diagnostics.map((d, i) => <div key={i} className={`${msg} ${d.severity === 'warning' ? 'border-warn bg-warn-soft text-warn' : 'border-error bg-error-soft text-error'}`}>{d.severity} ({where(d)}): {d.message}</div>)}
       {!errorCount && <div className="text-ink-muted">No compiler or runtime messages.</div>}
+      {runHistory}
     </div>
   )
 
@@ -445,7 +535,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3 text-sm">
         {err && <Notice tone="rose" title="Could not check your work">{err}</Notice>}
         {tutorSeen && <div hidden={tool !== 'tutor'}><Tutor a={a} snap={snap} readOnly={readOnly} autoHint={slipHere} verifying={verifying} /></div>}
-        {tool === 'viz' && <div className="flex min-h-full flex-col [&>*]:flex-1">{vizBody}</div>}
+        {tool === 'viz' && vizBody}
         {tool === 'feedback' && (ev ? (
           <div className="space-y-3">
             <Notice tone={ev.passed ? 'emerald' : 'amber'}><b data-testid="feedback-banner">{feedbackHead(a, ev)}</b></Notice>
@@ -477,7 +567,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const inlineProblem = desk && xl && !folded
   const pw = Math.min(Math.max(problemW, 220), 480)
   const RAIL = 72 + SPLIT
-  const rw = Math.max(320, Math.min(rightW ?? Math.round(W * 0.38), W - (inlineProblem ? pw + SPLIT : 0) - SPLIT - RAIL - 360))
+  const rw = Math.max(320, Math.min(rightW ?? Math.round(W * (stepping ? 0.52 : 0.38)), W - (inlineProblem ? pw + SPLIT : 0) - SPLIT - RAIL - 360))
   const cols = [xl && (folded ? `36px ${SPLIT}px` : `${pw}px ${SPLIT}px`), 'minmax(0,1fr)', tool && `${SPLIT}px ${rw}px`, `${SPLIT}px 72px`].filter(Boolean).join(' ')
 
   const hintsText = verifying && hintMax === 0 ? 'No hints' : `${Math.max(0, hintMax - opened)} hint${Math.max(0, hintMax - opened) === 1 ? '' : 's'} left`

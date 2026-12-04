@@ -122,7 +122,7 @@ export default function Editor({ value, onChange, readOnly, hlLine, errLine, jum
       },
       write: ({ top, height }) => { m.style.transform = `translateY(${top}px)`; m.style.height = `${height}px`; m.style.opacity = '1' },
     })
-  }, [hlLine, errLine, value])
+  }, [hlLine, errLine, value, readOnly]) // readOnly: the view is rebuilt, so mark it again
   useEffect(() => {
     const v = view.current
     if (v && jump && jump.line <= v.state.doc.lines) v.dispatch({ effects: EditorView.scrollIntoView(v.state.doc.line(jump.line).from, { y: 'center' }) })

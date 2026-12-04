@@ -50,7 +50,7 @@ test('values, calls, returns and pointers animate as the program runs', async ({
 
   // the call pushes square()'s frame onto the stack, and its parameter arrives
   await stepTo(page, /main\(\) calls square\(\)/)
-  await expect(memory.locator('[data-card].cf-frame-in', { hasText: 'square()' })).toHaveCount(1)
+  await expect(memory.locator('[data-card].cf-frame-in', { hasText: 'new frame pushed' })).toContainText('square()')
   await expect(memory.locator('.cf-var-in', { hasText: 'param' })).toHaveCount(1)
 
   // return r: the returned value pops up in the frame header

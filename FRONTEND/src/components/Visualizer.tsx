@@ -256,7 +256,7 @@ function Arrows({ root, dep }: { root: React.RefObject<HTMLDivElement | null>; d
 }
 
 /** `prev`: the step before this one, so the view can animate what changed (values, frames that returned, freed blocks). */
-export function MemoryView({ snap, prev, heap = true }: { snap: Snapshot; prev?: Snapshot; heap?: boolean }) {
+export function MemoryView({ snap, prev, heap = true, callMarks }: { snap: Snapshot; prev?: Snapshot; heap?: boolean; /** say which frame is new and what a waiting frame is calling */ callMarks?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
   const prevVals = prev ? valuesOf(prev) : undefined
   // frames that returned on the way to this step fold away (shown once, then removed)
@@ -281,7 +281,7 @@ export function MemoryView({ snap, prev, heap = true }: { snap: Snapshot; prev?:
               <div key={f.id} data-card className={`cf-frame-in rounded-md border bg-surface p-2.5 ${active ? 'border-line-strong shadow-[-3px_0_0_var(--accent)]' : 'border-line'}`} data-testid={active ? 'active-frame' : undefined}>
                 <div className="mb-2 flex items-baseline justify-between gap-2">
                   <span className="code text-[13px] font-medium">{f.fn}()</span>
-                  <span className="text-xs text-ink-faint">{active ? 'running' : 'waiting'}{f.retVal !== undefined && <> · <span key={f.retVal} className="cf-pop font-medium text-accent">returns {f.retVal}</span></>}</span>
+                  <span className="text-xs text-ink-faint">{callMarks && prev && !prev.frames.some((g) => g.id === f.id) && <>new frame pushed · </>}{active ? 'running' : callMarks ? `calling ${snap.frames[i + 1].fn}()` : 'waiting'}{f.retVal !== undefined && <> · <span key={f.retVal} className="cf-pop font-medium text-accent">returns {f.retVal}</span></>}</span>
                 </div>
                 {f.vars.length === 0 ? <div className="text-sm italic text-ink-faint">no variables yet</div> : <div className="space-y-2">{f.vars.map((v, k) => <Cell key={v.addr + v.name} v={v} delay={v.isParam ? 120 + k * 140 : 0} />)}</div>}
               </div>
@@ -347,7 +347,7 @@ function IconButton({ label, icon, onClick, disabled }: { label: string; icon: I
  *  steps viewed and playback are counted (defaults to the activity; laboratories pass their own, D29). `narration`: the
  *  voice-over reads the detailed explanation (Easy, laboratories) or the short one (Medium, D8); the written explanation
  *  on screen is always the detailed one. */
-export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render, activityId, statsKey, narration = 'detailed' }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode; activityId?: string; statsKey?: string; narration?: 'detailed' | 'short' }) {
+export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render, activityId, statsKey, narration = 'detailed', callMarks }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode; activityId?: string; statsKey?: string; narration?: 'detailed' | 'short'; callMarks?: boolean }) {
   const stats = statsKey ?? activityId
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
@@ -530,11 +530,11 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
     <>
       {truncated && <div className="text-sm text-warn">Only the first {snaps.length} steps are recorded for display.</div>}
       {voiceFailed && <div role="status" data-testid="voice-failed" className="text-sm text-warn">The voice-over stopped because the browser could not read this step aloud. The explanation is on screen; press Play to try again.</div>}
-      <div className={flow ? '' : 'scroll-thin min-h-[15rem] flex-1 overflow-auto pr-1'}><MemoryView snap={snap} prev={step > 0 ? snaps[Math.min(step, snaps.length - 1) - 1] : undefined} heap={heap} /></div>
-      <div>
+      <div className={flow ? '' : 'scroll-thin min-h-[15rem] flex-1 overflow-auto pr-1'}><MemoryView snap={snap} prev={step > 0 ? snaps[Math.min(step, snaps.length - 1) - 1] : undefined} heap={heap} callMarks={callMarks} /></div>
+      {!callMarks && <div>
         <div className="mb-1 text-sm font-medium text-ink-muted">Console output</div>
         <pre className={`code scroll-thin rounded-md border border-line bg-sunken p-2 text-[13px] ${flow ? 'whitespace-pre-wrap' : 'max-h-28 overflow-auto'}`}>{snap.out ? <ConsoleText out={snap.out} before={step > 0 ? snaps[Math.min(step, snaps.length - 1) - 1]?.out ?? '' : ''} step={snap.step} /> : <span className="text-ink-faint">(nothing printed yet)</span>}</pre>
-      </div>
+      </div>}
     </>
   )
   if (render) return <>{render({ controls: controlsEl, slider: sliderEl, narration: narrEl, memory: memoryEl })}</>
