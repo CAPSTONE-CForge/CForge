@@ -147,7 +147,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
       <div aria-hidden className="auth-grid absolute inset-0 -z-10" />
       <header className="mx-auto flex h-14 max-w-[1200px] items-center justify-between px-4 sm:px-6">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-accent font-semibold text-accent-ink" aria-hidden>C</span>
+          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" aria-hidden width={32} height={32} className="h-8 w-8 max-w-none shrink-0 object-contain" />
           <span className="text-lg font-semibold">CForge</span>
         </div>
       </header>
