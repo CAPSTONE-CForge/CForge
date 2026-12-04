@@ -13,7 +13,6 @@ import { Icon, Mark } from '../components/icons'
 import { CodeBlock, DiffBadge, Link, Notice, Pill, Tip, navigate } from '../components/primitives'
 import { Visualizer } from '../components/Visualizer'
 import { HeaderActions } from '../components/HeaderActions'
-import { Timeline } from '../components/Timeline'
 import { ToolRail, type Tool } from '../components/ToolRail'
 import { Tutor } from '../components/Tutor'
 import { MemoryBoxes, TokenBuilder } from '../components/DiagItems'
@@ -470,10 +469,6 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
             <div><h3 className="label mb-1">What’s happening</h3>{p.narration}</div>
           </>
         )} />
-      <div>
-        <h3 className="label mb-1">Timeline</h3>
-        <Timeline snaps={run.snapshots} step={step} setStep={setStep} />
-      </div>
     </div>
   ) : run && runErrors.length ? (
     <Notice tone="rose" title="Did not compile">Fix the compile error to visualize execution. Errors explains where.</Notice>
