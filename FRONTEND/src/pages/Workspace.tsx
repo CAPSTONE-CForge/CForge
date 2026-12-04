@@ -538,7 +538,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         {tool === 'viz' && vizBody}
         {tool === 'feedback' && (ev ? (
           <div className="space-y-3">
-            <Notice tone={ev.passed ? 'emerald' : 'amber'}><b data-testid="feedback-banner">{feedbackHead(a, ev)}</b></Notice>
+            <Notice tone={ev.passed ? 'emerald' : 'amber'}><b data-testid="feedback-banner" role="status">{feedbackHead(a, ev)}</b></Notice>
             <Feedback a={a} ev={ev} decisions={decisions} remOpened={remOpened} skillLabel={skillLabel} onTryAgain={tryAgain} onHint={askHint} />
             {diagnostics.length > 0 && (
               <div className="space-y-2" data-testid="feedback-diagnostics">
@@ -573,7 +573,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const hintsText = verifying && hintMax === 0 ? 'No hints' : `${Math.max(0, hintMax - opened)} hint${Math.max(0, hintMax - opened) === 1 ? '' : 's'} left`
 
   return (
-    <div className={`flex flex-col gap-3 ${desk ? 'h-[calc(100dvh-6.5rem)] min-h-[520px]' : ''}`}>
+    <div className={`cf-activity flex flex-col gap-3 ${desk ? 'h-[calc(100dvh-6.5rem)] min-h-[520px]' : ''}`}>
       {/* top bar: where I am, what this is, how this try counts. Deliberately no score. */}
       <div className="cf-panel flex shrink-0 flex-col gap-1.5 px-4 py-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-6" data-testid="skill-bar">
         <div className="min-w-0">
@@ -584,7 +584,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
           <DiffBadge d={a.difficulty} />
           {a.challenge && <Pill tone="violet">Integrated challenge {a.challenge.category} · {a.challenge.transfer} transfer</Pill>}
           {access.context && access.context !== 'practice' && <Pill tone="amber">{access.context === 'remediation' ? (checking ? 'Reinforcement check · no help' : 'Reinforcement') : access.context === 'resume' ? 'Resumed challenge' : access.context === 'integration' ? 'Integration practice' : `Verification · try ${verificationTries(model, a.id) + 1} of ${model.thresholds.verificationMaxSubmissions}`}</Pill>}
-          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-line-strong py-0.5 pl-3 pr-1">
+          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-line-strong py-0.5 pl-3 pr-1">
             {!a.challenge && <><StatusPill status={rec.status} /><span aria-hidden>·</span></>}
             <span data-testid="hints-remaining">{hintsText}</span>
             <span aria-hidden>·</span>

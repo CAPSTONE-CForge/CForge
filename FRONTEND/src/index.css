@@ -116,3 +116,9 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font-san
 .auth-in { animation: auth-in 300ms ease-out both; }
 .auth-out { animation: auth-out 300ms ease-out both; }
 .auth-flash::after { content: ''; position: absolute; inset: 0; background: var(--accent); opacity: 0; pointer-events: none; animation: auth-flash 800ms ease-out; }
+
+/* the activity page: every target is at least 44px, with a mouse as well as on touch */
+.cf-activity :is(button, a, select, input[type="range"]) { min-height: 44px; }
+.cf-activity :is(button, select) { min-width: 44px; }
+.cf-activity a { display: inline-flex; align-items: center; }
+.cf-activity a.block { display: flex; }

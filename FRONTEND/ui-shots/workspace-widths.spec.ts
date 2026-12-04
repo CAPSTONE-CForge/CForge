@@ -13,13 +13,10 @@ test('workspace widths', async ({ page }) => {
     await page.waitForTimeout(400)
     const m = await page.evaluate(() => {
       const r = (sel: string) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return b.width ? `${Math.round(b.left)}+${Math.round(b.width)}x${Math.round(b.height)} @y${Math.round(b.top)}` : 'hidden' }
-      const run = document.querySelector('button:has(svg) + button[data-testid=check-skill], [data-testid=check-skill]')!.getBoundingClientRect()
-      const runBtn = [...document.querySelectorAll('button')].find((b) => /Run & Visualize/.test(b.textContent ?? ''))!.getBoundingClientRect()
       return {
         overflow: document.documentElement.scrollWidth - innerWidth,
-        sidebar: r('aside.fixed'), problem: r('aside[aria-label=Problem]'), editor: r('.cm-editor'), editorPanel: r('section[aria-label=Code]'),
+        sidebar: r('aside.fixed'), problem: r('aside[aria-label=Task]'), editor: r('.cm-editor'), editorPanel: r('section[aria-label=Code]'),
         visualizer: r('section[aria-label^="Memory visualizer"]'), panel: r('section[aria-label^="Skill feedback"]'),
-        checkWrapsBelowRun: Math.round(run.top) > Math.round(runBtn.top),
       }
     })
     console.log('W', w, JSON.stringify(m))

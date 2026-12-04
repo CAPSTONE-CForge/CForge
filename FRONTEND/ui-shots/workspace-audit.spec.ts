@@ -17,7 +17,7 @@ const PICK: Record<string, string[]> = {
 async function measure(page: Page) {
   return page.evaluate(() => {
     const r = (sel: string) => { const e = document.querySelector(sel); if (!e) return null; const b = e.getBoundingClientRect(); return b.width ? { top: Math.round(b.top), bottom: Math.round(b.bottom) } : null }
-    const dock = r('section[aria-label^="Skill feedback"]')
+    const dock = r('section[aria-label="Skill feedback"]')
     const check = r('[data-testid=check-skill]')
     const marks = r('[data-testid=trace-marks]')
     const scrollers = [...document.querySelectorAll('*')].filter((e) => { const s = getComputedStyle(e); return /(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 4 && e.getBoundingClientRect().width > 0 }).map((e) => (e.getAttribute('aria-label') || e.className.toString().split(' ')[0] || e.tagName).slice(0, 24))
@@ -45,16 +45,14 @@ test('workspace audit', async ({ page }) => {
       await page.goto(`/#/activity/${id}`)
       await expect(page.getByTestId('skill-bar')).toBeVisible()
       await page.evaluate(() => document.documentElement.classList.add('dark'))
-      if (s.w < 1024) await page.getByRole('tab', { name: 'Code' }).click()
       await shot('1-before')
       // a wrong try, through the UI
       if (kind === 'trace') { await page.getByLabel(/Your predicted output/).fill('x'); await page.getByTestId('check-skill').click() }
       else if (kind === 'code' || kind === 'fix') await page.getByTestId('check-skill').click()
-      else if (kind === 'build') { await page.getByRole('group', { name: 'Available pieces' }).getByRole('button').first().click(); await page.getByRole('button', { name: 'Check My Skill' }).click() }
-      else { for (const c of a.memory!.cells) await page.getByLabel(new RegExp(`^value of ${c.name.replace(/[*[\]().]/g, '\\$&')} `)).fill('0'); await page.getByRole('button', { name: 'Check My Skill' }).click() }
+      else if (kind === 'build') { await page.getByRole('group', { name: 'Available pieces' }).getByRole('button').first().click(); await page.getByRole('button', { name: 'Check my skill' }).click() }
+      else { for (const c of a.memory!.cells) await page.getByLabel(new RegExp(`^value of ${c.name.replace(/[*[\]().]/g, '\\$&')} `)).fill('0'); await page.getByRole('button', { name: 'Check my skill' }).click() }
       await expect(page.getByTestId('inline-result')).toContainText(/Not yet/)
       await shot('2-wrong')
-      if (s.w < 1024) await page.getByRole('tab', { name: 'Code' }).click() // the answer lives on the Code tab
       if (kind === 'build') await page.getByRole('button', { name: /^Remove / }).first().click() // clear the wrong piece first
       await solveCurrent(page)
       await shot('3-right')
