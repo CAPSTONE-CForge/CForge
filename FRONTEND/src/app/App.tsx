@@ -255,7 +255,8 @@ function Shell() {
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
-      <div className={open ? 'lg:pl-60' : 'lg:pl-16'}>
+      {/* activity pages fill the window on desktop: whatever sits above <main> takes its height and the page takes the rest */}
+      <div className={`${open ? 'lg:pl-60' : 'lg:pl-16'} ${wide ? 'lg:flex lg:h-dvh lg:flex-col' : ''}`}>
         {/* the activity page has its own header card: here only the phone menu button and a reinforcement notice remain */}
         <header className={`sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-surface px-4 py-2 ${wide && !rem ? 'lg:hidden' : ''}`}>
           <button className="btn btn-ghost btn-sm w-10 px-0 lg:hidden" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Icon name="menu" size={20} /></button>
@@ -278,7 +279,7 @@ function Shell() {
         </header>
         <ConnectionBar />
         <ConfirmHost />
-        <main id="main" className={`mx-auto p-4 ${wide ? 'max-w-[1800px]' : 'max-w-[1200px]'} sm:p-6`} style={wide ? { paddingBottom: 'var(--panel-space, 1.5rem)' } : undefined}>
+        <main id="main" className={`mx-auto p-4 ${wide ? 'max-w-[1800px] lg:flex lg:min-h-0 lg:w-full lg:flex-1 lg:flex-col lg:overflow-auto' : 'max-w-[1200px]'} sm:p-6`} style={wide ? { paddingBottom: 'var(--panel-space, 1.5rem)' } : undefined}>
           {parts.length > 0 && !wide && <Crumbs parts={parts} />}
           <Suspense fallback={<div className="space-y-3" role="status" aria-label="Loading page"><div className="h-10 w-1/3 animate-pulse rounded bg-sunken" /><div className="h-64 animate-pulse rounded-lg bg-sunken" /></div>}>{page}</Suspense>
         </main>

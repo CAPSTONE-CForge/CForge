@@ -549,7 +549,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const cols = [xl && (folded ? `36px ${SPLIT}px` : `${pw}px ${SPLIT}px`), 'minmax(0,1fr)', tool && `${SPLIT}px ${rw}px`, `${SPLIT}px 72px`].filter(Boolean).join(' ')
 
   return (
-    <div className={`cf-activity flex flex-col gap-3 ${desk ? 'h-[calc(100dvh-6.5rem)] min-h-[520px]' : ''}`}>
+    <div className={`cf-activity flex flex-col gap-3 ${desk ? 'min-h-[520px] flex-1' : ''}`}>
       {/* top bar: where I am and what this is. Deliberately no score. */}
       <div className="cf-panel flex shrink-0 flex-col gap-1.5 px-4 py-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-6" data-testid="skill-bar">
         <div className="min-w-0">
