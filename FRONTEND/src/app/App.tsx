@@ -69,7 +69,18 @@ function Screen() {
   const error = useApp((s) => s.error)
   const formal = useApp((s) => s.formal)
   const route = useRoute()
-  const loading = <div className="flex min-h-screen items-center justify-center text-sm text-ink-muted" role="status">Loading CForge…</div>
+  // a skeleton of the app shell: sidebar, page title, cards
+  const bar = 'animate-pulse rounded-lg bg-sunken motion-reduce:animate-none'
+  const loading = (
+    <div className="flex min-h-screen gap-6 p-4" role="status" aria-label="Loading CForge">
+      <div className={`hidden w-56 shrink-0 md:block ${bar}`} />
+      <div className="min-w-0 flex-1 space-y-4">
+        <div className={`h-10 w-1/3 ${bar}`} />
+        <div className="grid gap-4 sm:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className={`h-28 ${bar}`} />)}</div>
+        <div className={`h-64 ${bar}`} />
+      </div>
+    </div>
+  )
   if (TokenPreview && window.location.hash === '#/tokens') return <Suspense fallback={null}><TokenPreview /></Suspense>
   if (phase === 'booting') return loading
   if (phase === 'error') return <div className="mx-auto mt-20 max-w-lg p-4"><Notice tone="rose" title="CForge could not start">{error} Reload the page; if it keeps happening, check your connection and try again.</Notice></div>
