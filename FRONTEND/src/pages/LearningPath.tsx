@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useApp } from '../state/store'
 import { learningPath, recommend } from '../adaptive'
 import type { ObjectiveId } from '../services/api/types'
-import { DiffBadge, Link, fmtTime } from '../components/primitives'
+import { DiffBadge, Link, Tip, fmtTime, navigate } from '../components/primitives'
 import { Icon } from '../components/icons'
 import { PageHeader, Panel, STATUS_VAR, StatusPill } from '../components/ui'
 
@@ -17,6 +17,7 @@ export default function LearningPathPage() {
   const path = learningPath(model, content)
   const rec = recommend(model, content)
   const [view, setView] = useState<'map' | 'list'>('map')
+  // the skill whose connector lines are drawn: the hovered or focused one, else the recommended one
   const [picked, setPicked] = useState<ObjectiveId | null>(null)
   const [allDecisions, setAllDecisions] = useState(false)
   const selected: ObjectiveId = picked ?? rec.objective ?? content.sequence[0]
@@ -24,7 +25,6 @@ export default function LearningPathPage() {
   const [focusSo, setFocusSo] = useState<ObjectiveId | null>(null)
   const cols = catalog.modules.map((m) => content.sequence.filter((x) => content.objectives[x].module === m.id))
   const focusNode = (so: ObjectiveId) => { setFocusSo(so); requestAnimationFrame(() => mapRef.current?.querySelector<HTMLElement>(`[data-node="${so}"]`)?.focus()) }
-  const headingRef = useRef<HTMLHeadingElement>(null)
   const onNodeKey = (e: React.KeyboardEvent, x: ObjectiveId) => {
     const c = cols.findIndex((col) => col.includes(x)); const r = cols[c].indexOf(x)
     const go = (nc: number, nr: number) => { e.preventDefault(); if (cols[nc]) focusNode(cols[nc][Math.min(nr, cols[nc].length - 1)]) }
@@ -32,8 +32,9 @@ export default function LearningPathPage() {
     else if (e.key === 'ArrowUp' && r > 0) go(c, r - 1)
     else if (e.key === 'ArrowRight') go(c + 1, r)
     else if (e.key === 'ArrowLeft') go(c - 1, r)
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPicked(x); setFocusSo(x); requestAnimationFrame(() => headingRef.current?.focus()) }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(x) }
   }
+  const open = (x: ObjectiveId) => { if (entry(x).unlocked) navigate(`/so/${x}`) }
   const entry = (so: ObjectiveId) => path.find((p) => p.objective === so)!
   const needs = content.objectives[selected].prereqs as ObjectiveId[]
   const opens = content.sequence.filter((o) => (content.objectives[o].prereqs as ObjectiveId[]).includes(selected))
@@ -59,7 +60,17 @@ export default function LearningPathPage() {
         const ax = (sameCol ? a.right : a.right) - b.left, ay = a.top + a.height / 2 - b.top
         const cx = (sameCol ? c.right : c.left) - b.left, cy = c.top + c.height / 2 - b.top
         const bend = sameCol ? 28 : Math.max(24, Math.abs(cx - ax) / 2)
-        out.push({ d: `M${ax},${ay} C${ax + bend},${ay} ${sameCol ? cx + bend : cx - bend},${cy} ${cx},${cy}`, related: kind })
+        const ca = cols.findIndex((col) => col.includes(from as ObjectiveId)), cc = cols.findIndex((col) => col.includes(to as ObjectiveId))
+        if (cc - ca < 2) {
+          out.push({ d: `M${ax},${ay} C${ax + bend},${ay} ${sameCol ? cx + bend : cx - bend},${cy} ${cx},${cy}`, related: kind })
+          return
+        }
+        // a line that skips a stage crosses it through the space between two of its cards, never over one
+        const mid = cols[ca + 1].map((x) => rect(x)!)
+        const gaps = [mid[0].top - 5, ...mid.slice(1).map((r, i) => (mid[i].bottom + r.top) / 2), mid[mid.length - 1].bottom + 5].map((y) => y - b.top)
+        const gy = gaps.reduce((best, y) => (Math.abs(y - (ay + cy) / 2) < Math.abs(best - (ay + cy) / 2) ? y : best))
+        const left = mid[0].left - b.left, right = mid[0].right - b.left
+        out.push({ d: `M${ax},${ay} C${left},${ay} ${ax},${gy} ${left},${gy} L${right},${gy} C${cx},${gy} ${right},${cy} ${cx},${cy}`, related: kind })
       }
       needs.forEach((p) => link(p, selected, 'needs'))
       opens.forEach((o) => link(selected, o, 'opens'))
@@ -70,9 +81,6 @@ export default function LearningPathPage() {
     ro.observe(box)
     return () => ro.disconnect()
   }, [view, selected, needs.join(), opens.join()]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const sel = entry(selected)
-  const so = content.objectives[selected]
 
   return (
     <div className="space-y-8">
@@ -98,9 +106,9 @@ export default function LearningPathPage() {
       </section>
 
       {/* map: stages left to right, one node per objective; lines show what the selected objective needs and opens */}
-      <div className={view === 'map' ? 'hidden lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6' : 'hidden'}>
+      <div className={view === 'map' ? 'hidden lg:block' : 'hidden'}>
         <div ref={mapRef} className="relative">
-          <p id="map-hint" className="mb-3 px-1 text-sm text-ink-muted">Use arrow keys to move between skills. Press Enter to see its details.</p>
+          <p id="map-hint" className="mb-3 px-1 text-sm text-ink-muted">Use arrow keys to move between skills. Press Enter to open one.</p>
           <div className="grid grid-cols-3 gap-x-10">
             {catalog.modules.map((m) => (
               <section key={m.id} aria-label={`Stage ${m.stage}: ${m.title}`}>
@@ -110,24 +118,28 @@ export default function LearningPathPage() {
                     const p = entry(x)
                     return (
                       <li key={x}>
-                        <button
-                          data-node={x}
-                          aria-pressed={selected === x}
-                          aria-describedby="map-hint"
-                          tabIndex={x === (focusSo ?? selected) ? 0 : -1}
-                          onFocus={() => setFocusSo(x)}
-                          onKeyDown={(e) => onNodeKey(e, x)}
-                          onClick={() => setPicked(x)}
-                          className={`cf-panel block w-full px-3 py-2 text-left transition-opacity hover:border-line-strong ${selected === x ? '!border-accent' : related.has(x) ? '!border-line-strong' : ''}`}
-                          style={{ boxShadow: `inset 4px 0 0 ${STATUS_VAR[p.status]}, var(--shadow-rest), var(--edge-light)` }}
-                        >
-                          <span className="flex items-start gap-2 text-sm leading-snug">
-                            <span className="code shrink-0 text-ink-muted">{x}</span>
-                            <span className="min-w-0 flex-1 font-medium">{content.objectives[x].title}</span>
-                            {!p.unlocked && <Icon name="lock" size={14} className="mt-0.5 shrink-0 text-ink-muted" />}
-                          </span>
-                          <span className="mt-1.5 block"><StatusPill status={p.status} /></span>
-                        </button>
+                        <Tip label={p.reason} off={p.unlocked}>
+                          <button
+                            data-node={x}
+                            aria-disabled={!p.unlocked || undefined}
+                            aria-describedby={p.unlocked ? 'map-hint' : `lock-${x} map-hint`}
+                            tabIndex={x === (focusSo ?? selected) ? 0 : -1}
+                            onFocus={() => { setFocusSo(x); setPicked(x) }}
+                            onMouseEnter={() => setPicked(x)}
+                            onKeyDown={(e) => onNodeKey(e, x)}
+                            onClick={() => open(x)}
+                            className={`cf-panel block w-full px-3 py-2 text-left transition-opacity hover:border-line-strong ${p.unlocked ? '' : 'cursor-not-allowed'} ${selected === x ? '!border-accent' : related.has(x) ? '!border-line-strong' : ''}`}
+                            style={{ boxShadow: `inset 4px 0 0 ${STATUS_VAR[p.status]}, var(--shadow-rest), var(--edge-light)` }}
+                          >
+                            <span className="flex items-start gap-2 text-sm leading-snug">
+                              <span className="code shrink-0 text-ink-muted">{x}</span>
+                              <span className="min-w-0 flex-1 font-medium">{content.objectives[x].title}</span>
+                              {!p.unlocked && <Icon name="lock" size={14} className="mt-0.5 shrink-0 text-ink-muted" />}
+                            </span>
+                            <span className="mt-1.5 block"><StatusPill status={p.status} /></span>
+                          </button>
+                        </Tip>
+                        {!p.unlocked && <span id={`lock-${x}`} className="sr-only">Locked. {p.reason}</span>}
                       </li>
                     )
                   })}
@@ -140,29 +152,6 @@ export default function LearningPathPage() {
           </svg>
         </div>
 
-        <aside className="self-start lg:sticky lg:top-20" aria-label="Selected objective" onKeyDown={(e) => { if (e.key === 'Escape') focusNode(selected) }}>
-          <div className="cf-panel space-y-3 p-5" style={{ boxShadow: `inset 4px 0 0 ${STATUS_VAR[sel.status]}, var(--shadow-rest), var(--edge-light)` }}>
-            <div>
-              <div className="code text-sm text-ink-muted">SO {selected}</div>
-              <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold leading-snug outline-none focus-visible:ring-2 focus-visible:ring-accent">{so.title}</h2>
-            </div>
-            <div className="flex flex-wrap items-center gap-2"><StatusPill status={sel.status} />{sel.unlocked && !sel.skipped && <DiffBadge d={sel.difficulty} />}</div>
-            <p className="text-[15px] text-ink-muted">{sel.reason}</p>
-            {needs.length > 0 && (
-              <div>
-                <h3 className="mb-1 text-sm font-medium">Needs</h3>
-                <ul className="space-y-1 text-sm">{needs.map((p) => <li key={p} className="flex items-center justify-between gap-2"><Link to={`/so/${p}`} className="hover:underline">SO {p}</Link><StatusPill status={entry(p).status} /></li>)}</ul>
-              </div>
-            )}
-            {opens.length > 0 && (
-              <div>
-                <h3 className="mb-1 text-sm font-medium">Opens</h3>
-                <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm">{opens.map((o) => <li key={o}><Link to={`/so/${o}`} className="hover:underline">SO {o}</Link></li>)}</ul>
-              </div>
-            )}
-            <Link to={`/so/${selected}`} className="btn btn-outline w-full">Open this objective</Link>
-          </div>
-        </aside>
       </div>
 
       {/* list: the same objectives in order, with the full reason (used below 1024px, or by choice) */}
