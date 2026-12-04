@@ -20,16 +20,32 @@ import { join } from 'node:path'
 import { analyse, RULE_KINDS } from '../src/engine/grading/criteria'
 import { RUBRIC_NOTES, WITHOUT_CRITERIA } from '../src/content/rubric'
 import { TAG_DECISIONS } from '../src/content/alignment'
-import { buildCatalog } from '../src/content/catalog'
+import { activityHints, buildCatalog } from '../src/content/catalog'
 import { activitiesFor, indexContent } from '../src/adaptive'
 import { basisOf, isMandatory } from '../src/content/dsl'
 import { MODULES } from '../src/content/objectives'
 import { renameLocals } from './variants'
+import { checkBasicC } from './basic-c'
 
 let bad = 0
 const warnings: string[] = []
 const fail = (msg: string) => { bad++; console.log('FAIL', msg) }
 const H = '#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n'
+
+// ---------------------------------------------------------------- basic C only
+for (const a of ACTIVITIES) for (const m of checkBasicC(a.id, [a, activityHints(a)], a.so)) fail(m)
+for (const a of CHALLENGES) for (const m of checkBasicC(a.id, [a, activityHints(a)], 'IC')) fail(m)
+for (const i of ITEMS) for (const m of checkBasicC(i.id, i, i.so)) fail(m)
+// a lab's program depends on its controls, so every combination is built
+for (const lab of Object.values(LABS)) for (const e of lab.experiments) {
+  let combos: Record<string, string | number | boolean>[] = [{}]
+  for (const c of e.controls) {
+    const values = c.type === 'select' ? c.options.map((o) => o.value) : c.type === 'toggle' ? [true, false] : [c.def]
+    combos = combos.flatMap((v) => values.map((x) => ({ ...v, [c.key]: x })))
+  }
+  const found = new Set(combos.flatMap((v) => checkBasicC(`lab ${e.id}`, { code: e.code(v) }, e.so[0])))
+  for (const m of found) fail(m)
+}
 
 // ---------------------------------------------------------------- activities
 const PROGRAM_SINGLE_TEST_OK = new Set<string>() // filled below with documented exceptions
