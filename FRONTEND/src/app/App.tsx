@@ -1,12 +1,11 @@
 import { Suspense, lazy, useEffect, useState, type CSSProperties } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import * as Toggle from '@radix-ui/react-toggle'
 import { Toaster, toast } from 'sonner'
 import { ConfirmHost } from '../components/confirm'
+import { HeaderActions } from '../components/HeaderActions'
 import { Icon, type IconName } from '../components/icons'
 import { Link, Notice, Tip, navigate, useRoute } from '../components/primitives'
-import { boot, logout, saveSettings, syncOutbox, useApp } from '../state/store'
+import { boot, saveSettings, syncOutbox, useApp } from '../state/store'
 import { recommend } from '../adaptive'
 import Dashboard from '../pages/Dashboard'
 import LearningPathPage from '../pages/LearningPath'
@@ -160,9 +159,7 @@ function ConnectionBar() {
 
 function Shell() {
   const route = useRoute()
-  const student = useApp((s) => s.student)!
   const collapsed = useApp((s) => s.settings.sidebarCollapsed)
-  const theme = useApp((s) => s.settings.theme)
   const model = useApp((s) => s.model)!
   const content = useApp((s) => s.content)!
   const [mobileNav, setMobileNav] = useState(false)
@@ -242,7 +239,8 @@ function Shell() {
         </Dialog.Portal>
       </Dialog.Root>
       <div className={open ? 'lg:pl-60' : 'lg:pl-16'}>
-        <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-surface px-4 py-2">
+        {/* the activity page has its own header card: here only the phone menu button and a reinforcement notice remain */}
+        <header className={`sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-surface px-4 py-2 ${wide && !rem ? 'lg:hidden' : ''}`}>
           <button className="btn btn-ghost btn-sm w-10 px-0 lg:hidden" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Icon name="menu" size={20} /></button>
           {rem ? (
             <div className="cf-notice flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1" data-tone="warn" role="status" data-testid="remediation-banner">
@@ -256,27 +254,10 @@ function Shell() {
             </div>
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-2 text-xs text-ink-muted">
-              <span className="truncate">Connected to the CForge server</span>
+              {!wide && <span className="truncate">Connected to the CForge server</span>}
             </div>
           )}
-          <Tip label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} side="bottom">
-            <Toggle.Root pressed={theme === 'dark'} onPressedChange={(p) => void saveSettings({ theme: p ? 'dark' : 'light' })} aria-label="Toggle dark mode" className="btn btn-ghost btn-sm w-10 px-0 data-[state=on]:text-ink">
-              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={18} />
-            </Toggle.Root>
-          </Tip>
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <button className="btn btn-ghost btn-sm gap-2" aria-label="Account menu"><Icon name="user" size={18} /><span className="hidden max-w-[10rem] truncate sm:inline">{student.displayName}</span></button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content align="end" sideOffset={6} className="z-[60] min-w-48 rounded-md border border-line-strong bg-surface p-1 text-sm shadow-[var(--shadow-overlay)]">
-                <DropdownMenu.Label className="px-2 py-1.5 text-xs text-ink-faint">{student.email}</DropdownMenu.Label>
-                <DropdownMenu.Item className="flex min-h-[36px] cursor-pointer items-center gap-2 rounded px-2 outline-none data-[highlighted]:bg-sunken" onSelect={() => navigate('/settings')}><Icon name="gear" size={16} />Profile and Settings</DropdownMenu.Item>
-                <DropdownMenu.Separator className="my-1 h-px bg-line" />
-                <DropdownMenu.Item className="flex min-h-[36px] cursor-pointer items-center gap-2 rounded px-2 outline-none data-[highlighted]:bg-sunken" onSelect={() => void logout()}>Sign out</DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
+          {!wide && <HeaderActions />}
         </header>
         <ConnectionBar />
         <ConfirmHost />

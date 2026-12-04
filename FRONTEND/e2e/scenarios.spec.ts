@@ -43,7 +43,7 @@ test('Scenario C slip branch: a passed quick check returns to the challenge with
   await page.getByTestId('back-to-challenge').click()
   await expect(page.getByText('The quick check says it was a slip')).toBeVisible()
   await expect(page.getByText('Level 1 · Where to look')).toBeVisible()
-  await expect(page.getByTestId('skill-bar')).toContainText('This try counts as guided')
+  await expect(page.getByTestId('skill-bar')).toContainText('Guided try')
   await expect(page.getByTestId('remediation-banner')).toHaveCount(0)
 })
 

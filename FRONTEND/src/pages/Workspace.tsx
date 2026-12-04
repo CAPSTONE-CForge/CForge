@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { beginVisit, endVisit, flushSavedVisits, saveOpenVisits } from '../state/visitStats'
-import * as Dialog from '@radix-ui/react-dialog'
 import * as Popover from '@radix-ui/react-popover'
 import { toast } from 'sonner'
 import type { ActivityDTO, EvaluationDTO, Submission } from '../services/api/types'
@@ -15,16 +14,11 @@ import { Icon, Mark } from '../components/icons'
 import { CodeBlock, DiffBadge, Link, Notice, Pill, navigate } from '../components/primitives'
 import { StatusPill } from '../components/ui'
 import { Visualizer } from '../components/Visualizer'
+import { HeaderActions } from '../components/HeaderActions'
 import { ToolRail, type Tool } from '../components/ToolRail'
 import { Tutor } from '../components/Tutor'
 import { MemoryBoxes, TokenBuilder } from '../components/DiagItems'
 
-const KIND_LABEL: Record<ActivityDTO['kind'], string> = { code: 'Write code', fix: 'Debug and repair', trace: 'Trace and predict', build: 'Build a construction', memory: 'Predict memory' }
-const ASSIST: Record<ActivityDTO['difficulty'], string> = {
-  easy: 'Full: interactive demos, step-by-step visualization, voiceover, concept references, hints 1–3, immediate explanatory feedback.',
-  medium: 'Reduced: visualizer, compiler diagnostics, hints 1–2, independent debugging.',
-  hard: 'Independent: visualizer and compiler messages, a Level 1 hint only (using it makes the try guided), no voiceover or concept references, hidden tests.',
-}
 /** Decisions of the adaptive engine that deserve a short, non-blocking toast. */
 const TOAST: Partial<Record<Decision['kind'], string>> = {
   increase_difficulty: 'Difficulty raised',
@@ -113,8 +107,6 @@ function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string;
       <Section title="Prerequisite skills">
         <div className="flex flex-wrap gap-1">{prereqs.length ? prereqs.map((p) => (a.difficulty === 'hard' ? <Pill key={p.id} tone="sky">SO {p.id} · {p.label}</Pill> : <Link key={p.id} to={`/so/${p.id}`} onClick={() => noteAssist(a.id, 'reference')}><Pill tone="sky">SO {p.id} · {p.label}</Pill></Link>)) : <span className="text-ink-muted">None — starting skill</span>}</div>
       </Section>
-      <Section title="Assistance at this level"><p className="text-ink-muted">{ASSIST[a.difficulty]}</p></Section>
-      <Section title="Evaluation criteria"><ul className="list-disc space-y-1 pl-5">{a.evaluationCriteria.map((c, i) => <li key={i}>{c}</li>)}</ul></Section>
     </div>
   )
 }
@@ -200,8 +192,6 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const panelRef = useRef<HTMLElement>(null)
   const desk = useMinWidth(1024)
   const xl = useMinWidth(1280)
-  const [showProblem, setShowProblem] = useState(true)
-  const [sheet, setSheet] = useState(false)
   const [problemW, setProblemW] = useState(260)
   const [rightW, setRightW] = useState<number | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -331,15 +321,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const checkBtn = (isCode || isTrace) && <button className="btn btn-primary btn-sm" onClick={doSubmit} disabled={busy || readOnly || (isTrace && !prediction.trim())} data-testid="check-skill">{busy ? 'Checking…' : isTrace ? 'Check my prediction' : 'Check My Skill'}</button>
   const fileLabel = isTrace ? 'program.c (read-only — predict its output)' : a.kind === 'build' ? 'build the construction' : a.kind === 'memory' ? 'program.c (read-only — predict memory)' : a.mode === 'program' ? 'program.c' : 'solution.c — tests supply main()'
 
-  // problem, then the sub-skills this activity checks
-  const problem = (
-    <>
-      <ProblemContent a={a} prereqs={prereqs} />
-      <Section title="Sub-skills this activity checks">
-        <div className="flex flex-wrap gap-1.5 text-sm">{a.skillsUsed.length ? a.skillsUsed.map((s) => <Pill key={s} tone="sky">{skillLabel(s)}</Pill>) : <span className="text-ink-muted">Tagged per test in the feedback.</span>}</div>
-      </Section>
-    </>
-  )
+  const task = <ProblemContent a={a} prereqs={prereqs} />
 
   const editorPanel = (
     <section ref={answerRef} className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Code">
@@ -459,11 +441,15 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   // geometry of the resizable panels (desktop only)
   const SPLIT = 8
   const W = gridW || 1000
-  const inlineProblem = desk && xl && showProblem
+  // wide screens: the task is a column, folded to a strip while the visualizer is open
+  const folded = tool === 'viz'
+  const inlineProblem = desk && xl && !folded
   const pw = Math.min(Math.max(problemW, 220), 480)
   const RAIL = 72 + SPLIT
   const rw = Math.max(320, Math.min(rightW ?? Math.round(W * 0.38), W - (inlineProblem ? pw + SPLIT : 0) - SPLIT - RAIL - 360))
-  const cols = [inlineProblem && `${pw}px ${SPLIT}px`, 'minmax(0,1fr)', tool && `${SPLIT}px ${rw}px`, `${SPLIT}px 72px`].filter(Boolean).join(' ')
+  const cols = [xl && (folded ? `36px ${SPLIT}px` : `${pw}px ${SPLIT}px`), 'minmax(0,1fr)', tool && `${SPLIT}px ${rw}px`, `${SPLIT}px 72px`].filter(Boolean).join(' ')
+
+  const hintsText = verifying && hintMax === 0 ? 'No hints' : `${Math.max(0, hintMax - opened)} hint${Math.max(0, hintMax - opened) === 1 ? '' : 's'} left`
 
   return (
     <div className={`flex flex-col gap-3 ${desk ? 'h-[calc(100dvh-6.5rem)] min-h-[520px]' : ''}`}>
@@ -476,12 +462,12 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted lg:justify-end">
           <DiffBadge d={a.difficulty} />
           {a.challenge && <Pill tone="violet">Integrated challenge {a.challenge.category} · {a.challenge.transfer} transfer</Pill>}
-          <span>{KIND_LABEL[a.kind]}</span>
           {access.context && access.context !== 'practice' && <Pill tone="amber">{access.context === 'remediation' ? (checking ? 'Reinforcement check · no help' : 'Reinforcement') : access.context === 'resume' ? 'Resumed challenge' : access.context === 'integration' ? 'Integration practice' : `Verification · try ${verificationTries(model, a.id) + 1} of ${model.thresholds.verificationMaxSubmissions}`}</Pill>}
-          {!a.challenge && <StatusPill status={rec.status} />}
-          <span data-testid="hints-remaining">Hints left: {hintMax === 0 ? 'none (verification)' : Math.max(0, hintMax - opened)}</span>
-          <span className="inline-flex items-center gap-1">
-            <span className="cf-try" data-try={independentNow ? 'independent' : 'guided'}>This try counts as {independentNow ? 'independent' : 'guided'}</span>
+          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-line-strong py-0.5 pl-3 pr-1">
+            {!a.challenge && <><StatusPill status={rec.status} /><span aria-hidden>·</span></>}
+            <span data-testid="hints-remaining">{hintsText}</span>
+            <span aria-hidden>·</span>
+            <span className="cf-try" data-try={independentNow ? 'independent' : 'guided'}>{independentNow ? 'Independent try' : 'Guided try'}</span>
             <Popover.Root>
               <Popover.Trigger asChild><button className="btn btn-ghost btn-sm w-8 px-0" aria-label="What counts as independent or guided?"><Icon name="info" size={16} /></button></Popover.Trigger>
               <Popover.Portal>
@@ -493,21 +479,27 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
               </Popover.Portal>
             </Popover.Root>
           </span>
-          {desk && (xl
-            ? <button className="btn btn-ghost btn-sm" onClick={() => setShowProblem(!showProblem)} aria-expanded={showProblem}>{showProblem ? 'Hide problem' : 'Show problem'}</button>
-            : <button className="btn btn-outline btn-sm" onClick={() => setSheet(true)}><Icon name="problem" size={16} />Problem</button>)}
+          <span className="inline-flex items-center gap-2"><HeaderActions /></span>
         </div>
       </div>
       {readOnly && <Notice tone="amber" title={rem?.originActivityId === a.id ? 'Saved challenge (read-only)' : 'Read-only'}>{access.reason}</Notice>}
       {slipHere && <Notice tone="emerald" title="The quick check says it was a slip">You handled “{content.subSkills[lastRem!.subSkill]?.label}” on its own, so keep working here. {model.pendingAssist[a.id]?.hintMax ? 'The tutor’s Level 1 hint (where to look) is open; this try counts as guided.' : 'No hint is given on a verification try.'}</Notice>}
       {access.context === 'resume' && <Notice tone="violet" title="Welcome back to your original challenge">Your saved code is restored. Show that you can apply “{rem ? skillLabel(rem.subSkill) : ''}” in this context.</Notice>}
 
+      {desk && !xl && <aside className="cf-panel scroll-thin max-h-[28vh] shrink-0 overflow-auto p-4" aria-label="Task">{task}</aside>}
+
       {desk ? (
         <div ref={gridRef} className="grid min-h-0 flex-1" style={{ gridTemplateColumns: cols }}>
+          {xl && folded && (
+            <>
+              <aside className="cf-panel flex items-start justify-center pt-4" aria-label="Task, folded while the visualizer is open"><span className="text-xs font-semibold tracking-wide text-ink-muted [writing-mode:vertical-rl]">TASK</span></aside>
+              <span aria-hidden />
+            </>
+          )}
           {inlineProblem && (
             <>
-              <aside className="cf-panel scroll-thin min-h-0 min-w-0 overflow-auto p-4" aria-label="Problem">{problem}</aside>
-              <Splitter label="Resize the problem panel" value={pw} min={220} max={480} onChange={setProblemW} />
+              <aside className="cf-panel scroll-thin min-h-0 min-w-0 overflow-auto p-4" aria-label="Task">{task}</aside>
+              <Splitter label="Resize the task panel" value={pw} min={220} max={480} onChange={setProblemW} />
             </>
           )}
           {editorPanel}
@@ -518,23 +510,12 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         </div>
       ) : (
         <div className="space-y-3">
-          <aside className="cf-panel p-4" aria-label="Problem">{problem}</aside>
+          <aside className="cf-panel p-4" aria-label="Task">{task}</aside>
           <div className="flex min-h-[420px] flex-col [&>section]:flex-1">{editorPanel}</div>
           <ToolRail row open={tool} badges={badges} onSelect={selectTool} />
           {toolPanel && <div className={tool ? 'flex min-h-[420px] flex-col [&>section]:flex-1' : ''}>{toolPanel}</div>}
         </div>
       )}
-
-      {/* the problem as a side sheet between 1024px and 1279px */}
-      <Dialog.Root open={sheet && desk && !xl} onOpenChange={setSheet}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgba(15,20,32,0.5)]" />
-          <Dialog.Content aria-describedby={undefined} className="scroll-thin fixed inset-y-0 right-0 z-50 w-[min(440px,92vw)] overflow-auto border-l border-line bg-surface p-5 outline-none">
-            <div className="mb-3 flex items-center justify-between"><Dialog.Title className="text-lg font-semibold">Problem</Dialog.Title><Dialog.Close className="btn btn-ghost btn-sm">Close</Dialog.Close></div>
-            {problem}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
 
     </div>
   )
