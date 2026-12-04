@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures'
-import { registerNewStudent } from './util'
+import { registerNewStudent, solveCurrent } from './util'
 import { ACT } from '../src/content/bank/index'
 
 test('workspace: skill bar without a score, submission feedback grouped by sub-skill', async ({ page }) => {
@@ -7,12 +7,15 @@ test('workspace: skill bar without a score, submission feedback grouped by sub-s
   await page.goto('/#/activity/1.1-E2')
   const bar = page.getByTestId('skill-bar')
   await expect(bar).toContainText('Missing Prototype: square')
-  await expect(bar).toContainText('3 hints left')
-  await expect(bar).toContainText('Independent try')
+  await expect(page.getByRole('button', { name: 'Use a hint (3)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /independent or guided/ })).toHaveCount(0)
   await expect(bar).not.toContainText('/10')
   await page.getByTestId('check-skill').click()
   await expect(page.getByTestId('feedback')).toContainText('Not yet')
   await expect(page.getByTestId('diagnosis-reason')).toContainText('declares a function before calling it')
+  await expect(page.getByTestId('feedback')).not.toContainText('quality criterion')
+  await solveCurrent(page) // no help used: recorded as independent
+  await expect(page.getByTestId('feedback')).toContainText('Skill shown independently')
 })
 
 test('Easy code task starts with a prediction; Run uses the standard input box', async ({ page }) => {
@@ -47,11 +50,11 @@ test('trace task: a wrong prediction never shows the expected output', async ({ 
 test('a tutor question makes the try guided (proposal: independent means no AI explanations)', async ({ page }) => {
   await registerNewStudent(page, 'Asking Student')
   await page.goto('/#/activity/1.1-E2')
-  const bar = page.getByTestId('skill-bar')
-  await expect(bar).toContainText('Independent try')
   await page.getByRole('button', { name: 'Tutor', exact: true }).click()
   await page.getByRole('button', { name: 'What is happening now?' }).click()
-  await expect(bar).toContainText('Guided try')
+  await expect(page.getByText('Rule-based').or(page.getByText('AI-generated. It can be wrong')).first()).toBeVisible()
+  await solveCurrent(page)
+  await expect(page.getByTestId('feedback')).toContainText('Passed with guidance')
 })
 
 test('building view: Ctrl+Enter checks without editing the code, Reset confirms, the hint button opens the tutor', async ({ page }) => {

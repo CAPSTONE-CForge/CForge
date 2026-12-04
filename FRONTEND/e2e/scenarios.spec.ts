@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures'
 import { ITEM } from '../src/content/items'
-import { seedScenario, registerNewStudent } from './util'
+import { seedScenario, registerNewStudent, solveCurrent } from './util'
 
 const pieces = (page: import('@playwright/test').Page) => page.getByRole('group', { name: 'Available pieces' })
 
@@ -43,8 +43,9 @@ test('Scenario C slip branch: a passed quick check returns to the challenge with
   await page.getByTestId('back-to-challenge').click()
   await expect(page.getByText('The quick check says it was a slip')).toBeVisible()
   await expect(page.getByText('Level 1 · Where to look')).toBeVisible()
-  await expect(page.getByTestId('skill-bar')).toContainText('Guided try')
   await expect(page.getByTestId('remediation-banner')).toHaveCount(0)
+  await solveCurrent(page) // the hint is recorded: passing now counts as guided
+  await expect(page.getByTestId('feedback')).toContainText('Passed with guidance')
 })
 
 test('Scenario D: the ignored return value is traced to 1.4 and confirmed with a quick check', async ({ page }) => {

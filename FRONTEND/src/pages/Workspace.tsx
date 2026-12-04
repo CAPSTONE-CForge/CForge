@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { beginVisit, endVisit, flushSavedVisits, saveOpenVisits } from '../state/visitStats'
-import * as Popover from '@radix-ui/react-popover'
 import { toast } from 'sonner'
 import type { ActivityDTO, EvaluationDTO, Submission } from '../services/api/types'
 import type { RunResult } from '../engine/c/interpreter'
@@ -12,7 +11,6 @@ import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
 import { Icon, Mark } from '../components/icons'
 import { CodeBlock, DiffBadge, Link, Notice, Pill, Tip, navigate } from '../components/primitives'
-import { StatusPill } from '../components/ui'
 import { Visualizer } from '../components/Visualizer'
 import { HeaderActions } from '../components/HeaderActions'
 import { ToolRail, type Tool } from '../components/ToolRail'
@@ -220,7 +218,6 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
     if (t && !desk) setTimeout(() => panelRef.current?.scrollIntoView({ block: 'nearest' }), 0)
   }
   const o = catalog.objectives.find((x) => x.id === a.objective)!
-  const rec = model.objectives[a.objective]
   const checking = reinforcementCheck(model, content, a.id)
   const verifying = access.context === 'verification' || checking
   const hintMax = hintCap(model, content, a.id)
@@ -231,7 +228,6 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const isPredict = isTrace || a.kind === 'memory'
   const predictProgram = a.kind === 'memory' ? a.memory?.program ?? a.program ?? '' : a.program ?? ''
   const vizOpen = !isPredict || passedHere || revealed || !!ev?.passed
-  const independentNow = opened === 0 && !(isPredict && model.pendingAssist[a.id]?.visualizer) && !revealed && !model.pendingAssist[a.id]?.help.length
   const hard = a.difficulty === 'hard'
   const readOnly = access.readOnly
   const snap = run?.snapshots[Math.min(step, (run?.snapshots.length ?? 1) - 1)]
@@ -570,11 +566,9 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const rw = Math.max(320, Math.min(rightW ?? Math.round(W * (stepping ? 0.52 : 0.38)), W - (inlineProblem ? pw + SPLIT : 0) - SPLIT - RAIL - 360))
   const cols = [xl && (folded ? `36px ${SPLIT}px` : `${pw}px ${SPLIT}px`), 'minmax(0,1fr)', tool && `${SPLIT}px ${rw}px`, `${SPLIT}px 72px`].filter(Boolean).join(' ')
 
-  const hintsText = verifying && hintMax === 0 ? 'No hints' : `${Math.max(0, hintMax - opened)} hint${Math.max(0, hintMax - opened) === 1 ? '' : 's'} left`
-
   return (
     <div className={`cf-activity flex flex-col gap-3 ${desk ? 'h-[calc(100dvh-6.5rem)] min-h-[520px]' : ''}`}>
-      {/* top bar: where I am, what this is, how this try counts. Deliberately no score. */}
+      {/* top bar: where I am and what this is. Deliberately no score. */}
       <div className="cf-panel flex shrink-0 flex-col gap-1.5 px-4 py-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-6" data-testid="skill-bar">
         <div className="min-w-0">
           <Link to={`/so/${a.objective}`} className="tap block truncate text-sm text-ink-muted hover:text-ink hover:underline">← SO {a.objective} · {o.title}</Link>
@@ -584,22 +578,6 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
           <DiffBadge d={a.difficulty} />
           {a.challenge && <Pill tone="violet">Integrated challenge {a.challenge.category} · {a.challenge.transfer} transfer</Pill>}
           {access.context && access.context !== 'practice' && <Pill tone="amber">{access.context === 'remediation' ? (checking ? 'Reinforcement check · no help' : 'Reinforcement') : access.context === 'resume' ? 'Resumed challenge' : access.context === 'integration' ? 'Integration practice' : `Verification · try ${verificationTries(model, a.id) + 1} of ${model.thresholds.verificationMaxSubmissions}`}</Pill>}
-          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-line-strong py-0.5 pl-3 pr-1">
-            {!a.challenge && <><StatusPill status={rec.status} /><span aria-hidden>·</span></>}
-            <span data-testid="hints-remaining">{hintsText}</span>
-            <span aria-hidden>·</span>
-            <span className="cf-try" data-try={independentNow ? 'independent' : 'guided'}>{independentNow ? 'Independent try' : 'Guided try'}</span>
-            <Popover.Root>
-              <Popover.Trigger asChild><button className="btn btn-ghost btn-sm w-8 px-0" aria-label="What counts as independent or guided?"><Icon name="info" size={16} /></button></Popover.Trigger>
-              <Popover.Portal>
-                <Popover.Content sideOffset={6} className="z-[60] w-72 rounded-md border border-line-strong bg-surface p-3 text-sm text-ink shadow-[var(--shadow-overlay)]">
-                  <p><b>Independent:</b> you pass without hints, tutor questions, narration (voice-over or read aloud) or concept references, without opening the visualizer early on a prediction task, and without a revealed answer.</p>
-                  <p className="mt-2"><b>Guided:</b> you used any of those. It is still progress, but it does not count as independent skill.</p>
-                  <Popover.Arrow style={{ fill: 'var(--surface)' }} />
-                </Popover.Content>
-              </Popover.Portal>
-            </Popover.Root>
-          </span>
           <span className="inline-flex items-center gap-2"><HeaderActions /></span>
         </div>
       </div>
@@ -676,7 +654,7 @@ function whereToLook(a: ActivityDTO, ev: EvaluationDTO) {
   }
   const t = ev.tests.find((x) => !x.passed)
   if ((a.kind === 'code' || a.kind === 'fix') && t) return `Check the test “${t.name}”.`
-  if (ev.cells?.some((c) => !c.correct) || ev.checks.some((c) => !c.passed && c.level !== 'supplementary' && c.basis !== 'response')) return 'Check the items marked “not yet” below.'
+  if (ev.cells?.some((c) => !c.correct)) return 'Check the items marked “not yet” below.'
   return undefined
 }
 
@@ -732,7 +710,6 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint 
           ))}
         </ul>
       )}
-      {ev.checks.some((c) => c.basis !== 'response') && <ul className="space-y-1">{ev.checks.filter((c) => c.basis !== 'response').map((c) => <li key={c.id} className={c.passed ? '' : c.level === 'supplementary' ? 'text-ink-muted' : 'text-error'}><Mark ok={c.passed} />{c.description}{c.level === 'supplementary' ? ' (quality criterion, not required to pass)' : ''}</li>)}</ul>}
       {ev.cells && <ul className="flex flex-wrap gap-2">{ev.cells.map((c) => <li key={c.name}><Pill tone={c.correct ? 'emerald' : 'rose'}>{c.name} <Mark ok={c.correct} />{c.correct ? 'correct' : 'not yet'}</Pill></li>)}</ul>}
       {decisions.filter((d) => d.kind !== 'status_change' && d !== note).map((d, i) => <Notice key={i} tone="violet" title={i === 0 ? 'Adaptive engine (provisional rules)' : undefined}>{d.reason}</Notice>)}
     </div>
