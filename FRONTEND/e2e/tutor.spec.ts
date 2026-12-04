@@ -16,7 +16,7 @@ test('AI-written hints and answers are labelled; a busy tutor says when to ask a
   await expect(page.getByRole('heading', { name: /Welcome, Tia Student/ })).toBeVisible()
 
   await page.goto('/#/activity/1.1-E2') // an Easy activity of the first objective
-  await page.getByRole('tab', { name: 'AI tutor', exact: true }).click()
+  await page.getByRole('button', { name: 'Tutor', exact: true }).click()
   await page.getByRole('button', { name: /Open level 1 hint/ }).click()
   await expect(page.getByText('Read the line where the function is called.')).toBeVisible()
   await expect(page.getByText(/AI-generated\. It can be wrong/)).toHaveCount(1)

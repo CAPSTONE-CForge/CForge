@@ -23,7 +23,7 @@ const QUESTIONS: { id: TutorQuestion; label: string }[] = [
 
 /** Text written by the server's language model is labelled; it can be wrong. */
 function AiLabel({ source }: { source?: TutorSource }) {
-  return source === 'ai' ? <p className="mt-1 text-xs text-ink-muted">AI-generated. It can be wrong: check it against your code and the memory visualizer.</p> : null
+  return <p className="mt-1 text-xs text-ink-muted">{source === 'ai' ? 'AI-generated. It can be wrong: check it against your code and the memory visualizer.' : 'Rule-based'}</p>
 }
 
 /** `verifying`: an Independent Competency Verification try: no hints, questions, narration or references (Table 15). */
@@ -77,7 +77,7 @@ export function Tutor({ a, snap, readOnly, autoHint, verifying }: { a: ActivityD
   return (
     <div className="space-y-3 text-sm">
       <Notice tone="sky" title="AI tutor">
-        Text marked AI-generated comes from a language model and can be wrong. It never writes corrected code or shows the expected answer. Hints, questions, read-aloud and the concept reference all make this try guided.
+        Text marked AI-generated comes from a language model and can be wrong. It never writes corrected code or shows the expected answer. Asking a question does not use a hint, but hints, questions, read-aloud and the concept reference all make this try guided.
       </Notice>
       <div>
         <div className="label mb-1.5">Progressive guidance</div>

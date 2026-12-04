@@ -17,7 +17,7 @@ test('an authorized student starts, answers and finishes a formal assessment wit
   const session = page.getByTestId('formal-session')
   await expect(session).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0)
-  await expect(page.getByRole('tab', { name: 'AI tutor' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Tutor', exact: true })).toHaveCount(0)
   await expect(page.getByText(/visuali[sz]e/i)).toHaveCount(0)
   // a reload during the session comes back to the assessment
   await page.goto('/#/activity/1.1-E1')

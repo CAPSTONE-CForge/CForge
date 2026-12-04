@@ -12,9 +12,10 @@ import { appendEvents, getState, markVisualizerUsed, noteAssist, saveDraft, send
 import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
 import { Icon, Mark } from '../components/icons'
-import { CodeBlock, DiffBadge, Link, Notice, Pill, Tabs, navigate } from '../components/primitives'
+import { CodeBlock, DiffBadge, Link, Notice, Pill, navigate } from '../components/primitives'
 import { StatusPill } from '../components/ui'
-import { Transcript, Visualizer } from '../components/Visualizer'
+import { Visualizer } from '../components/Visualizer'
+import { ToolRail, type Tool } from '../components/ToolRail'
 import { Tutor } from '../components/Tutor'
 import { MemoryBoxes, TokenBuilder } from '../components/DiagItems'
 
@@ -31,9 +32,7 @@ const TOAST: Partial<Record<Decision['kind'], string>> = {
   resume_challenge: 'Reinforcement complete',
   integration_confirmed: 'Integrated competency confirmed',
 }
-/** The bottom panel peeks as a 56px tab bar and opens to 45% of the viewport. */
-const PEEK = 'peek'
-const OPEN = 0.45
+const TOOL_TITLE: Record<Tool, string> = { tutor: 'AI tutor', viz: 'Memory visualizer', feedback: 'Skill feedback', errors: 'Errors', console: 'Console' }
 
 /** True when the viewport is at least `px` wide. */
 function useMinWidth(px: number) {
@@ -195,14 +194,14 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const [err, setErr] = useState('')
   const lastRem = model.remediations.at(-1)
   const slipHere = !!lastRem && lastRem.stage === 'slip' && lastRem.originActivityId === a.id && !model.attempts.some((x) => x.activityId === a.id && x.ts > (lastRem.endedAt ?? ''))
-  const [rightTab, setRightTab] = useState<'viz' | 'tutor' | 'transcript'>(slipHere && a.difficulty !== 'hard' ? 'tutor' : 'viz')
-  const [drawer, setDrawer] = useState<'results' | 'diagnostics' | 'console'>('results')
-  const [snapPoint, setSnapPoint] = useState<number | string | null>(PEEK)
+  const [tool, setTool] = useState<Tool | null>(slipHere && a.difficulty !== 'hard' ? 'tutor' : null)
+  // the tutor stays mounted once opened, so hints already shown survive switching tools
+  const [tutorSeen, setTutorSeen] = useState(tool === 'tutor')
+  const panelRef = useRef<HTMLElement>(null)
   const desk = useMinWidth(1024)
   const xl = useMinWidth(1280)
   const [showProblem, setShowProblem] = useState(true)
   const [sheet, setSheet] = useState(false)
-  const [mobileTab, setMobileTab] = useState<'problem' | 'code' | 'memory' | 'tests'>('problem')
   const [problemW, setProblemW] = useState(260)
   const [rightW, setRightW] = useState<number | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -214,8 +213,11 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [desk])
-  const expanded = snapPoint !== PEEK
-  const openDrawer = (tab: typeof drawer) => { setDrawer(tab); setSnapPoint(OPEN) }
+  const openTool = (t: Tool | null) => {
+    setTool(t)
+    if (t === 'tutor') setTutorSeen(true)
+    if (t && !desk) setTimeout(() => panelRef.current?.scrollIntoView({ block: 'nearest' }), 0)
+  }
   const o = catalog.objectives.find((x) => x.id === a.objective)!
   const rec = model.objectives[a.objective]
   const checking = reinforcementCheck(model, content, a.id)
@@ -234,14 +236,12 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const snap = run?.snapshots[Math.min(step, (run?.snapshots.length ?? 1) - 1)]
   const sample = a.tests.find((t) => t.isSample && !t.hidden)
   const locked = isPredict && !vizOpen
-  const tabNow = locked && rightTab === 'viz' ? 'tutor' : rightTab
   const answerRef = useRef<HTMLElement>(null)
   // "Try again" only moves focus to the answer; it never resets or recounts the attempt
   const tryAgain = () => {
-    if (!desk) setMobileTab('code')
     setTimeout(() => answerRef.current?.querySelector<HTMLElement>('.cm-content, textarea:not([readonly]), input, [role=group] button')?.focus(), 0)
   }
-  const askHint = () => { setRightTab('tutor'); if (!desk) setMobileTab('memory') }
+  const askHint = () => openTool('tutor')
 
   if (!access.allowed) {
     return (
@@ -255,27 +255,24 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
     )
   }
 
-  const doRun = () => {
+  // opening Visualize runs the current work and starts at step 1; it never runs the reference solution
+  const visualize = () => {
     setErr('')
-    openDrawer('console')
-    if (!desk) setMobileTab(isCode && a.difficulty === 'easy' && !run ? 'tests' : 'memory')
+    openTool('viz')
     if (isPredict) {
-      if (!vizOpen) return
-      setRun(runC(predictProgram))
+      if (vizOpen) setRun(runC(predictProgram))
     } else if (isCode && a.difficulty === 'easy' && !run) {
       setPredicting(true) // Easy tasks start with a prediction; the visualizer then confirms it
       return
-    } else runCode(null)
+    } else if (isCode) runCode(null)
     setStep(0)
-    setRightTab('viz')
   }
+  const selectTool = (t: Tool | null) => (t === 'viz' ? visualize() : openTool(t))
   const runCode = (pred: string | null) => {
     setRun(runC(assembleProgram(a.mode, code, sample?.main), { stdin: stdinText }))
     setPredictedFor(pred)
     setPredicting(false)
     setStep(0)
-    setRightTab('viz')
-    if (!desk) setMobileTab('memory')
   }
 
   const doSubmit = async () => {
@@ -298,8 +295,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       setEv(out.evaluation)
       setDecisions(out.decisions)
       setRemOpened(out.remediationOpened)
-      openDrawer('results')
-      if (!desk && out.evaluation.passed) setMobileTab('tests') // after a pass, "Continue learning" is there; after a miss the student stays at the answer
+      openTool('feedback')
       for (const d of out.decisions) {
         const title = TOAST[d.kind]
         if (title) toast(title, { description: d.reason })
@@ -325,7 +321,6 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
     await markVisualizerUsed(a.id)
     setRun(runC(predictProgram))
     setStep(0)
-    setRightTab('viz')
   }
   const diagnostics = ev?.diagnostics ?? []
   const where = (d: { line?: number; location: string }) => (d.location === 'harness' ? 'in the test’s main(), which calls your function — check your parameter types' : d.line ? `line ${d.line}` : '')
@@ -333,7 +328,6 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const prereqs = o.prereqs.map((p) => ({ id: p, label: STATUS_LABEL[model.objectives[p].status] }))
   const msg = 'rounded-md border border-line px-3 py-2 text-sm code'
 
-  const runBtn = (isCode || (isPredict && vizOpen)) && <button className="btn btn-outline btn-sm" onClick={doRun}><Icon name="play" size={14} />Run &amp; Visualize</button>
   const checkBtn = (isCode || isTrace) && <button className="btn btn-primary btn-sm" onClick={doSubmit} disabled={busy || readOnly || (isTrace && !prediction.trim())} data-testid="check-skill">{busy ? 'Checking…' : isTrace ? 'Check my prediction' : 'Check My Skill'}</button>
   const fileLabel = isTrace ? 'program.c (read-only — predict its output)' : a.kind === 'build' ? 'build the construction' : a.kind === 'memory' ? 'program.c (read-only — predict memory)' : a.mode === 'program' ? 'program.c' : 'solution.c — tests supply main()'
 
@@ -351,8 +345,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
     <section ref={answerRef} className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Code">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <span className="code text-xs text-ink-muted">{fileLabel}</span>
-        {desk && <div className="ml-auto flex flex-wrap items-center gap-2">{isCode && !readOnly && <button className="btn btn-ghost btn-sm" onClick={reset}>Reset</button>}{runBtn}</div>}
-        {!desk && isCode && !readOnly && <button className="btn btn-ghost btn-sm ml-auto" onClick={reset}>Reset</button>}
+        {isCode && !readOnly && <button className="btn btn-ghost btn-sm ml-auto" onClick={reset}>Reset</button>}
       </div>
       <div className="min-h-[72px] flex-1 overflow-hidden">
         {a.kind === 'build' ? (
@@ -379,72 +372,88 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       {(checkBtn || ev) && (
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-3 py-2" data-testid="answer-footer">
           {ev && <span role="status" data-testid="inline-result" className={`text-sm font-medium ${ev.passed ? 'text-ok' : 'text-error'}`}>{resultSummary(a, ev)}</span>}
-          {ev && !desk && <button className="btn btn-ghost btn-sm" onClick={() => setMobileTab('tests')}>Details</button>}
+          {ev && tool !== 'feedback' && <button className="btn btn-ghost btn-sm" onClick={() => openTool('feedback')}>Details</button>}
           <span className="ml-auto">{checkBtn}</span>
         </div>
       )}
     </section>
   )
 
-  const vizPanel = (
-    <section className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Memory visualizer, tutor and transcript">
-      <Tabs className="px-2" value={tabNow} onChange={setRightTab} tabs={[...(locked ? [] : [{ id: 'viz' as const, label: 'Memory visualizer' }]), { id: 'tutor' as const, label: 'AI tutor' }, { id: 'transcript' as const, label: 'Transcript' }]} />
-      {locked && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-2 text-sm" data-testid="viz-locked">
-          <span><b className="font-medium">Visualizer locked.</b> <span className="text-ink-muted">{a.kind === 'memory' ? 'Predict the memory boxes first.' : 'Predict the output first.'} It unlocks after a correct prediction or two wrong tries.</span></span>
-          {!readOnly && <button className="btn btn-outline btn-sm" onClick={openVisualizerEarly}>Open the visualizer now (this try becomes guided)</button>}
-        </div>
-      )}
-      <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3">
-        {tabNow === 'viz' && (
-          run && run.snapshots.length ? <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard && !verifying} activityId={a.id} narration={a.difficulty === 'medium' ? 'short' : 'detailed'} />
-            : run && run.compileErrors.length ? <Notice tone="rose" title="Did not compile">Fix the compile error to visualize execution. The Compiler diagnostics tab explains where.</Notice>
-            : <Notice tone="slate">Select <b>Run &amp; Visualize</b> to step through your program: call stack and frames, parameters, returned values, simulated addresses, pointer arrows, arrays, structs, heap blocks and console output. Execution is real, by CForge’s built-in C interpreter for a teaching subset of C.</Notice>
-        )}
-        {tabNow === 'tutor' && <Tutor a={a} snap={snap} readOnly={readOnly} autoHint={slipHere} verifying={verifying} />}
-        {tabNow === 'transcript' && (run ? <Transcript snaps={run.snapshots} step={step} setStep={(n) => { setStep(n); setRightTab('viz') }} /> : <div className="text-sm text-ink-muted">{locked ? 'The transcript appears once the visualizer is open.' : 'Run the program to generate a transcript.'}</div>)}
-      </div>
-    </section>
+  const runErrors = run?.compileErrors ?? []
+  const errorCount = runErrors.length + diagnostics.length + (run?.runtimeError ? 1 : 0)
+  const failed = ev ? failedCount(a, ev) : 0
+  const badges: Partial<Record<Tool, { text: string; label: string }>> = {}
+  if (ev) badges.feedback = ev.passed ? { text: 'OK', label: 'passed' } : failed ? { text: String(failed), label: `${failed} not passed` } : { text: '!', label: 'not yet' }
+  if (errorCount) badges.errors = { text: String(errorCount), label: `${errorCount} to look at` }
+
+  const vizBody = predicting ? (
+    <div className="space-y-2" data-testid="predict-first">
+      <label className="label" htmlFor="runpred">Before you run: what will {a.mode === 'function' ? 'the sample test' : 'the program'} print?</label>
+      <textarea id="runpred" value={runPrediction} onChange={(e) => setRunPrediction(e.target.value)} rows={3} className="input code" spellCheck={false} placeholder="The output you expect" />
+      <button className="btn btn-primary btn-sm" disabled={!runPrediction.trim()} onClick={() => runCode(runPrediction)}>Run and compare</button>
+    </div>
+  ) : locked ? (
+    <div className="space-y-2" data-testid="viz-locked">
+      <p><b className="font-medium">Answer first.</b> <span className="text-ink-muted">{a.kind === 'memory' ? 'Predict the memory boxes first.' : 'Predict the output first.'} The visualizer unlocks after a correct prediction or two wrong tries.</span></p>
+      {!readOnly && <button className="btn btn-outline btn-sm" onClick={openVisualizerEarly}>Open the visualizer now (this try becomes guided)</button>}
+    </div>
+  ) : a.kind === 'build' ? (
+    <Notice tone="slate">Step-by-step runs are not available for Build a construction activities.</Notice>
+  ) : run && run.snapshots.length ? (
+    <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard && !verifying} activityId={a.id} narration={a.difficulty === 'medium' ? 'short' : 'detailed'} />
+  ) : run && runErrors.length ? (
+    <Notice tone="rose" title="Did not compile">Fix the compile error to visualize execution. Errors explains where.</Notice>
+  ) : (
+    <Notice tone="slate">Open Visualize to step through the program: call stack and frames, parameters, returned values, teaching addresses, pointer arrows, arrays, structs, heap blocks and console output. The run is made by CForge’s built-in C interpreter for a teaching subset of C.</Notice>
   )
 
-  const bottomTabs = <Tabs className="flex-1 !border-b-0" value={drawer} onChange={(t) => openDrawer(t)} tabs={[{ id: 'results', label: 'Skill feedback' }, { id: 'diagnostics', label: `Compiler diagnostics${diagnostics.length ? ` (${diagnostics.length})` : ''}` }, { id: 'console', label: 'Console' }]} />
-  const bottomBody = (
-    <div data-vaul-no-drag className="scroll-thin overflow-auto p-4 text-sm" style={desk ? { maxHeight: '24dvh' } : undefined}>
-      {err && <Notice tone="rose" title="Could not check your work">{err}</Notice>}
-      {drawer === 'results' && (ev ? <Feedback a={a} ev={ev} decisions={decisions} remOpened={remOpened} skillLabel={skillLabel} onTryAgain={tryAgain} onHint={askHint} hintsLeft={Math.max(0, hintMax - opened)} /> : <div className="text-ink-muted">{isTrace ? 'Predict the output, then select “Check my prediction”.' : 'Select “Check My Skill” to run every test. Results are grouped by sub-skill — there is no score.'}</div>)}
-      {drawer === 'diagnostics' && (
-        <div className="space-y-2">
-          {(run?.compileErrors ?? []).map((d, i) => <div key={'r' + i} className={`${msg} border-error bg-error-soft text-error`}>error (line {d.line}): {d.msg}</div>)}
-          {diagnostics.map((d, i) => <div key={i} className={`${msg} ${d.severity === 'warning' ? 'border-warn bg-warn-soft text-warn' : 'border-error bg-error-soft text-error'}`}>{d.severity} ({where(d)}): {d.message}</div>)}
-          {!diagnostics.length && !run?.compileErrors.length && <div className="text-ink-muted">No compiler or runtime messages.</div>}
-        </div>
-      )}
-      {drawer === 'console' && sample?.stdin !== undefined && isCode && (
-        <label className="mb-3 block"><span className="label">Standard input for Run</span>
+  const errorsBody = (
+    <div className="space-y-2">
+      {runErrors.map((d, i) => <div key={'r' + i} className={`${msg} border-error bg-error-soft text-error`}>error (line {d.line}): {d.msg}</div>)}
+      {run?.runtimeError && <div className={`${msg} border-error bg-error-soft text-error`}>runtime error (line {run.runtimeError.line}): {run.runtimeError.msg}</div>}
+      {diagnostics.map((d, i) => <div key={i} className={`${msg} ${d.severity === 'warning' ? 'border-warn bg-warn-soft text-warn' : 'border-error bg-error-soft text-error'}`}>{d.severity} ({where(d)}): {d.message}</div>)}
+      {!errorCount && <div className="text-ink-muted">No compiler or runtime messages.</div>}
+    </div>
+  )
+
+  const consoleBody = (
+    <div className="space-y-2">
+      {sample?.stdin !== undefined && isCode && (
+        <label className="mb-3 block"><span className="label">Standard input for the next run</span>
           <textarea value={stdinText} onChange={(e) => setStdinText(e.target.value)} rows={2} className="input code mt-1" spellCheck={false} />
         </label>
       )}
-      {drawer === 'console' && predicting && (
-        <div className="space-y-2" data-testid="predict-first">
-          <label className="label" htmlFor="runpred">Before you run: what will {a.mode === 'function' ? 'the sample test' : 'the program'} print?</label>
-          <textarea id="runpred" value={runPrediction} onChange={(e) => setRunPrediction(e.target.value)} rows={3} className="input code" spellCheck={false} placeholder="The output you expect" />
-          <button className="btn btn-primary btn-sm" disabled={!runPrediction.trim()} onClick={() => runCode(runPrediction)}>Run and compare</button>
-        </div>
-      )}
-      {drawer === 'console' && !predicting && (run ? (
-        <div className="space-y-2">
-          {predictedFor !== null && !run.compileErrors.length && (() => {
+      {run ? (
+        <>
+          {predictedFor !== null && !runErrors.length && (() => {
             const diff = firstMismatch(predictedFor, run.output)
             return <Notice tone={diff ? 'amber' : 'emerald'}>{diff ? `Your prediction differs from what your code prints at line ${diff.line}. Step through the visualizer to see why.` : 'Your prediction matches what your code prints.'}</Notice>
           })()}
-          {run.compileErrors.map((d, i) => <div key={i} className={`${msg} border-error bg-error-soft text-error`}>error (line {d.line}): {d.msg}</div>)}
-          {run.runtimeError && <div className={`${msg} border-error bg-error-soft text-error`}>runtime error (line {run.runtimeError.line}): {run.runtimeError.msg}</div>}
           {run.warnings.map((d, i) => <div key={i} className={`${msg} border-warn bg-warn-soft text-warn`}>warning (line {d.line}): {d.msg}</div>)}
-          {!run.compileErrors.length && <pre className="code rounded-md border border-line bg-sunken p-2 text-[13px]">{run.output || '(no output)'}{run.runtimeError ? '\n[program stopped]' : run.ok ? `\n[exited with ${run.exitCode ?? 0}]` : ''}</pre>}
+          {runErrors.length ? <div className="text-ink-muted">The program did not compile, so there is no output. See Errors.</div> : <pre className="code rounded-md border border-line bg-sunken p-2 text-[13px]">{run.output || '(no output)'}{run.runtimeError ? '\n[program stopped]' : run.ok ? `\n[exited with ${run.exitCode ?? 0}]` : ''}</pre>}
           {isCode && a.mode === 'function' && sample && <div className="text-ink-muted">Ran with the sample test’s main().</div>}
-        </div>
-      ) : <div className="text-ink-muted">Select Run &amp; Visualize to execute your code in CForge’s C interpreter.</div>)}
+        </>
+      ) : <div className="text-ink-muted">Program output appears here after a run. Open Visualize to run your work.</div>}
     </div>
+  )
+
+  const toolPanel = (tool || tutorSeen) && (
+    <section ref={panelRef} hidden={!tool} className={`cf-panel min-h-0 min-w-0 flex-col overflow-hidden ${tool ? 'flex' : 'hidden'}`} aria-label={tool ? TOOL_TITLE[tool] : 'Tool panel'}>
+      <h2 className="shrink-0 border-b border-line px-3 py-2 text-sm font-semibold">{tool && TOOL_TITLE[tool]}{tool === 'feedback' && ev && <span className="font-normal text-ink-muted"> · Attempt {ev.submissionNo}</span>}</h2>
+      <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3 text-sm">
+        {err && <Notice tone="rose" title="Could not check your work">{err}</Notice>}
+        {tutorSeen && <div hidden={tool !== 'tutor'}><Tutor a={a} snap={snap} readOnly={readOnly} autoHint={slipHere} verifying={verifying} /></div>}
+        {tool === 'viz' && <div className="flex min-h-full flex-col [&>*]:flex-1">{vizBody}</div>}
+        {tool === 'feedback' && (ev ? (
+          <div className="space-y-3">
+            <Notice tone={ev.passed ? 'emerald' : 'amber'}><b data-testid="feedback-banner">{feedbackHead(a, ev)}</b></Notice>
+            <Feedback a={a} ev={ev} decisions={decisions} remOpened={remOpened} skillLabel={skillLabel} onTryAgain={tryAgain} onHint={askHint} hintsLeft={Math.max(0, hintMax - opened)} />
+          </div>
+        ) : <div className="text-ink-muted">{isTrace ? 'Predict the output, then select “Check my prediction”.' : 'Select “Check My Skill” to run every test. Results are grouped by sub-skill; there is no score.'}</div>)}
+        {tool === 'errors' && errorsBody}
+        {tool === 'console' && consoleBody}
+      </div>
+    </section>
   )
 
   // geometry of the resizable panels (desktop only)
@@ -452,8 +461,9 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const W = gridW || 1000
   const inlineProblem = desk && xl && showProblem
   const pw = Math.min(Math.max(problemW, 220), 480)
-  const rw = Math.max(340, Math.min(rightW ?? Math.round(W * 0.42), W - (inlineProblem ? pw + SPLIT : 0) - SPLIT - 380))
-  const cols = inlineProblem ? `${pw}px ${SPLIT}px minmax(0,1fr) ${SPLIT}px ${rw}px` : `minmax(0,1fr) ${SPLIT}px ${rw}px`
+  const RAIL = 72 + SPLIT
+  const rw = Math.max(320, Math.min(rightW ?? Math.round(W * 0.38), W - (inlineProblem ? pw + SPLIT : 0) - SPLIT - RAIL - 360))
+  const cols = [inlineProblem && `${pw}px ${SPLIT}px`, 'minmax(0,1fr)', tool && `${SPLIT}px ${rw}px`, `${SPLIT}px 72px`].filter(Boolean).join(' ')
 
   return (
     <div className={`flex flex-col gap-3 ${desk ? 'h-[calc(100dvh-6.5rem)] min-h-[520px]' : ''}`}>
@@ -501,25 +511,17 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
             </>
           )}
           {editorPanel}
-          <Splitter label="Resize the visualizer panel" value={rw} min={320} max={Math.max(320, W - 380 - (inlineProblem ? pw + SPLIT : 0) - SPLIT)} invert onChange={setRightW} />
-          {vizPanel}
+          {tool && <Splitter label="Resize the tool panel" value={rw} min={320} max={Math.max(320, W - 360 - RAIL - (inlineProblem ? pw + SPLIT : 0) - SPLIT)} invert onChange={setRightW} />}
+          {toolPanel}
+          <span aria-hidden />
+          <ToolRail row={false} open={tool} badges={badges} onSelect={selectTool} />
         </div>
       ) : (
         <div className="space-y-3">
-          {/* below 1024px: one view at a time; Run and Check stay in the tab bar */}
-          <div className="sticky top-12 z-20 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-canvas px-4 sm:-mx-6 sm:px-6">
-            <Tabs className="!border-b-0" value={mobileTab} onChange={setMobileTab} tabs={[{ id: 'problem', label: 'Problem' }, { id: 'code', label: 'Code' }, { id: 'memory', label: 'Memory' }, { id: 'tests', label: 'Tests' }]} />
-            <div className="ml-auto flex items-center gap-2 py-1">{runBtn}</div>
-          </div>
-          {mobileTab === 'problem' && <aside className="cf-panel p-4" aria-label="Problem">{problem}</aside>}
-          {mobileTab === 'code' && <div className="flex min-h-[420px] flex-col [&>section]:flex-1">{editorPanel}</div>}
-          {mobileTab === 'memory' && <div className="flex min-h-[420px] flex-col [&>section]:flex-1">{vizPanel}</div>}
-          {mobileTab === 'tests' && (
-            <section className="cf-panel overflow-hidden" aria-label="Skill feedback, compiler diagnostics and console">
-              <div className="flex items-center gap-2 px-2">{bottomTabs}</div>
-              <div className="border-t border-line">{bottomBody}</div>
-            </section>
-          )}
+          <aside className="cf-panel p-4" aria-label="Problem">{problem}</aside>
+          <div className="flex min-h-[420px] flex-col [&>section]:flex-1">{editorPanel}</div>
+          <ToolRail row open={tool} badges={badges} onSelect={selectTool} />
+          {toolPanel && <div className={tool ? 'flex min-h-[420px] flex-col [&>section]:flex-1' : ''}>{toolPanel}</div>}
         </div>
       )}
 
@@ -534,17 +536,6 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         </Dialog.Portal>
       </Dialog.Root>
 
-      {/* desktop dock: its own row, so it never covers the panels; it opens by itself after Check or Run */}
-      {desk && (
-        <section aria-label="Skill feedback, compiler diagnostics and console" className="cf-panel shrink-0 overflow-hidden">
-          <div className="flex items-center gap-2 px-2" style={{ minHeight: 44 }}>
-            {bottomTabs}
-            {ev && <button className="max-w-[40%] truncate text-sm font-medium hover:underline" data-testid="dock-summary" onClick={() => openDrawer('results')}><span className={ev.passed ? 'text-ok' : 'text-error'}>{resultSummary(a, ev)}</span></button>}
-            <button className="btn btn-ghost btn-sm w-8 px-0" aria-label={expanded ? 'Collapse panel' : 'Expand panel'} aria-expanded={expanded} onClick={() => setSnapPoint(expanded ? PEEK : OPEN)}><Icon name={expanded ? 'chevronDown' : 'chevronUp'} size={18} /></button>
-          </div>
-          {expanded && <div className="border-t border-line">{bottomBody}</div>}
-        </section>
-      )}
     </div>
   )
 }
@@ -558,6 +549,21 @@ function resultSummary(a: ActivityDTO, ev: EvaluationDTO) {
   else if ((a.kind === 'code' || a.kind === 'fix') && ev.tests.length) of = `${ev.tests.filter((t) => t.passed).length} of ${ev.tests.length} tests passed`
   else if (ev.checks.length) of = `${ev.checks.filter((c) => c.passed).length} of ${ev.checks.length} criteria met`
   return of ? `${head} · ${of}` : head
+}
+
+function failedCount(a: ActivityDTO, ev: EvaluationDTO) {
+  if (ev.trace) return ev.trace.lines.filter((l) => l.status !== 'correct').length + ev.trace.missingLines
+  if (ev.cells) return ev.cells.filter((c) => !c.correct).length
+  if ((a.kind === 'code' || a.kind === 'fix') && ev.tests.length) return ev.tests.filter((t) => !t.passed).length
+  return ev.checks.filter((c) => !c.passed).length
+}
+
+/** The feedback banner: the verdict and real counts, never a score. */
+function feedbackHead(a: ActivityDTO, ev: EvaluationDTO) {
+  const total = ev.trace ? ev.trace.lines.length + ev.trace.missingLines : ev.cells ? ev.cells.length : (a.kind === 'code' || a.kind === 'fix') && ev.tests.length ? ev.tests.length : ev.checks.length
+  const ok = total - failedCount(a, ev)
+  const word = ev.passed ? 'Correct' : ok > 0 ? 'Almost there' : 'Not yet'
+  return total ? `${word} · ${ok} of ${total} checks passed` : word
 }
 
 /** Where to look, never what the answer is. */

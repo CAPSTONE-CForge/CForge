@@ -49,7 +49,7 @@ int main(void) {
     return 0;
 }`
   await page.locator('.cm-content').first().fill(code)
-  await page.getByRole('button', { name: /Run & Visualize/ }).click()
+  await page.getByRole('button', { name: 'Visualize', exact: true }).click()
   // step until swap() is running
   const swapFrame = page.getByTestId('active-frame').filter({ hasText: 'swap()' })
   for (let i = 0; i < 30 && !(await swapFrame.count()); i++) await page.getByRole('button', { name: 'Next step' }).first().click()

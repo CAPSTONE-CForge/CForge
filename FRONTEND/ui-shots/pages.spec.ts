@@ -9,7 +9,7 @@ const only = process.env.UI_PAGES?.split(',')
 type Setup = (p: Page) => Promise<void>
 const PAGES: { name: string; route: string; setup?: Setup; full?: boolean }[] = [
   { name: 'workspace', route: '/#/activity/2.2-M1', full: false, setup: async (p) => {
-    await p.getByRole('button', { name: /Run & Visualize/ }).click()
+    await p.getByRole('button', { name: 'Visualize', exact: true }).click()
     for (let i = 0; i < 4; i++) await p.getByRole('button', { name: 'Next step' }).click()
   } },
   { name: 'dashboard', route: '/#/' },

@@ -25,7 +25,7 @@ async function open(page: Page) {
   // a student's own program runs in the activity workspace (laboratories run only their prepared programs, FR-PG-02)
   await page.goto('/#/activity/1.1-M2')
   await page.locator('.cm-content').first().fill(CODE)
-  await page.getByRole('button', { name: /Run & Visualize/ }).click()
+  await page.getByRole('button', { name: 'Visualize', exact: true }).click()
 }
 /** Step forward until the explanation says `what`. */
 async function stepTo(page: Page, what: RegExp) {
@@ -35,7 +35,7 @@ async function stepTo(page: Page, what: RegExp) {
 
 test('values, calls, returns and pointers animate as the program runs', async ({ page }) => {
   await open(page)
-  const memory = page.locator('section[aria-label="Memory visualizer, tutor and transcript"]')
+  const memory = page.locator('section[aria-label="Memory visualizer"]')
 
   // a pointer is created: its arrow draws itself from p to x
   await stepTo(page, /creates the pointer p/)

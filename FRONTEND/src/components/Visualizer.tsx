@@ -522,7 +522,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
   ) : (
     <div className="cf-notice" data-tone={isError ? 'error' : 'info'} aria-live="polite">
       <b className="cf-notice-title">Line {snap.line} · in {snap.fn}() · step explanation</b>
-      {/* the full explanation replaces the one-line summary (the Transcript tab keeps the summaries) */}
+      {/* the full explanation replaces the one-line summary */}
       {facets || (snap.narration.length ? snap.narration.map((n, i) => <div key={i}>{n}</div>) : <div className="text-ink-muted">Executed line {snap.line}.</div>)}
     </div>
   )
@@ -545,20 +545,5 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
       {narrEl}
       {memoryEl}
     </div>
-  )
-}
-
-export function Transcript({ snaps, step, setStep }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void }) {
-  return (
-    <ol className="scroll-thin max-h-[60vh] space-y-0.5 overflow-auto text-sm">
-      {snaps.map((s, i) => (
-        <li key={i}>
-          <button onClick={() => setStep(i)} aria-current={i === step ? 'step' : undefined} className={`w-full rounded px-2 py-1.5 text-left ${i === step ? 'bg-accent-soft text-ink' : 'hover:bg-sunken'}`}>
-            <span className="code mr-2 text-xs text-ink-faint">L{s.line}</span>
-            {s.narration.join(' ') || `Executed line ${s.line}`}
-          </button>
-        </li>
-      ))}
-    </ol>
   )
 }

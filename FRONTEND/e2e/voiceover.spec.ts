@@ -177,7 +177,7 @@ test('Medium activities read a short narration: one or two sentences, at most 30
   await registerNewStudent(page, 'Medium Voice Student')
   await page.goto('/#/activity/1.1-M2')
   await page.locator('.cm-content').first().fill('#include <stdio.h>\nvoid bump(int *p) {\n    *p = *p + 1;\n}\nint main(void) {\n    int x = 4;\n    int *q = &x;\n    bump(q);\n    printf("%d", x);\n    return 0;\n}')
-  await page.getByRole('button', { name: /Run & Visualize/ }).click()
+  await page.getByRole('button', { name: 'Visualize', exact: true }).click()
   await page.getByRole('button', { name: 'Voiceover' }).first().click() // voice on
   await page.waitForTimeout(1000)
   expect((await speech(page)).spoken).toHaveLength(0) // nothing is read before Play

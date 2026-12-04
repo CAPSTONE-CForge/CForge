@@ -12,7 +12,7 @@ test('leaving an activity records the steps viewed and the playback presses', as
     await page.getByLabel(/Your predicted output/).fill(guess)
     await page.getByTestId('check-skill').click()
   }
-  await page.getByRole('button', { name: /Run & Visualize/ }).click()
+  await page.getByRole('button', { name: 'Visualize', exact: true }).click()
   await expect(page.getByTestId('step-count').first()).toHaveText(/^Step 1 of/)
   await page.getByRole('button', { name: 'Next step' }).first().click()
   await page.getByRole('button', { name: 'Next step' }).first().click()
@@ -38,7 +38,7 @@ test('a visit record that could not be sent is sent on the next visit, once, mar
   await registerNewStudent(page, 'Recovered Visit Student')
   await page.goto('/#/activity/1.1-M2')
   await page.locator('.cm-content').first().fill('#include <stdio.h>\nint main(void) {\n    int x = 4;\n    x = x + 1;\n    printf("%d", x);\n    return 0;\n}')
-  await page.getByRole('button', { name: /Run & Visualize/ }).click()
+  await page.getByRole('button', { name: 'Visualize', exact: true }).click()
   await page.getByRole('button', { name: 'Next step' }).first().click()
   // the first attempt to send the leave record fails (offline, or the tab closed too early)
   let blocked = 0
