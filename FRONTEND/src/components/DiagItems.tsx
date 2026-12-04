@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom'
+import type { ReactNode } from 'react'
 // Interactive item widgets (diagnostic and quick check). They collect a response; grading happens in
 // EvaluationService, so no answer is present in the browser.
 import { useState } from 'react'
@@ -31,7 +33,12 @@ export function ItemView(p: Props) {
   }
 }
 
-export function TokenBuilder({ tokens, onSubmit, disabled, label = 'Check' }: { tokens: string[]; onSubmit: (picked: string[]) => void; disabled?: boolean; label?: string }) {
+/** `actionSlot`: put the check button in the caller's action bar instead of under the answer. */
+function inSlot(button: ReactNode, slot: HTMLElement | null | undefined) {
+  return slot === undefined ? button : slot && createPortal(button, slot)
+}
+
+export function TokenBuilder({ tokens, onSubmit, disabled, label = 'Check', actionSlot }: { tokens: string[]; onSubmit: (picked: string[]) => void; disabled?: boolean; label?: string; actionSlot?: HTMLElement | null }) {
   const [picked, setPicked] = useState<number[]>([])
   return (
     <div className="space-y-3">
@@ -46,7 +53,7 @@ export function TokenBuilder({ tokens, onSubmit, disabled, label = 'Check' }: { 
           <button key={i} disabled={picked.includes(i) || disabled} onClick={() => setPicked([...picked, i])} className="min-h-[44px] min-w-[44px] rounded-md border border-line bg-surface px-2 py-1 text-[13px] shadow-sm hover:border-accent disabled:opacity-25">{t}</button>
         ))}
       </div>
-      <button className="btn-primary" disabled={disabled || picked.length === 0} onClick={() => onSubmit(picked.map((i) => tokens[i]))}>{label}</button>
+      {inSlot(<button className="btn-primary" data-check disabled={disabled || picked.length === 0} onClick={() => onSubmit(picked.map((i) => tokens[i]))}>{label}</button>, actionSlot)}
     </div>
   )
 }
@@ -85,7 +92,7 @@ function OrderItem({ item, onSubmit, disabled }: Props) {
   )
 }
 
-export function MemoryBoxes({ code, cells, onSubmit, disabled, label = 'Check memory' }: { code?: string; cells: { name: string; owner: string }[]; onSubmit: (cells: Record<string, string>) => void; disabled?: boolean; label?: string }) {
+export function MemoryBoxes({ code, cells, onSubmit, disabled, label = 'Check memory', actionSlot }: { code?: string; cells: { name: string; owner: string }[]; onSubmit: (cells: Record<string, string>) => void; disabled?: boolean; label?: string; actionSlot?: HTMLElement | null }) {
   const [vals, setVals] = useState<Record<string, string>>({})
   return (
     <div className="space-y-3">
@@ -100,7 +107,7 @@ export function MemoryBoxes({ code, cells, onSubmit, disabled, label = 'Check me
           </label>
         ))}
       </div>
-      <button className="btn-primary" disabled={disabled || cells.some((c) => !(vals[c.name] ?? '').trim())} onClick={() => onSubmit(vals)}>{label}</button>
+      {inSlot(<button className="btn-primary" data-check disabled={disabled || cells.some((c) => !(vals[c.name] ?? '').trim())} onClick={() => onSubmit(vals)}>{label}</button>, actionSlot)}
     </div>
   )
 }

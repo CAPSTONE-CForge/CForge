@@ -11,7 +11,7 @@ import { appendEvents, getState, markVisualizerUsed, noteAssist, saveDraft, send
 import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
 import { Icon, Mark } from '../components/icons'
-import { CodeBlock, DiffBadge, Link, Notice, Pill, navigate } from '../components/primitives'
+import { CodeBlock, DiffBadge, Link, Notice, Pill, Tip, navigate } from '../components/primitives'
 import { StatusPill } from '../components/ui'
 import { Visualizer } from '../components/Visualizer'
 import { HeaderActions } from '../components/HeaderActions'
@@ -227,6 +227,21 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const sample = a.tests.find((t) => t.isSample && !t.hidden)
   const locked = isPredict && !vizOpen
   const answerRef = useRef<HTMLElement>(null)
+  const [checkSlot, setCheckSlot] = useState<HTMLSpanElement | null>(null)
+  const [answerNo, setAnswerNo] = useState(0) // remounts the pieces or memory boxes on Reset
+  const [jump, setJump] = useState<{ line: number }>()
+  // Ctrl or Cmd + Enter checks the skill; taken before the editor, which would insert a line
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
+      if (e.target !== document.body && !answerRef.current?.contains(e.target as Node)) return
+      e.preventDefault()
+      e.stopPropagation()
+      answerRef.current?.querySelector<HTMLButtonElement>('[data-check]')?.click()
+    }
+    addEventListener('keydown', onKey, true)
+    return () => removeEventListener('keydown', onKey, true)
+  }, [])
   // "Try again" only moves focus to the answer; it never resets or recounts the attempt
   const tryAgain = () => {
     setTimeout(() => answerRef.current?.querySelector<HTMLElement>('.cm-content, textarea:not([readonly]), input, [role=group] button')?.focus(), 0)
@@ -300,11 +315,13 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
     }
   }
   const reset = async () => {
-    if (!(await askConfirm('Reset the editor to the starter code? Your current code will be replaced.'))) return
-    setCode(a.starter)
-    saveDraft(a.id, a.starter)
+    if (!(await askConfirm(isCode ? 'Reset the editor to the starter code? Your current code will be replaced.' : 'Clear your current answer?'))) return
+    if (isCode) { setCode(a.starter); saveDraft(a.id, a.starter) }
+    setPrediction('')
+    setAnswerNo((n) => n + 1)
     setRun(undefined)
-    toast('Editor reset to the starter code')
+    setJump(undefined)
+    toast(isCode ? 'Editor reset to the starter code' : 'Answer cleared')
   }
   const openVisualizerEarly = async () => {
     if (!(await askConfirm('Open the visualizer before your prediction is correct? This attempt will then count as guided, not independent.'))) return
@@ -318,7 +335,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const prereqs = o.prereqs.map((p) => ({ id: p, label: STATUS_LABEL[model.objectives[p].status] }))
   const msg = 'rounded-md border border-line px-3 py-2 text-sm code'
 
-  const checkBtn = (isCode || isTrace) && <button className="btn btn-primary btn-sm" onClick={doSubmit} disabled={busy || readOnly || (isTrace && !prediction.trim())} data-testid="check-skill">{busy ? 'Checking…' : isTrace ? 'Check my prediction' : 'Check My Skill'}</button>
+  const checkBtn = (isCode || isTrace) && <button className="btn btn-primary btn-sm" onClick={doSubmit} disabled={busy || readOnly || (isTrace && !prediction.trim())} data-testid="check-skill" data-check title="Ctrl + Enter">{busy ? 'Checking…' : 'Check my skill'}</button>
   const fileLabel = isTrace ? 'program.c (read-only — predict its output)' : a.kind === 'build' ? 'build the construction' : a.kind === 'memory' ? 'program.c (read-only — predict memory)' : a.mode === 'program' ? 'program.c' : 'solution.c — tests supply main()'
 
   const task = <ProblemContent a={a} prereqs={prereqs} />
@@ -327,15 +344,14 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
     <section ref={answerRef} className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Code">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <span className="code text-xs text-ink-muted">{fileLabel}</span>
-        {isCode && !readOnly && <button className="btn btn-ghost btn-sm ml-auto" onClick={reset}>Reset</button>}
       </div>
       <div className="min-h-[72px] flex-1 overflow-hidden">
         {a.kind === 'build' ? (
-          <div className="scroll-thin h-full overflow-auto p-4">{a.starter && <CodeBlock code={a.starter} lines className="mb-3" />}<p className="mb-3 text-sm">{a.build?.prompt}</p><TokenBuilder tokens={a.build?.tokens ?? []} disabled={busy || readOnly} label="Check My Skill" onSubmit={(tokens) => void send({ kind: 'build', tokens })} /></div>
+          <div className="scroll-thin h-full overflow-auto p-4">{a.starter && <CodeBlock code={a.starter} lines className="mb-3" />}<p className="mb-3 text-sm">{a.build?.prompt}</p><TokenBuilder key={answerNo} actionSlot={checkSlot} tokens={a.build?.tokens ?? []} disabled={busy || readOnly} label="Check my skill" onSubmit={(tokens) => void send({ kind: 'build', tokens })} /></div>
         ) : a.kind === 'memory' ? (
-          <div className="scroll-thin h-full overflow-auto p-4"><p className="mb-3 text-sm">{a.memory?.prompt}</p><MemoryBoxes code={a.memory?.program} cells={a.memory?.cells ?? []} disabled={busy || readOnly} label="Check My Skill" onSubmit={(cells) => void send({ kind: 'memory', cells })} /></div>
+          <div className="scroll-thin h-full overflow-auto p-4"><p className="mb-3 text-sm">{a.memory?.prompt}</p><MemoryBoxes key={answerNo} actionSlot={checkSlot} code={a.memory?.program} cells={a.memory?.cells ?? []} disabled={busy || readOnly} label="Check my skill" onSubmit={(cells) => void send({ kind: 'memory', cells })} /></div>
         ) : (
-          <Editor value={isTrace ? a.program ?? '' : code} onChange={isTrace || readOnly ? undefined : (v) => { setCode(v); saveDraft(a.id, v) }} readOnly={isTrace || readOnly} hlLine={snap?.line} errLine={diagnostics.find((d) => d.location === 'student' && d.severity !== 'warning')?.line} />
+          <Editor value={isTrace ? a.program ?? '' : code} onChange={isTrace || readOnly ? undefined : (v) => { setJump(undefined); setCode(v); saveDraft(a.id, v) }} readOnly={isTrace || readOnly} hlLine={snap?.line} errLine={jump?.line ?? diagnostics.find((d) => d.location === 'student' && d.severity !== 'warning')?.line} jump={jump} />
         )}
       </div>
       {isCode && !readOnly && <p className="shrink-0 border-t border-line px-3 py-1.5 text-xs text-ink-muted">Tab indents. To move on with the keyboard, press Esc, then Tab.</p>}
@@ -351,13 +367,17 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
           )}
         </div>
       )}
-      {(checkBtn || ev) && (
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-3 py-2" data-testid="answer-footer">
-          {ev && <span role="status" data-testid="inline-result" className={`text-sm font-medium ${ev.passed ? 'text-ok' : 'text-error'}`}>{resultSummary(a, ev)}</span>}
-          {ev && tool !== 'feedback' && <button className="btn btn-ghost btn-sm" onClick={() => openTool('feedback')}>Details</button>}
-          <span className="ml-auto">{checkBtn}</span>
-        </div>
-      )}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-3 py-2" data-testid="answer-footer">
+        {checkBtn}
+        <span ref={setCheckSlot} className="contents" />
+        {!readOnly && (
+          <Tip label="Reset your answer" side="top">
+            <button className="btn btn-outline w-11 px-0" aria-label="Reset your answer" onClick={reset}><Icon name="replay" size={16} /></button>
+          </Tip>
+        )}
+        {ev && <button type="button" className={`text-sm font-medium hover:underline ${ev.passed ? 'text-ok' : 'text-error'}`} onClick={() => openTool('feedback')}><span role="status" data-testid="inline-result">{resultSummary(a, ev)}</span></button>}
+        <button className="btn btn-ghost ml-auto" disabled={readOnly || hintMax - opened <= 0} onClick={askHint}>Use a hint ({Math.max(0, hintMax - opened)})</button>
+      </div>
     </section>
   )
 
@@ -429,9 +449,20 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         {tool === 'feedback' && (ev ? (
           <div className="space-y-3">
             <Notice tone={ev.passed ? 'emerald' : 'amber'}><b data-testid="feedback-banner">{feedbackHead(a, ev)}</b></Notice>
-            <Feedback a={a} ev={ev} decisions={decisions} remOpened={remOpened} skillLabel={skillLabel} onTryAgain={tryAgain} onHint={askHint} hintsLeft={Math.max(0, hintMax - opened)} />
+            <Feedback a={a} ev={ev} decisions={decisions} remOpened={remOpened} skillLabel={skillLabel} onTryAgain={tryAgain} onHint={askHint} />
+            {diagnostics.length > 0 && (
+              <div className="space-y-2" data-testid="feedback-diagnostics">
+                <h3 className="label">Compiler diagnostics</h3>
+                {diagnostics.map((d, i) => (
+                  <div key={i} className={`${msg} ${d.severity === 'warning' ? 'border-warn bg-warn-soft text-warn' : 'border-error bg-error-soft text-error'}`}>
+                    {d.severity} ({where(d)}): {d.message}
+                    {isCode && d.location === 'student' && d.line && <button className="btn btn-outline btn-sm mt-2 block min-h-[44px] font-sans" onClick={() => setJump({ line: d.line! })}>Jump to line {d.line}</button>}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        ) : <div className="text-ink-muted">{isTrace ? 'Predict the output, then select “Check my prediction”.' : 'Select “Check My Skill” to run every test. Results are grouped by sub-skill; there is no score.'}</div>)}
+        ) : <div className="text-ink-muted">{isTrace ? 'Predict the output, then select “Check my skill”.' : 'Select “Check my skill” to run every test. Results are grouped by sub-skill; there is no score.'}</div>)}
         {tool === 'errors' && errorsBody}
         {tool === 'console' && consoleBody}
       </div>
@@ -559,7 +590,7 @@ function whereToLook(a: ActivityDTO, ev: EvaluationDTO) {
   return undefined
 }
 
-function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint, hintsLeft }: { a: ActivityDTO; ev: EvaluationDTO; decisions: Decision[]; remOpened: boolean; skillLabel: (s: string) => string; onTryAgain: () => void; onHint: () => void; hintsLeft: number }) {
+function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint }: { a: ActivityDTO; ev: EvaluationDTO; decisions: Decision[]; remOpened: boolean; skillLabel: (s: string) => string; onTryAgain: () => void; onHint: () => void }) {
   const model = useApp((s) => s.model)!
   const content = useApp((s) => s.content)!
   const last = model.attempts.filter((x) => x.activityId === a.id).at(-1)
@@ -577,7 +608,7 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint,
       ) : (
         ev.passed
           ? rec.activityId !== a.id && <div className="flex flex-wrap items-center gap-2"><button className="btn btn-primary" onClick={() => navigate(rec.route)}>{rec.action}</button><span className="text-ink-muted">Why: {rec.reason}</span></div>
-          : <div className="flex flex-wrap items-center gap-2"><button className="btn btn-primary btn-sm" onClick={onTryAgain} data-testid="try-again">Try again</button>{hintsLeft > 0 && <button className="btn btn-outline btn-sm" onClick={onHint}>Get a hint</button>}</div>
+          : <div className="flex flex-wrap items-center gap-2"><span className="font-medium">Next step:</span><button className="btn btn-primary btn-sm" onClick={onTryAgain} data-testid="try-again">Try again</button><button className="btn btn-outline btn-sm" onClick={onHint}>Ask the tutor</button></div>
       )}
 
       {!ev.passed && (

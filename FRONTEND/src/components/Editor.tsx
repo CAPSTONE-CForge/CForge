@@ -24,6 +24,22 @@ const tabKeys = keymap.of([
   { key: 'Tab', run: (v) => { if (tabLeaves) { tabLeaves = false; return false } return indentMore(v) }, shift: (v) => { if (tabLeaves) { tabLeaves = false; return false } return indentLess(v) } },
 ])
 
+/** The starter's own "write it here" comment: the place the answer goes, never the answer. */
+export const SLOT_LINE = /^\s*\/\/.*(TODO|\bhere\b|described in the task)/
+const slotField = StateField.define<DecorationSet>({
+  create: (state) => slots(state),
+  update: (deco, tr) => (tr.docChanged ? slots(tr.state) : deco),
+  provide: (f) => EditorView.decorations.from(f),
+})
+function slots(state: EditorState) {
+  const b = new RangeSetBuilder<Decoration>()
+  for (let i = 1; i <= state.doc.lines; i++) {
+    const line = state.doc.line(i)
+    if (SLOT_LINE.test(line.text)) b.add(line.from, line.from, Decoration.line({ class: 'cf-line-slot' }))
+  }
+  return b.finish()
+}
+
 const setLines = StateEffect.define<{ hl?: number; err?: number }>()
 const lineField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -46,7 +62,7 @@ const lineField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 })
 
-export default function Editor({ value, onChange, readOnly, hlLine, errLine, height = '100%' }: { value: string; onChange?: (v: string) => void; readOnly?: boolean; /** ignored: the theme follows the CSS variables */ dark?: boolean; hlLine?: number; errLine?: number; height?: string }) {
+export default function Editor({ value, onChange, readOnly, hlLine, errLine, jump, height = '100%' }: { value: string; onChange?: (v: string) => void; readOnly?: boolean; /** ignored: the theme follows the CSS variables */ dark?: boolean; hlLine?: number; errLine?: number; /** scroll to this line; a new object scrolls again */ jump?: { line: number }; height?: string }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const cb = useRef(onChange)
@@ -64,6 +80,7 @@ export default function Editor({ value, onChange, readOnly, hlLine, errLine, hei
           EditorView.domEventHandlers({ blur: () => { tabLeaves = false } }),
           cpp(),
           lineField,
+          slotField,
           EditorState.readOnly.of(!!readOnly),
           EditorView.editable.of(!readOnly),
           EditorView.updateListener.of((u) => { if (u.docChanged) cb.current?.(u.state.doc.toString()) }),
@@ -106,5 +123,9 @@ export default function Editor({ value, onChange, readOnly, hlLine, errLine, hei
       write: ({ top, height }) => { m.style.transform = `translateY(${top}px)`; m.style.height = `${height}px`; m.style.opacity = '1' },
     })
   }, [hlLine, errLine, value])
+  useEffect(() => {
+    const v = view.current
+    if (v && jump && jump.line <= v.state.doc.lines) v.dispatch({ effects: EditorView.scrollIntoView(v.state.doc.line(jump.line).from, { y: 'center' }) })
+  }, [jump])
   return <div ref={host} className="h-full min-h-0 overflow-hidden" aria-label="C code editor" />
 }
