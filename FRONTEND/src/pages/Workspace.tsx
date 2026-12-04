@@ -13,6 +13,7 @@ import { Icon, Mark } from '../components/icons'
 import { CodeBlock, DiffBadge, Link, Notice, Pill, Tip, navigate } from '../components/primitives'
 import { Visualizer } from '../components/Visualizer'
 import { HeaderActions } from '../components/HeaderActions'
+import { Timeline } from '../components/Timeline'
 import { ToolRail, type Tool } from '../components/ToolRail'
 import { Tutor } from '../components/Tutor'
 import { MemoryBoxes, TokenBuilder } from '../components/DiagItems'
@@ -463,29 +464,15 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard && !verifying} activityId={a.id} narration={a.difficulty === 'medium' ? 'short' : 'detailed'} flow callMarks heap={run.snapshots.some((x) => x.heap.length > 0)}
         render={(p) => (
           <>
-            <div className="flex flex-wrap items-start gap-3">
-              <div className="min-w-[230px] flex-[3] space-y-3" style={{ zoom }}>{p.memory}</div>
-              <div className="min-w-[200px] flex-[2]"><h3 className="label mb-1">What’s happening</h3>{p.narration}</div>
-            </div>
+            <div style={{ zoom }}>{p.memory}</div>
             {p.controls}
             {p.slider}
+            <div><h3 className="label mb-1">What’s happening</h3>{p.narration}</div>
           </>
         )} />
-      {runHistory}
       <div>
         <h3 className="label mb-1">Timeline</h3>
-        <ol className="scroll-thin flex overflow-x-auto" aria-label="Timeline">
-          {run.snapshots.map((x, i) => {
-            const state = x.kind === 'error' ? 'error' : i === step ? 'current' : i < step ? 'done' : 'ahead'
-            return (
-              <li key={i}>
-                <button type="button" className="flex h-11 w-7 items-center justify-center rounded" aria-current={i === step ? 'step' : undefined} aria-label={`Step ${i + 1}, line ${x.line}${state === 'ahead' ? '' : `, ${state}`}`} title={`Step ${i + 1}, line ${x.line}`} onClick={() => setStep(i)}>
-                  <span aria-hidden className={`block rounded-full border-2 ${i === step ? 'h-4 w-4' : 'h-3 w-3'} ${state === 'error' ? 'border-error bg-error' : state === 'current' ? 'border-warn bg-warn' : state === 'done' ? 'border-ok bg-ok' : 'border-line-strong'}`} />
-                </button>
-              </li>
-            )
-          })}
-        </ol>
+        <Timeline snaps={run.snapshots} step={step} setStep={setStep} />
       </div>
     </div>
   ) : run && runErrors.length ? (

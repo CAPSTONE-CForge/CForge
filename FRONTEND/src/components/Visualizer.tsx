@@ -504,7 +504,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
   const short = !flow && !whyHow
   const facets = snap.explain && (
     <>
-      <dl key={snap.step} className={`cf-fade-in scroll-thin mt-1.5 space-y-1 overflow-y-auto pr-1 text-[13px] leading-snug ${flow ? 'max-h-40' : 'max-h-32'}`} data-testid="step-explanation">
+      <dl key={snap.step} className={`cf-fade-in mt-1.5 space-y-1 pr-1 text-[13px] leading-snug ${callMarks ? '' : `scroll-thin overflow-y-auto ${flow ? 'max-h-40' : 'max-h-32'}`}`} data-testid="step-explanation">
         {FACETS.map(([k, label]) => snap.explain![k] && !(short && (k === 'why' || k === 'how')) ? (
           <div key={k} data-facet={k}>
             <dt className="inline font-semibold">{label}: </dt>
