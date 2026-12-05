@@ -54,6 +54,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
 /** Shown only when the server says the signed-in user is an admin. */
 const ADMIN_GROUP: { title: string; items: NavItem[] } = { title: 'Admin', items: [
   { to: '/admin', label: 'Admin dashboard', icon: 'chart' },
+  { to: '/admin/users', label: 'Users', icon: 'user' },
 ] }
 
 const TOASTER_STYLE = {

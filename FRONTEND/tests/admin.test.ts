@@ -5,6 +5,7 @@ import { createApiServices } from '../src/services/api/index'
 import { isServiceError } from '../src/services/errors'
 import { isAdmin } from '../src/state/store'
 import { createMemoryServices } from './support/memoryServices'
+import { blocks } from '../src/pages/admin/guards'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const fetchMock = vi.fn()
@@ -133,5 +134,22 @@ describe('test server follows the contract rules', () => {
     expect((await s.admin.users({ q: 'ana' })).items.map((u) => u.displayName)).toEqual(['Ana Student'])
     expect((await s.admin.users({ role: 'admin' })).items.map((u) => u.displayName)).toEqual(['Ada Admin'])
     expect(Object.keys(all.items[0]).sort()).toEqual(['createdAt', 'disabled', 'displayName', 'email', 'emailVerified', 'id', 'lastActiveAt', 'role', 'statusSummary'])
+  })
+})
+
+describe('which account buttons are disabled, and why', () => {
+  const user = (id: string, role: 'student' | 'admin', disabled = false) => ({ id, role, disabled })
+  it('an admin cannot disable, delete or demote themselves', () => {
+    expect(blocks(user('me', 'admin'), 'me', 3)).toEqual({ disable: "You can't disable your own account.", role: "You can't remove your own admin role.", delete: "You can't delete your own account." })
+  })
+  it('the last enabled admin cannot be disabled, demoted or deleted', () => {
+    expect(blocks(user('other', 'admin'), 'me', 1)).toEqual({ disable: 'CForge needs at least one admin.', role: 'CForge needs at least one admin.', delete: 'CForge needs at least one admin.' })
+  })
+  it('another admin, while others remain, and any student, are open to every action', () => {
+    expect(blocks(user('other', 'admin'), 'me', 2)).toEqual({})
+    expect(blocks(user('ana', 'student'), 'me', 1)).toEqual({})
+  })
+  it('enabling a disabled account is never blocked', () => {
+    expect(blocks(user('other', 'admin', true), 'me', 1).disable).toBeUndefined()
   })
 })
