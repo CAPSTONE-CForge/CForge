@@ -346,6 +346,73 @@ The tests' in-memory tutor is rule-based (`tests/support/tutorRules.ts`). A futu
 - Too many requests: `429 RATE_LIMITED` with `Retry-After`. The frontend shows when the tutor can be asked again. The AI limit counts only requests for which the grading service prepared AI context. **The predefined Hard Task 1 Level 1 hint does not count, and is never refused by it** (Phase 6, B6-09). Formal-mode, verification and Hard refusals (`403`) are answered before the AI limit is checked; a refused or rate-limited request appends no `assist` event.
 - The frontend gives up after 20 seconds (it cancels the request) and says the tutor did not answer. The server may already have recorded the hint by then; that is acceptable, because assistance is computed from the server's own events (§4), so the next attempt counts as guided either way.
 
+### Backend-powered features: capabilities, AI tutor, voice-over, visualization
+
+The browser never calls an AI, speech or code-runner service. It calls only these CForge endpoints, and the backend calls the outside services with its own keys. Every endpoint below needs a session (`Authorization: Bearer …`) and follows the error rules in section 1.
+
+| # | Method & path | Request | Success | Errors | Frontend timeout |
+|---|---|---|---|---|---|
+| X1 | `GET /capabilities` | — | `200 CapabilitiesDTO` | 401, 403 `EMAIL_NOT_VERIFIED` | none (asked once after sign-in) |
+| T2 | `POST /tutor/ask` | `TutorAskRequest` (unchanged, see Tutor) | `200 TutorAnswerDTO` with `source: "ai" \| "rules"` | 401, 403, 404, 429, 5xx | 20 s |
+| X2 | `POST /voice/speak` | `SpeakRequest` | `200` audio (`audio/mpeg`, `audio/ogg` or `audio/wav`), or `200 { "url": "https://…" }` | 401, 403, 422, 429, 5xx | 15 s |
+| X3 | `POST /visualize` | `VisualizeRequest` | `200 VisualizeResponse` | 401, 403, 404, 422, 429, 5xx | 15 s |
+
+```jsonc
+// X1 → 200. A feature is true only when its key is configured and the service is enabled.
+{ "tutorAi": true, "voice": false, "serverVisualization": false }
+
+// X2 request. speed: 0.5–2 (the student's voice-over rate). voice: optional voice name the server supports.
+{ "text": "Line 4 in main(): x gets the value 2.", "speed": 1 }
+
+// X3 request. code: the complete program as the student runs it (for function tasks, with the activity's public
+// sample main). input: standard input, if any. Never a reference solution or a hidden test: the browser has neither.
+{ "activityId": "1.1-E2", "code": "#include <stdio.h>\nint main(void) {\n  int x = 2;\n  printf(\"%d\", x);\n  return 0;\n}", "input": "" }
+
+// X3 → 200. steps use the built-in visualizer's step format: Snapshot in src/engine/c/interpreter.ts
+// (step, line, fn, narration[], frames[], globals[], heap[], out, kind, explain?). With no steps, errors are shown as
+// compile errors; with steps, errors[0] is the runtime error.
+{
+  "steps": [
+    { "step": 0, "line": 2, "fn": "main", "narration": ["main starts."], "frames": [{ "id": 1, "fn": "main", "line": 2, "vars": [] }], "globals": [], "heap": [], "out": "", "kind": "enter" }
+  ],
+  "errors": [],
+  "output": "2"
+}
+
+// Any error, as in section 1. The message must be short and student-safe; never the upstream error or a stack trace.
+{ "error": { "code": "RATE_LIMITED", "message": "Too many requests. Try again shortly." } }   // with header Retry-After: 30
+```
+
+**What the frontend does** (`src/services/features.ts`, `src/components/speech.ts`, `src/pages/Workspace.tsx`):
+
+| Case | Tutor | Voice-over | Visualization |
+|---|---|---|---|
+| Flag false, X1 fails or returns 404 | T2 as today (the server's rule-based text, labelled "Rule-based") | the browser's own speech | the built-in interpreter |
+| Timeout | "The tutor did not answer in time. Try again." | browser speech + "Voice unavailable" note | built-in interpreter + note + Retry |
+| `429` + `Retry-After` | shows the wait, buttons disabled until then | no server voice until the wait ends; browser speech + note with the wait | built-in interpreter + note with the wait + Retry |
+| `5xx`, network error, unreadable answer | fixed message, never the server's text | browser speech + note | built-in interpreter + note + Retry |
+| `401` | signs out (shows sign-in) | same | same |
+| `403 EMAIL_NOT_VERIFIED` | shows the Verify page | same | same |
+
+The narration audio is cached per text and speed, so a step is fetched once; failures are not cached. Audio stops on step change, pause, voice off and page leave.
+
+**Backend environment variables** (names only; values are set on the server and never committed):
+
+| Variable | Used for | When missing |
+|---|---|---|
+| `CFORGE_AI_API_KEY` | the language model behind T1/T2 | `tutorAi: false`; T1/T2 answer with the rule-based text, `source: "rules"` |
+| `CFORGE_TTS_API_KEY` | text-to-speech behind X2 | `voice: false`; X2 answers `404` |
+| `CFORGE_RUNNER_API_KEY` | only if X3 uses an outside code runner | `serverVisualization: false`; X3 answers `404` |
+
+**Rules for the backend:**
+- A feature reports `false` in X1 when its key is missing or the service is switched off. X1 never reveals key names, values, providers or quotas.
+- Rate-limit X2, X3 and T1/T2 **per student**, answering `429 RATE_LIMITED` with `Retry-After` in seconds (and keep `Retry-After` in `Access-Control-Expose-Headers`).
+- Never return the key, the upstream URL or the upstream error body. Log upstream failures on the server, and answer `502`/`503` with `{ "error": { "code": "INTERNAL", "message": "…" } }`.
+- Enforce sizes: X2 `text` up to 1,000 characters (`422` above); X3 `code` up to 20,000 characters and a step limit like the built-in interpreter (report a probable infinite loop as a runtime error).
+- X3 runs only the code it receives, sandboxed; it never adds a reference solution or a hidden test, and its answer never contains one.
+- During a formal assessment, X2 and X3 answer `403 FORMAL_ASSESSMENT_ACTIVE`, like T1/T2.
+- Narration is recorded by the client as today (`assist` event, kind `narration`), so server voice needs no extra event.
+
 ---
 
 ### Formal assessment (SRS FR-FAM; D2)
