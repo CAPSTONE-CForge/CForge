@@ -11,4 +11,7 @@
 // 1.5.local-scope, taken mechanically from its M_SCOPE pattern), as the same requirement already is in 1.5-H1, 1.5-H3,
 // 1.5-H5, 1.8-M3, the SO 1.5 rubric template and the integrated challenges. No activity, criterion, level or test
 // changed, so the release id and CAR are unchanged; only the sub-skill a failed 1.5-M1-C1 is evidence of differs.
-export const CONTENT_VERSION = '2026.12.4'
+// 2026.12.5 (basic C only): ternaries rewritten as if/else and casts removed in activity, challenge and laboratory code;
+// some test mains changed to match, and 3.4-H1's second test starts from a real address instead of (int *)1. Expected
+// outputs, criteria, tags and the release id are unchanged.
+export const CONTENT_VERSION = '2026.12.5'
