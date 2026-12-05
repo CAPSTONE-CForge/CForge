@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { ResendResult, VerifyResult } from '../services/api/types'
-import { changePendingEmail, checkVerified, continueAfterVerify, getState, logout, openVerifyLink, svc, useApp } from '../state/store'
+import { changePendingEmail, checkVerified, continueAfterVerify, getState, login, logout, openVerifyLink, svc, useApp } from '../state/store'
 import { watchVerification } from '../state/verifyWatch'
 import { Icon } from '../components/icons'
 import { navigate } from '../components/primitives'
@@ -119,13 +119,29 @@ const LANDING: Record<Exclude<LinkState, 'verified'>, { icon: 'check' | 'info' |
 
 /** #/verify-email?token=… Opening the link verifies the address and signs nobody in (B6-12). The browser that
  *  registered continues to the Dashboard with its own session; any other device (the phone the email was read on) is
- *  asked to return to that computer. The other states explain what to do. */
+ *  offered a normal password-authenticated sign-in on the confirmation page. The link alone never grants a session. */
 export function VerifyLanding({ token }: { token: string }) {
   const phase = useApp((s) => s.phase)
   const [result, setResult] = useState<LinkState | 'error' | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [resent, setResent] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [signInError, setSignInError] = useState('')
+  const signInHere = async (event: FormEvent) => {
+    event.preventDefault()
+    if (busy || getState().phase !== 'signed_out') return
+    setBusy(true); setSignInError('')
+    try {
+      await login({ email: email.trim(), password })
+      setPassword('')
+      navigate('/')
+    } catch (e) {
+      setSignInError(message(e))
+      setPassword('')
+    } finally { setBusy(false) }
+  }
   const asked = useRef(false) // check the token once, also under StrictMode's double effect
   const open = () => {
     setResult(null); setErr('')
@@ -161,9 +177,24 @@ export function VerifyLanding({ token }: { token: string }) {
     <AuthFrame>
       <Card icon="check" title="Email Verified Successfully!">
         <div role="status" className="space-y-3 text-[15px] text-ink-muted">
-          <p>Your email address has been verified. Please return to the computer where you registered. You will be automatically logged in to CForge.</p>
-          <p>You may now close this page.</p>
+          <p>Your email address has been verified. The browser where you registered will continue automatically.</p>
+          {phase === 'signed_out' && <p>To use CForge on this device too, sign in securely below.</p>}
         </div>
+        {phase === 'signed_out' ? (
+          <form className="space-y-4 border-t border-line pt-4" onSubmit={signInHere}>
+            <label className="block"><span className="label">Email</span>
+              <input className="input mt-1" type="email" autoComplete="username" required value={email} onChange={(e) => { setEmail(e.target.value); setSignInError('') }} disabled={busy} />
+            </label>
+            <label className="block"><span className="label">Password</span>
+              <input className="input mt-1" type="password" autoComplete="current-password" required value={password} onChange={(e) => { setPassword(e.target.value); setSignInError('') }} disabled={busy} />
+            </label>
+            {signInError && <p className="text-sm text-error" role="alert">{signInError}</p>}
+            <button type="submit" className="btn btn-primary min-h-[44px] w-full" disabled={busy}>{busy ? 'Signing in…' : 'Continue to CForge'}</button>
+            <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={() => navigate('/forgot-password')} disabled={busy}>Forgot password?</button>
+          </form>
+        ) : (
+          <button className="btn btn-primary min-h-[44px] w-full" onClick={() => navigate('/')}>Return to your current session</button>
+        )}
       </Card>
     </AuthFrame>
   )
