@@ -385,6 +385,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
   const [spokenStep, setSpokenStep] = useState(-1)
   /** The speech engine failed: playback stopped on this step instead of moving on (cleared by Play). */
   const [voiceFailed, setVoiceFailed] = useState(false)
+  const voiceNote = useApp((s) => s.voiceNote)
   // FR-VIS-08 / FR-VO-08: steps viewed and playback on this visit, sent when the student leaves the activity
   useEffect(() => { if (stats) noteRun(stats, snaps) }, [stats, snaps])
   useEffect(() => { if (stats && snaps.length) noteStep(stats, cur) }, [stats, snaps, cur])
@@ -544,6 +545,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
   const memoryEl = (
     <>
       {truncated && <div className="text-sm text-warn">Only the first {snaps.length} steps are recorded for display.</div>}
+      {voiceNote && <p role="status" data-testid="voice-note" className="text-sm text-ink-muted">{voiceNote}</p>}
       {voiceFailed && <div role="status" data-testid="voice-failed" className="text-sm text-warn">The voice-over stopped because the browser could not read this step aloud. The explanation is on screen; press Play to try again.</div>}
       <div className={flow || callMarks ? '' : 'scroll-thin min-h-[15rem] flex-1 overflow-auto pr-1'}><MemoryView snap={snap} prev={step > 0 ? snaps[Math.min(step, snaps.length - 1) - 1] : undefined} heap={heap} callMarks={callMarks} /></div>
       {!callMarks && <div>

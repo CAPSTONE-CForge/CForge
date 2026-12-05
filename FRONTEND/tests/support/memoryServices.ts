@@ -31,7 +31,9 @@ import type {
   TutorAskRequest,
 } from '../../src/services/api/types'
 import { THRESHOLDS } from '../../src/services/api/types'
-import type { AuthService, ContentService, EvaluationService, FormalService, ProgressService, Services, TutorService } from '../../src/services/interfaces'
+import type { AuthService, ContentService, EvaluationService, FeatureService, FormalService, ProgressService, Services, TutorService } from '../../src/services/interfaces'
+import { NO_CAPABILITIES } from '../../src/services/api/types'
+import { ServiceError } from '../../src/services/errors'
 import { computeAssistance } from '../../src/services/assistance'
 import { MemoryDb, MemoryStore, hashPassword, toStudent, uuid, type FormalSessionRow, type KeyValueStore } from './memoryDb'
 import { hintFor, answerFor } from './tutorRules'
@@ -398,7 +400,14 @@ class MemoryFormal implements FormalService {
   }
 }
 
+/** The test server offers no AI, server voice or server visualization: the app uses its fallbacks. */
+class MemoryFeatures implements FeatureService {
+  async capabilities() { return NO_CAPABILITIES }
+  async speak(): Promise<Blob> { throw new ServiceError('NOT_FOUND', 'Server voice is not offered.', 404) }
+  async visualize(): Promise<never> { throw new ServiceError('NOT_FOUND', 'Server visualization is not offered.', 404) }
+}
+
 export function createMemoryServices(kv: KeyValueStore = new MemoryStore()): Services & { auth: MemoryAuth; content: MemoryContent; db: MemoryDb; formal: MemoryFormal } {
   const db = new MemoryDb(kv)
-  return { db, auth: new MemoryAuth(db), content: new MemoryContent(db), progress: new MemoryProgress(db), evaluation: new MemoryEvaluation(db), tutor: new MemoryTutor(db), formal: new MemoryFormal(db) }
+  return { db, auth: new MemoryAuth(db), content: new MemoryContent(db), progress: new MemoryProgress(db), evaluation: new MemoryEvaluation(db), tutor: new MemoryTutor(db), features: new MemoryFeatures(), formal: new MemoryFormal(db) }
 }

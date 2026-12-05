@@ -43,7 +43,8 @@ export function Tutor({ a, snap, readOnly, autoHint, verifying }: { a: ActivityD
   }, [wait])
   const fail = (e: unknown) => {
     if (isServiceError(e) && e.status === 429) { setWait(Number(e.details?.retryAfterSec ?? 60)); return }
-    setErr(isServiceError(e) && e.details?.timeout ? 'The tutor did not answer in time. Try again.' : e instanceof Error ? e.message : String(e))
+    // 4xx messages are the contract's own (e.g. tutor off on Hard); a timeout, network error or 5xx gets a fixed message
+    setErr(isServiceError(e) && e.details?.timeout ? 'The tutor did not answer in time. Try again.' : isServiceError(e) && e.status >= 400 && e.status < 500 ? e.message : 'The tutor is not available right now. Try again.')
   }
   const max = verifying ? 0 : cap
   const hard = a.difficulty === 'hard' || !!verifying

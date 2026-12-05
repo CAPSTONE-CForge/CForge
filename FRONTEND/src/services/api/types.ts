@@ -317,6 +317,15 @@ export type ItemEvaluationResponse = {
   event: ProgressEventDTO
 }
 
+// ---------------------------------------------------------------- backend features (contract: Backend-powered features)
+/** What the server offers. A missing key on the server means false; the frontend then uses its fallback. */
+export type CapabilitiesDTO = { tutorAi: boolean; voice: boolean; serverVisualization: boolean }
+export const NO_CAPABILITIES: CapabilitiesDTO = { tutorAi: false, voice: false, serverVisualization: false }
+export type SpeakRequest = { text: string; voice?: string; speed?: number }
+export type VisualizeRequest = { activityId: string; code: string; input?: string }
+/** `steps` use the built-in visualizer's step format (Snapshot in engine/c/interpreter.ts). */
+export type VisualizeResponse = { steps: import('../../engine/c/interpreter').Snapshot[]; errors: { line: number; message: string }[]; output: string }
+
 // ---------------------------------------------------------------- tutor
 export type HintRequest = { activityId: string; level: 1 | 2 | 3; evaluationId?: string; line?: number }
 /** Who wrote a tutor text: the server's language model or the rule-based tutor. Missing (older servers) means rules. */

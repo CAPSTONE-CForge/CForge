@@ -18,8 +18,8 @@ export class ApiClient {
 
   /** `timeoutMs`: give up (and cancel the request) after this long; used for the AI tutor.
    *  `keepalive`: the request survives the page closing (small bodies only); used for client events. */
-  async request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, opts: { timeoutMs?: number; keepalive?: boolean } = {}): Promise<T> {
-    const headers: Record<string, string> = { Accept: 'application/json' }
+  async request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, opts: { timeoutMs?: number; keepalive?: boolean; /** a successful non-JSON answer (audio) is returned as a Blob */ blob?: boolean } = {}): Promise<T> {
+    const headers: Record<string, string> = { Accept: opts.blob ? 'audio/*, application/json' : 'application/json' }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     const token = this.tokens.get()
     if (token) headers.Authorization = `Bearer ${token}`
@@ -35,8 +35,11 @@ export class ApiClient {
       clearTimeout(timer)
     }
     if (res.status === 204) return undefined as T
+    if (res.ok && opts.blob && !(res.headers.get('Content-Type') ?? '').includes('json')) return (await res.blob()) as T
     const text = await res.text()
-    const data = text ? JSON.parse(text) : undefined
+    // a proxy's HTML error page is not shown or parsed: the request just fails with the status
+    let data: unknown
+    try { data = text ? JSON.parse(text) : undefined } catch { data = undefined; if (res.ok) throw new ServiceError('INTERNAL', 'The server sent an answer CForge could not read.', res.status) }
     if (!res.ok) {
       const err = (data as ApiErrorBody | undefined)?.error
       if (res.status === 401) { this.tokens.set(null); this.onUnauthorized?.() }

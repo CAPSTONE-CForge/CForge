@@ -6,6 +6,7 @@ import type { RunResult } from '../engine/c/interpreter'
 import { runC } from '../engine/c/interpreter'
 import { assembleProgram, firstMismatch } from '../engine/grading/harness'
 import { STATUS_LABEL, activityAccess, hintCap, recommend, reinforcementCheck, verificationTries, type Decision } from '../adaptive'
+import { serverRun } from '../services/features'
 import { appendEvents, getState, markVisualizerUsed, noteAssist, saveDraft, sendVisitEvents, submitOrQueue, svc, useApp } from '../state/store'
 import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
@@ -286,7 +287,16 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   }
   const selectTool = (t: Tool | null) => (t === 'viz' ? visualize() : openTool(t))
   const runCode = (pred: string | null) => {
-    record(runC(assembleProgram(a.mode, code, sample?.main), { stdin: stdinText }), code)
+    const program = assembleProgram(a.mode, code, sample?.main)
+    const local = () => record(runC(program, { stdin: stdinText }), code)
+    // the server's visualizer when it offers one; otherwise, or when it fails, the built-in one (with a note and Retry)
+    if (getState().capabilities.serverVisualization) {
+      void serverRun(svc().features, a.id, program, stdinText || undefined).then((r) => {
+        if ('run' in r) { record(r.run, code); return }
+        local()
+        toast('Built-in visualizer used', { description: r.note, action: { label: 'Retry', onClick: () => runCode(pred) } })
+      })
+    } else local()
     setPredictedFor(pred)
     setPredicting(false)
     setStep(0)

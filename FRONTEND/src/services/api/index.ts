@@ -26,9 +26,13 @@ import type {
   StudentDTO,
   TutorAnswerDTO,
   TutorAskRequest,
+  CapabilitiesDTO,
+  SpeakRequest,
+  VisualizeRequest,
+  VisualizeResponse,
 } from './types'
 import { THRESHOLDS } from './types'
-import type { AuthService, ContentService, EvaluationService, FormalService, ProgressService, Services, TutorService } from '../interfaces'
+import type { AuthService, ContentService, EvaluationService, FeatureService, FormalService, ProgressService, Services, TutorService } from '../interfaces'
 import { ApiClient, type TokenStore } from './client'
 import { isServiceError } from '../errors'
 import { LABS } from '../../content/labs'
@@ -120,6 +124,23 @@ class ApiTutor implements TutorService {
   ask(req: TutorAskRequest) { return this.c.request<TutorAnswerDTO>('POST', '/tutor/ask', req, { timeoutMs: TUTOR_TIMEOUT_MS }) }
 }
 
+export const VOICE_TIMEOUT_MS = 15_000
+export const VISUALIZE_TIMEOUT_MS = 15_000
+
+/** Server voice-over and visualization: the server calls the outside services with its own keys. */
+class ApiFeatures implements FeatureService {
+  c: ApiClient
+  constructor(c: ApiClient) { this.c = c }
+  capabilities() { return this.c.request<CapabilitiesDTO>('GET', '/capabilities') }
+  async speak(req: SpeakRequest) {
+    const r = await this.c.request<Blob | { url: string }>('POST', '/voice/speak', req, { timeoutMs: VOICE_TIMEOUT_MS, blob: true })
+    if (r instanceof Blob) return r
+    if (typeof r?.url !== 'string') throw new Error('no audio')
+    return r.url
+  }
+  visualize(req: VisualizeRequest) { return this.c.request<VisualizeResponse>('POST', '/visualize', req, { timeoutMs: VISUALIZE_TIMEOUT_MS }) }
+}
+
 class ApiFormal implements FormalService {
   c: ApiClient
   constructor(c: ApiClient) { this.c = c }
@@ -138,5 +159,5 @@ class ApiFormal implements FormalService {
 
 export function createApiServices(baseUrl: string, tokens: TokenStore): Services & { client: ApiClient } {
   const client = new ApiClient(baseUrl, tokens)
-  return { client, auth: new ApiAuth(client), content: new ApiContent(client), progress: new ApiProgress(client), evaluation: new ApiEvaluation(client), tutor: new ApiTutor(client), formal: new ApiFormal(client) }
+  return { client, auth: new ApiAuth(client), content: new ApiContent(client), progress: new ApiProgress(client), evaluation: new ApiEvaluation(client), tutor: new ApiTutor(client), features: new ApiFeatures(client), formal: new ApiFormal(client) }
 }

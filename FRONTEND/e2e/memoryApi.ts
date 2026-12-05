@@ -55,6 +55,7 @@ export async function memoryApi(context: BrowserContext, base: string) {
       case 'POST /evaluations/items': return [200, await s.evaluation.evaluateItem(body)]
       case 'POST /tutor/hints': return [200, await s.tutor.hint(body)]
       case 'POST /tutor/ask': return [200, await s.tutor.ask(body)]
+      case 'GET /capabilities': return [200, await s.features.capabilities()]
       case 'GET /formal/session': return [200, await s.formal.session()]
       case 'POST /formal/session/start': return [200, await s.formal.start()]
       case 'GET /formal/tasks': return [200, await s.formal.tasks()]

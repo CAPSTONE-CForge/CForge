@@ -27,6 +27,10 @@ import type {
   VerifyResult,
   TutorAnswerDTO,
   TutorAskRequest,
+  CapabilitiesDTO,
+  SpeakRequest,
+  VisualizeRequest,
+  VisualizeResponse,
 } from './api/types'
 import type { LABS } from '../content/labs'
 
@@ -99,6 +103,14 @@ export interface FormalService {
   finish(): Promise<void>
 }
 
+/** Backend-powered voice-over and visualization, and what the server offers (the AI tutor is TutorService). */
+export interface FeatureService {
+  capabilities(): Promise<CapabilitiesDTO>
+  /** Narration audio: a Blob, or a URL when the server answers { url }. */
+  speak(req: SpeakRequest): Promise<Blob | string>
+  visualize(req: VisualizeRequest): Promise<VisualizeResponse>
+}
+
 export type Services = {
   auth: AuthService
   content: ContentService
@@ -106,4 +118,5 @@ export type Services = {
   evaluation: EvaluationService
   tutor: TutorService
   formal: FormalService
+  features: FeatureService
 }

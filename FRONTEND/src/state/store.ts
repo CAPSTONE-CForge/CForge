@@ -18,11 +18,12 @@ import type {
   TutorAskRequest,
   VerifyResult,
 } from '../services/api/types'
-import { DEFAULT_SETTINGS, THRESHOLDS } from '../services/api/types'
+import { DEFAULT_SETTINGS, NO_CAPABILITIES, THRESHOLDS, type CapabilitiesDTO } from '../services/api/types'
 import type { Labs, Services } from '../services/interfaces'
 import { createServices } from '../services'
 import { isServiceError } from '../services/errors'
 import { announceVerified } from './verifyWatch'
+import { loadCapabilities } from '../services/features'
 import { outbox, type OutboxData, type QueuedSubmission } from '../services/outbox'
 import { uuid } from '../services/storage'
 import { activityAccess, buildModel, indexContent, type Decision, type EngineContent, type LearnerModel } from '../adaptive'
@@ -50,10 +51,14 @@ export type AppState = {
   /** The student's open formal assessment session (FR-FAM), or null. While it is in progress the app shows only the
    *  assessment, and the server refuses every learning, tutor and AI request. */
   formal: FormalSessionDTO | null
+  /** What the server offers (GET /capabilities after sign-in); all off until it answers, and on any failure. */
+  capabilities: CapabilitiesDTO
+  /** A short note when server voice-over failed (shown by the visualizer). */
+  voiceNote?: string
 }
 
 let services: Services | undefined
-let state: AppState = { phase: 'booting', student: null, catalog: null, content: null, labs: null, events: [], drafts: {}, settings: DEFAULT_SETTINGS, model: null, evaluations: {}, outbox: { drafts: 0, submissions: 0 }, formal: null }
+let state: AppState = { phase: 'booting', student: null, catalog: null, content: null, labs: null, events: [], drafts: {}, settings: DEFAULT_SETTINGS, capabilities: NO_CAPABILITIES, model: null, evaluations: {}, outbox: { drafts: 0, submissions: 0 }, formal: null }
 const subs = new Set<() => void>()
 
 function emit() { subs.forEach((f) => f()) }
@@ -91,9 +96,10 @@ export async function boot() {
 async function loadStudent(student: StudentDTO) {
   const s = svc()
   set({ phase: 'loading', student })
-  const [catalog, events, drafts, settings, labs, formal] = await Promise.all([s.content.catalog(), s.progress.events(), s.progress.drafts(), s.progress.settings(), s.content.labs(), formalSession()])
+  const [catalog, events, drafts, settings, labs, formal, capabilities] = await Promise.all([s.content.catalog(), s.progress.events(), s.progress.drafts(), s.progress.settings(), s.content.labs(), formalSession(), loadCapabilities(s.features)])
   set({
     formal,
+    capabilities,
     phase: 'ready',
     catalog,
     content: indexContent(catalog),
@@ -334,6 +340,7 @@ export async function askTutor(req: TutorAskRequest) {
 
 const noting = new Set<string>()
 /** Narration or a concept reference used on an activity: recorded once per try, and it makes the try guided. */
+export function noteVoice(voiceNote?: string) { if (state.voiceNote !== voiceNote) set({ voiceNote }) }
 export function noteAssist(activityId: string, kind: 'narration' | 'reference') {
   const key = `${activityId}|${kind}`
   if (state.phase !== 'ready' || noting.has(key) || state.model?.pendingAssist[activityId]?.help.includes(kind)) return
