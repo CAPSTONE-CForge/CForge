@@ -106,11 +106,11 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
   const code = useMemo(() => e.code(vals), [e, vals])
   const statsKey = `lab:${module}/${e.id}`
   useLabVisit(module, e.id, statsKey)
-  // every experiment opens already run with its default controls, paused at step 1, so the right column is never empty
+  // an experiment opens not yet run: the student chooses the setup, then runs it
   useEffect(() => {
     const v = defaults(e)
     setVals(v)
-    setRun(runC(e.code(v)))
+    setRun(undefined)
     setStep(0)
     setAsked(false)
     setGuess('')
@@ -130,7 +130,8 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
   const change = (k: string, v: string | number | boolean) => {
     const nv = { ...vals, [k]: v }
     setVals(nv)
-    go(e.code(nv))
+    // before the first run a choice only changes the code, so the prediction is not used up; afterwards it re-runs
+    if (asked) go(e.code(nv))
   }
   const usesHeap = /\b(malloc|calloc|realloc|free)\s*\(/.test(code)
   // observe and predict starts collapsed; opening it is remembered per experiment
@@ -160,9 +161,8 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
   const codePanel = (
     <section ref={codeRef} className={card} aria-label="Code">
       <div className={head}>
-        <h2 className="text-base font-semibold">Code</h2>
+        <h2 className="text-base font-semibold" data-testid="lab-code-note">Example program</h2>
         {snap && <span className={`text-sm font-medium ${failed ? 'text-error' : ''}`} data-testid="exec-line">Line {snap.line}: {failed ? 'stops here' : 'executing'}</span>}
-        <span className="text-sm text-ink-muted" data-testid="lab-simulation-note">Prepared simulation, not your program</span>
       </div>
       <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3"><CodeBlock code={code} lines hl={failed ? undefined : snap?.line} err={failed ? snap.line : undefined} className="!overflow-visible !border-0 !bg-transparent !p-0 text-sm" /></div>
     </section>
@@ -240,23 +240,26 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
         <section ref={memRef} className={card} aria-label="Execution and memory">
           <div className={head}>
             <h2 className="text-base font-semibold">Execution and memory</h2>
-            <span className="text-sm text-ink-muted">Simulated narration; voice is optional</span>
           </div>
           <div className="scroll-thin min-h-0 flex-1 space-y-3 overflow-auto p-4">
             {run && !run.compileErrors.length ? (
-              <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} heap={usesHeap} statsKey={statsKey}
+              <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} heap={usesHeap} statsKey={statsKey} callMarks
                 render={({ controls, slider, narration, memory }) => (
                   <>
-                    <div className="space-y-2" data-testid="lab-playback">{controls}{slider}</div>
-                    {narration}
-                    {run.runtimeError && <Callout tone="error" title="The simulator stopped the program">{run.runtimeError.msg}</Callout>}
+                    {run.runtimeError && <Callout tone="error" title="The program stopped with an error">{run.runtimeError.msg}</Callout>}
                     {memory}
+                    <div className="space-y-2" data-testid="lab-playback">{controls}{slider}</div>
+                    <div><h3 className="label mb-1">What’s happening</h3>{narration}</div>
+                    <div>
+                      <h3 className="label mb-1">Console output</h3>
+                      <pre className="code whitespace-pre-wrap rounded-md border border-line bg-sunken p-2 text-[13px]" data-testid="lab-console">{snap?.out || <span className="text-ink-faint">(nothing printed yet)</span>}</pre>
+                    </div>
                     {run.warnings.length ? <div className="space-y-1">{run.warnings.map((w, i) => <div key={i} className="code rounded border border-warn bg-warn-soft p-1.5 text-sm text-warn">warning: {w.msg}</div>)}</div> : null}
                   </>
                 )} />
             ) : run?.compileErrors.length ? (
               <Callout tone="error" title="Compile error (that is part of the experiment)">{e.id === 'const' && <p className="mb-1 text-sm" data-testid="lab-expected-fail">This program is meant to fail to compile. Read the error to see what const protects.</p>}{run.compileErrors.map((d, i) => <div key={i} className="code text-sm">line {d.line}: {d.msg}</div>)}</Callout>
-            ) : <p className="text-[15px] text-ink-muted">Running…</p>}
+            ) : <p className="rounded-md border border-dashed border-line-strong p-6 text-center text-[15px] text-ink-muted">Choose the setup, then select Run experiment.</p>}
           </div>
         </section>
       </div>

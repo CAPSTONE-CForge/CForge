@@ -21,6 +21,7 @@ test('new laboratory experiments', async ({ browser }) => {
     await shot('2-proto-no-prototype')
     await page.goto('/#/labs/params/value')
     await expect(page.getByRole('heading', { name: 'Copies stay in the function' })).toBeVisible()
+    await page.getByRole('button', { name: 'Run experiment' }).click()
     await shot('3-value-copy')
     await ctx.close()
   }

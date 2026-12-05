@@ -545,7 +545,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
     <>
       {truncated && <div className="text-sm text-warn">Only the first {snaps.length} steps are recorded for display.</div>}
       {voiceFailed && <div role="status" data-testid="voice-failed" className="text-sm text-warn">The voice-over stopped because the browser could not read this step aloud. The explanation is on screen; press Play to try again.</div>}
-      <div className={flow ? '' : 'scroll-thin min-h-[15rem] flex-1 overflow-auto pr-1'}><MemoryView snap={snap} prev={step > 0 ? snaps[Math.min(step, snaps.length - 1) - 1] : undefined} heap={heap} callMarks={callMarks} /></div>
+      <div className={flow || callMarks ? '' : 'scroll-thin min-h-[15rem] flex-1 overflow-auto pr-1'}><MemoryView snap={snap} prev={step > 0 ? snaps[Math.min(step, snaps.length - 1) - 1] : undefined} heap={heap} callMarks={callMarks} /></div>
       {!callMarks && <div>
         <div className="mb-1 text-sm font-medium text-ink-muted">Console output</div>
         <pre className={`code scroll-thin rounded-md border border-line bg-sunken p-2 text-[13px] ${flow ? 'whitespace-pre-wrap' : 'max-h-28 overflow-auto'}`}>{snap.out ? <ConsoleText out={snap.out} before={step > 0 ? snaps[Math.min(step, snaps.length - 1) - 1]?.out ?? '' : ''} step={snap.step} /> : <span className="text-ink-faint">(nothing printed yet)</span>}</pre>

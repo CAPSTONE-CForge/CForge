@@ -61,6 +61,7 @@ test('a laboratory visit records its own engagement, not competency evidence', a
   await registerNewStudent(page, 'Lab Visit Student')
   await page.goto('/#/labs/functions/body')
   await expect(page.getByRole('heading', { level: 1, name: 'Fill in the function body' })).toBeVisible()
+  await page.getByRole('button', { name: 'Run experiment' }).click()
   await page.getByRole('button', { name: 'Next step' }).first().click()
   await page.getByRole('button', { name: 'Play' }).first().click()
   await page.getByRole('button', { name: 'Pause' }).first().click()

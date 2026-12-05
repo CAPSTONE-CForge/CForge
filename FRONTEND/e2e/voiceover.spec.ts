@@ -81,8 +81,8 @@ async function openLab(page: Page) {
   await registerNewStudent(page, 'Voice Student')
   await page.goto('/#/labs/params/value')
   await expect(page.getByRole('heading', { name: 'Copies stay in the function' })).toBeVisible()
-  await page.getByRole('button', { name: 'Voiceover' }).first().click() // voice on
   await page.getByRole('button', { name: 'Run experiment' }).click()
+  await page.getByRole('button', { name: 'Voiceover' }).first().click() // voice on
 }
 
 test('Run does not speak; Play reads each step to the end before the next one', async ({ page }) => {

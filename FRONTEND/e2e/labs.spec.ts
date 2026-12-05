@@ -7,7 +7,9 @@ test('a laboratory runs only its prepared program and records the prediction mad
   await page.goto('/#/labs/functions/body')
   await expect(page.getByRole('heading', { level: 1, name: 'Fill in the function body' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'SO 1.2 · Function Definition and Implementation' })).toBeVisible()
-  await expect(page.getByTestId('lab-simulation-note')).toHaveText('Prepared simulation, not your program')
+  await expect(page.getByTestId('lab-code-note')).toHaveText('Example program')
+  await expect(page.getByText('Choose the setup, then select Run experiment.')).toBeVisible()
+  await expect(page.getByTestId('step-count')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Edit the code freely' })).toHaveCount(0)
   await expect(page.locator('section[aria-label="Code"] .cm-content')).toHaveCount(0) // no editor in a laboratory
 

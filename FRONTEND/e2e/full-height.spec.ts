@@ -61,6 +61,7 @@ test('an experiment page: picker, matching card bottoms and no page scroll', asy
     await page.setViewportSize({ width, height })
     await page.goto('/#/labs/functions/proto')
     await expect(page.getByTestId('lab-picker')).toHaveText(/Experiment 1 of 7/)
+    await page.getByRole('button', { name: 'Run experiment' }).click()
     const m = await page.evaluate(() => {
       const bottom = (n: string) => Math.round(document.querySelector(`section[aria-label="${n}"]`)!.getBoundingClientRect().bottom)
       const main = document.getElementById('main')!
@@ -77,6 +78,7 @@ test('an experiment page: picker, matching card bottoms and no page scroll', asy
   await expect(page.getByTestId('lab-picker')).toHaveText(/Experiment 3 of 7/)
   await page.getByRole('button', { name: 'Previous', exact: true }).click()
   await expect(page.getByTestId('lab-picker')).toHaveText(/Experiment 2 of 7/)
+  await page.getByRole('button', { name: 'Run experiment' }).click()
   await page.locator('h1').click()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByTestId('step-count')).toHaveText(/^Step 2 of/)

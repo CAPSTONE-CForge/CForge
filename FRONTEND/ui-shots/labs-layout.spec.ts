@@ -17,6 +17,7 @@ test('lab layout', async ({ page }) => {
       await page.goto(`/#/labs/${e}`)
       await page.evaluate(() => document.documentElement.classList.add('dark'))
       await page.locator('section[aria-label="Execution and memory"]').waitFor()
+      await page.getByRole('button', { name: 'Run experiment' }).click()
       await page.waitForTimeout(300)
       const hasBar = await page.getByTestId('lab-playback').count() > 0 // params/const opens on a compile error, which has no run to step
       await page.waitForTimeout(250)
