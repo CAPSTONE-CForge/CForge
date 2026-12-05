@@ -62,7 +62,7 @@ const lineField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 })
 
-export default function Editor({ value, onChange, readOnly, hlLine, errLine, jump, height = '100%' }: { value: string; onChange?: (v: string) => void; readOnly?: boolean; /** ignored: the theme follows the CSS variables */ dark?: boolean; hlLine?: number; errLine?: number; /** scroll to this line; a new object scrolls again */ jump?: { line: number }; height?: string }) {
+export default function Editor({ value, onChange, readOnly, hlLine, errLine, jump, height = '100%', focusable, follow = true }: { value: string; onChange?: (v: string) => void; readOnly?: boolean; /** ignored: the theme follows the CSS variables */ dark?: boolean; hlLine?: number; errLine?: number; /** scroll to this line; a new object scrolls again */ jump?: { line: number }; height?: string; /** a read-only view that can still be reached with Tab and scrolled by keyboard */ focusable?: boolean; /** scroll to the highlighted line */ follow?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const cb = useRef(onChange)
@@ -83,6 +83,7 @@ export default function Editor({ value, onChange, readOnly, hlLine, errLine, jum
           slotField,
           EditorState.readOnly.of(!!readOnly),
           EditorView.editable.of(!readOnly),
+          ...(focusable ? [EditorView.contentAttributes.of({ tabindex: '0', 'aria-readonly': 'true', 'aria-label': 'Program code, read only' })] : []),
           EditorView.updateListener.of((u) => { if (u.docChanged) cb.current?.(u.state.doc.toString()) }),
           syntaxHighlighting(highlight),
           EditorView.theme({ '&': { height } }),
@@ -106,7 +107,7 @@ export default function Editor({ value, onChange, readOnly, hlLine, errLine, jum
   }, [value])
   useEffect(() => {
     view.current?.dispatch({ effects: setLines.of({ hl: hlLine, err: errLine }) })
-    if (hlLine && view.current && hlLine <= view.current.state.doc.lines) {
+    if (follow && hlLine && view.current && hlLine <= view.current.state.doc.lines) {
       const pos = view.current.state.doc.line(hlLine).from
       view.current.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'nearest' }) })
     }

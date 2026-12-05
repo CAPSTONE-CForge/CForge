@@ -18,7 +18,7 @@ async function fakeSpeech(page: Page, failAt = 0) {
     const screen = (): Screen => {
       const hl = document.querySelector('.cf-line-hl')
       return {
-        line: hl ? [...hl.parentElement!.querySelectorAll('[data-line]')].indexOf(hl) + 1 : 0,
+        line: hl ? Number([...document.querySelectorAll('.cm-lineNumbers .cm-gutterElement')].find((g) => Math.abs(g.getBoundingClientRect().top - hl.getBoundingClientRect().top) < 3)?.textContent ?? 0) : 0,
         step: document.querySelector('[data-testid="step-count"]')?.textContent ?? '',
         what: document.querySelector('[data-facet="what"] dd')?.textContent ?? '',
       }

@@ -71,8 +71,8 @@ test('the execution marker moves to the highlighted line', async ({ page }) => {
     await next(page)
     await page.waitForTimeout(500) // the marker glides (0.38 s)
     const { marker, line } = await page.evaluate(() => ({
-      marker: document.querySelector('pre .cf-exec-marker')?.getBoundingClientRect().top,
-      line: document.querySelector('pre .cf-line-hl')?.getBoundingClientRect().top,
+      marker: document.querySelector('.cm-editor .cf-exec-marker')?.getBoundingClientRect().top,
+      line: document.querySelector('.cm-editor .cf-line-hl')?.getBoundingClientRect().top,
     }))
     expect(marker).toBeDefined()
     expect(Math.abs(marker! - line!)).toBeLessThan(1)

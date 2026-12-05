@@ -78,7 +78,16 @@ test('an experiment page: picker, matching card bottoms and no page scroll', asy
     for (const k of ['left', 'right', 'heads', 'bottoms'] as const) expect(new Set<unknown>(a[k]).size, `${k} ${JSON.stringify(a)}`).toBe(1)
     expect(new Set(a.heights), JSON.stringify(a)).toEqual(new Set([44]))
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lab-empty-${width}x${height}.png` })
+    const gap = await page.evaluate(() => {
+      const card = document.querySelector('section[aria-label=Code]')!.getBoundingClientRect()
+      const ed = document.querySelector('section[aria-label=Code] .cm-editor')!.getBoundingClientRect()
+      return [ed.left - card.left, card.right - ed.right, card.bottom - ed.bottom].map(Math.round)
+    })
+    for (const g of gap) expect(g, `editor fills the card: ${gap}`).toBeLessThanOrEqual(1)
     await page.setViewportSize({ width: 375, height: 800 })
+    const run = await page.getByRole('button', { name: 'Run experiment' }).boundingBox()
+    const setup = await page.locator('section[aria-label=Setup]').boundingBox()
+    expect(run!.width, 'Run is full width on a phone').toBeGreaterThan(setup!.width - 52)
     const over = await page.evaluate(() => [...document.querySelectorAll('section[aria-label=Setup] select, section[aria-label=Setup] button')].some((e) => e.getBoundingClientRect().right > document.querySelector('section[aria-label=Setup]')!.getBoundingClientRect().right))
     expect(over, 'a setup control spills past its card on a phone').toBe(false)
     await page.setViewportSize({ width, height })
@@ -134,3 +143,43 @@ test('no setup control or page scrolls sideways on phone or tablet, in any exper
   }
 })
 
+
+test('lab code editor: Tab in and out, arrows still step, header fits at 1024, dark and phone shots', async ({ page }) => {
+  await registerNewStudent(page)
+  await page.setViewportSize({ width: 375, height: 800 })
+  await page.goto('/#/labs/functions')
+  await page.getByRole('heading', { name: 'Nothing has run yet' }).waitFor()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lab-phone-empty.png`, fullPage: true })
+
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto('/#/labs/functions/body')
+  await page.reload()
+  await page.getByRole('button', { name: 'Run experiment' }).click()
+  const clipped = await page.evaluate(() => {
+    const head = document.querySelector('section[aria-label=Code] > div:first-child')!.getBoundingClientRect()
+    return [...document.querySelectorAll('section[aria-label=Code] > div:first-child *')].filter((e) => e.getBoundingClientRect().right > head.right || e.getBoundingClientRect().bottom > head.bottom + 1).length
+  })
+  expect(clipped, 'code header content is cut off at 1024').toBe(0)
+
+  const content = page.locator('section[aria-label=Code] .cm-content')
+  await page.getByRole('button', { name: 'Run experiment' }).focus()
+  await page.keyboard.press('Tab')
+  for (let i = 0; i < 6 && !(await content.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab')
+  await expect(content).toBeFocused()
+  expect(await page.locator('section[aria-label=Code] .cm-editor').evaluate((e) => getComputedStyle(e).outlineStyle)).toBe('solid')
+  const count = page.getByTestId('step-count')
+  const before = await count.innerText()
+  await page.keyboard.press('ArrowRight')
+  await expect(count).not.toHaveText(before)
+  await page.keyboard.press('ArrowLeft')
+  await expect(count).toHaveText(before)
+  await page.keyboard.press('Tab')
+  await expect(content).not.toBeFocused()
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByRole('button', { name: /dark|theme/i }).first().click()
+  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight')
+  await expect(page.locator('section[aria-label=Code] .cm-foldGutter')).toBeHidden()
+  await page.waitForTimeout(1500)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lab-dark.png` })
+})

@@ -7,7 +7,8 @@ import { recommend } from '../adaptive'
 import { appendEvents, getState, sendVisitEvents, useApp } from '../state/store'
 import { beginVisit, endVisit, flushSavedVisits, saveOpenVisits } from '../state/visitStats'
 import { Icon } from '../components/icons'
-import { CodeBlock, Link, Notice, Tip, navigate } from '../components/primitives'
+import { Link, Notice, Tip, navigate } from '../components/primitives'
+import Editor from '../components/Editor'
 import { Callout, PageHeader } from '../components/ui'
 import { useStepKeys, Visualizer } from '../components/Visualizer'
 
@@ -148,7 +149,6 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
     if (step === lastStep.current) return
     lastStep.current = step
     if (!window.matchMedia('(min-width: 1024px)').matches) return
-    codeRef.current?.querySelector('.cf-line-hl, .cf-line-err')?.scrollIntoView({ block: 'nearest' })
     ;(memRef.current?.querySelector('.changed') ?? memRef.current?.querySelector('[data-testid=active-frame]'))?.scrollIntoView({ block: 'nearest' })
   }, [step])
   const snap = run?.snapshots[step]
@@ -161,11 +161,15 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
   const arrow = 'flex w-11 items-center justify-center hover:bg-sunken disabled:cursor-not-allowed disabled:bg-sunken disabled:opacity-40'
   const codePanel = (
     <section ref={codeRef} className={card} aria-label="Code">
-      <div className={head}>
-        <h2 className="text-base font-semibold" data-testid="lab-code-note">Example program</h2>
+      <div className={`${head} max-sm:h-auto max-sm:min-h-14 max-sm:flex-wrap max-sm:py-2 whitespace-nowrap`}>
+        <div className="flex items-center gap-3">
+          <h2 className="text-base font-semibold" data-testid="lab-code-note">Example program</h2>
+          <span className="code rounded border border-line bg-sunken px-2 py-1 text-xs text-ink-muted" data-testid="lab-file">main.c</span>
+        </div>
         {snap && <span className={`text-sm font-medium ${failed ? 'text-error' : ''}`} data-testid="exec-line">Line {snap.line}: {failed ? 'stops here' : 'executing'}</span>}
       </div>
-      <div className="scroll-thin min-h-0 flex-1 overflow-auto px-6 py-4"><CodeBlock code={code} lines hl={failed ? undefined : snap?.line} err={failed ? snap.line : undefined} className="!overflow-visible !border-0 !bg-transparent !p-0 text-sm" /></div>
+      {/* always dark: the .dark tokens scoped to the editor, so the activity page keeps following the theme */}
+      <div className="cf-lab-code dark min-h-0 flex-1 overflow-hidden rounded-b-[inherit]"><Editor value={code.replace(/\n$/, '')} readOnly focusable follow={window.matchMedia('(min-width: 1024px)').matches} hlLine={failed ? undefined : snap?.line} errLine={failed ? snap.line : undefined} /></div>
     </section>
   )
   return (
@@ -190,7 +194,7 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
       </header>
 
       <section className="cf-panel shrink-0" aria-label="Setup">
-        <button type="button" className="flex min-h-[44px] w-full items-center gap-2 border-b border-line px-6 text-left text-sm font-medium hover:bg-sunken" aria-expanded={introOpen} aria-controls="lab-intro" onClick={toggleIntro}><Icon name={introOpen ? 'chevronDown' : 'chevronRight'} size={16} />What to observe · Predict first</button>
+        <button type="button" className="flex min-h-[44px] w-full items-center gap-2 border-b border-line px-6 text-left text-base font-medium hover:bg-sunken" aria-expanded={introOpen} aria-controls="lab-intro" onClick={toggleIntro}><Icon name="chevronRight" size={16} className={`transition-transform ${introOpen ? 'rotate-90' : ''}`} />What to observe · Predict first</button>
         <div id="lab-intro" hidden={!introOpen} className="scroll-thin max-h-[30vh] overflow-auto border-b border-line">
           <div className="grid md:grid-cols-2 md:divide-x md:divide-line">
             <div className="px-6 py-4" data-testid="lab-observe">
@@ -215,9 +219,9 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap items-end gap-4 p-6">
+        <div className="flex flex-col gap-4 p-6 sm:flex-row sm:flex-wrap sm:items-end">
           {e.controls.map((c) => (
-            <label key={`${e.id}.${c.key}`} className="block min-w-0 max-w-full text-sm">
+            <label key={`${e.id}.${c.key}`} className="block min-w-0 max-w-full self-start text-sm sm:self-auto">
               <span className="label mb-2 block">{c.label}</span>
               {c.type === 'number' && <input type="number" className="input min-h-[44px] !w-24" min={c.min} max={c.max} defaultValue={Number(vals[c.key] ?? c.def)} onChange={(ev) => { const n = ev.target.valueAsNumber; if (Number.isInteger(n) && n >= c.min && n <= c.max) change(c.key, n) }} />}
               {c.type === 'select' && (
@@ -232,7 +236,7 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
               )}
             </label>
           ))}
-          <button className="btn btn-primary ml-auto" onClick={() => go(code)}><Icon name="play" size={14} />Run experiment</button>
+          <button className="btn btn-primary w-full justify-center sm:ml-auto sm:w-auto" onClick={() => go(code)}><Icon name="play" size={14} />Run experiment</button>
         </div>
       </section>
 

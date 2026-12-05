@@ -130,3 +130,7 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font-san
 .cf-lab .cf-notice button { color: var(--ink); text-decoration: underline; }
 .cf-lab .cf-frame-in { animation-name: cf-lab-in; }
 @keyframes cf-lab-in { from { opacity: 0; transform: translateY(-14px); } }
+/* Laboratory code panel: the activity editor, always dark, darker than the cards. */
+.cf-lab-code .cm-editor { background: var(--canvas); font-size: 14px; }
+.cf-lab-code .cm-gutters { background: var(--surface) !important; }
+.cf-lab-code .cm-foldGutter { display: none !important; } /* folding would hide the line being executed */

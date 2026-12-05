@@ -11,7 +11,7 @@ test('a laboratory runs only its prepared program and records the prediction mad
   await expect(page.getByRole('heading', { name: 'Nothing has run yet' })).toBeVisible()
   await expect(page.getByTestId('step-count')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Edit the code freely' })).toHaveCount(0)
-  await expect(page.locator('section[aria-label="Code"] .cm-content')).toHaveCount(0) // no editor in a laboratory
+  await expect(page.locator('section[aria-label="Code"] .cm-content')).toHaveAttribute('contenteditable', 'false') // a laboratory's code is read only
 
   await page.getByRole('button', { name: 'What to observe · Predict first' }).click()
   await page.getByPlaceholder('Your prediction (optional, saved as practice)').fill('it prints 8')

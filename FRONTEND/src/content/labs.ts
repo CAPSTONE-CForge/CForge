@@ -19,8 +19,8 @@ export const LABS: Record<ModuleId, { title: string; intro: string; experiments:
       {
         id: 'proto', title: 'Declare before you call', so: ['1.1'], intro: 'main() calls area(). Choose how area() is announced to the compiler, and how many arguments the call passes.', observe: 'The compiler reads the file from top to bottom. A call needs a declaration above it, either the prototype or the whole definition, and it must pass the arguments that declaration lists.', predict: { q: 'The body of area() is below main, and a prototype above main announces it. Does the program compile, and what does it print?', a: 'It compiles and prints 12. The prototype tells the compiler, before main, that area takes two ints and returns an int. Choose “no prototype” to see the compiler stop at the call, or pass one argument to see it reject the call.' },
         controls: [
-          { key: 'place', label: 'area() is announced by', type: 'select', options: [{ value: 'proto', label: 'a prototype above main (body below)' }, { value: 'above', label: 'its whole definition above main' }, { value: 'none', label: 'nothing (no prototype, body below)' }], def: 'proto' },
-          { key: 'call', label: 'the call in main', type: 'select', options: [{ value: 'two', label: 'area(3, 4)' }, { value: 'one', label: 'area(3)' }], def: 'two' },
+          { key: 'place', label: 'How area() is announced', type: 'select', options: [{ value: 'proto', label: 'a prototype above main (body below)' }, { value: 'above', label: 'its whole definition above main' }, { value: 'none', label: 'nothing (no prototype, body below)' }], def: 'proto' },
+          { key: 'call', label: 'Call in main', type: 'select', options: [{ value: 'two', label: 'area(3, 4)' }, { value: 'one', label: 'area(3)' }], def: 'two' },
         ],
         code: (v) => {
           const body = `int area(int w, int h) {

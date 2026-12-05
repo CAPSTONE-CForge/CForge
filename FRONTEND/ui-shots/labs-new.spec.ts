@@ -15,7 +15,7 @@ test('new laboratory experiments', async ({ browser }) => {
     await page.goto('/#/labs/functions/proto')
     await expect(page.getByRole('heading', { name: 'Declare before you call' })).toBeVisible()
     await shot('1-proto-prototype')
-    await page.getByLabel('area() is announced by').selectOption('none')
+    await page.getByLabel('How area() is announced').selectOption('none')
     await page.getByRole('button', { name: 'Run experiment' }).click()
     await expect(page.getByText(/implicit declaration of function 'area'/)).toBeVisible()
     await shot('2-proto-no-prototype')
