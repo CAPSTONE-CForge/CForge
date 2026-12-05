@@ -1,6 +1,10 @@
 package com.cforge.backend.api;
 
 import com.cforge.backend.ai.GeminiClient;
+import com.cforge.backend.ai.GeminiSpeechService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.http.CacheControl;
 import com.cforge.backend.auth.AuthService;
 import com.cforge.backend.formal.FormalAssessmentService;
 import com.cforge.backend.grading.GradingClient;
@@ -20,6 +24,7 @@ import java.util.concurrent.Semaphore;
 public class CapabilitiesController {
     private final AuthService auth;
     private final GeminiClient gemini;
+    private final GeminiSpeechService speech;
     private final FormalAssessmentService formal;
     private final LearningService learning;
     private final GradingClient grading;
@@ -30,11 +35,12 @@ public class CapabilitiesController {
     private long minute = -1;
     private int total;
 
-    public CapabilitiesController(AuthService auth, GeminiClient gemini, FormalAssessmentService formal,
+    public CapabilitiesController(AuthService auth, GeminiClient gemini, GeminiSpeechService speech, FormalAssessmentService formal,
                                   LearningService learning, GradingClient grading, ObjectMapper json,
                                   @Value("${cforge.features.visualization-enabled:false}") boolean visualizationEnabled) {
         this.auth = auth;
         this.gemini = gemini;
+        this.speech = speech;
         this.formal = formal;
         this.learning = learning;
         this.grading = grading;
@@ -45,7 +51,7 @@ public class CapabilitiesController {
     @GetMapping("/capabilities")
     public Map<String, Boolean> capabilities(HttpServletRequest request) {
         auth.requireVerified(request.getHeader("Authorization"));
-        return Map.of("tutorAi", gemini.enabled(), "voice", false, "serverVisualization", visualizationEnabled);
+        return Map.of("tutorAi", gemini.enabled(), "voice", speech.enabled(), "serverVisualization", visualizationEnabled);
     }
 
     private ApiFailure busy(long seconds) {
@@ -82,9 +88,15 @@ public class CapabilitiesController {
     }
 
     @PostMapping("/voice/speak")
-    public JsonNode speak(HttpServletRequest request) {
+    public ResponseEntity<byte[]> speak(HttpServletRequest request, @RequestBody JsonNode input) {
         UUID id = auth.requireVerified(request.getHeader("Authorization")).studentId();
         formal.assertNoActiveSession(id, "voice");
-        throw new ApiFailure(404, "NOT_FOUND", "Server voice is not enabled.");
+        if (!speech.enabled()) throw new ApiFailure(404, "NOT_FOUND", "Server voice is not enabled.");
+        RequestValues.object(input);
+        String text = RequestValues.text(input, "text", 1000);
+        if (input.has("speed") && !input.path("speed").isNumber()) throw ApiFailure.validation("Invalid speech speed.");
+        double speed = input.path("speed").asDouble(1.0);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("audio/wav"))
+                .cacheControl(CacheControl.noStore()).body(speech.speak(id, text, speed));
     }
 }

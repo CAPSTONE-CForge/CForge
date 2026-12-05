@@ -45,3 +45,8 @@ cforge:
 
   features:
     visualization-enabled: ${CFORGE_SERVER_VISUALIZATION_ENABLED:false}
+
+  speech:
+    enabled: ${CFORGE_TTS_ENABLED:false}
+    key: ${CFORGE_TTS_API_KEY:}
+    model: ${CFORGE_TTS_MODEL:gemini-3.8-flash-lite-tts}
