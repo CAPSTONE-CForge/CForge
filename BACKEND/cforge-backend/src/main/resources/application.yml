@@ -24,7 +24,7 @@ spring:
       minimum-idle: 1
       connection-timeout: 10000
 server:
-  port: 8080
+  port: ${PORT:8080}
   error:
     include-message: never
 cforge:
@@ -42,3 +42,6 @@ cforge:
     enabled: ${CFORGE_AI_ENABLED:false}
     key: ${GEMINI_API_KEY:}
     model: ${GEMINI_MODEL:gemini-3.1-flash-lite}
+
+  features:
+    visualization-enabled: ${CFORGE_SERVER_VISUALIZATION_ENABLED:false}
