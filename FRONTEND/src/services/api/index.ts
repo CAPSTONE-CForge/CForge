@@ -30,9 +30,16 @@ import type {
   SpeakRequest,
   VisualizeRequest,
   VisualizeResponse,
+  AdminSummaryDTO,
+  AdminUserDetailDTO,
+  AdminUserDTO,
+  AdminUserPage,
+  AdminUserQuery,
+  AuditPage,
+  Role,
 } from './types'
 import { THRESHOLDS } from './types'
-import type { AuthService, ContentService, EvaluationService, FeatureService, FormalService, ProgressService, Services, TutorService } from '../interfaces'
+import type { AdminService, AuthService, ContentService, EvaluationService, FeatureService, FormalService, ProgressService, Services, TutorService } from '../interfaces'
 import { ApiClient, type TokenStore } from './client'
 import { isServiceError } from '../errors'
 import { LABS } from '../../content/labs'
@@ -157,7 +164,37 @@ class ApiFormal implements FormalService {
   async finish() { await this.c.request<unknown>('POST', '/formal/session/finish') }
 }
 
+/** Query string without empty values. */
+const qs = (o: Record<string, string | number | boolean | undefined>) => {
+  const p = new URLSearchParams()
+  for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== '') p.set(k, String(v))
+  const s = p.toString()
+  return s ? `?${s}` : ''
+}
+
+class ApiAdmin implements AdminService {
+  c: ApiClient
+  constructor(c: ApiClient) { this.c = c }
+  /** 204 → ok; 429 → rate limited (Retry-After). */
+  private async sent(p: Promise<void>): Promise<ResendResult> {
+    try { await p; return { status: 'ok' } } catch (e) {
+      if (isServiceError(e) && e.status === 429) return { status: 'rate_limited', retryAfterSec: Number(e.details?.retryAfterSec ?? 60) }
+      throw e
+    }
+  }
+  private u(id: string) { return `/admin/users/${encodeURIComponent(id)}` }
+  summary() { return this.c.request<AdminSummaryDTO>('GET', '/admin/summary') }
+  users(q: AdminUserQuery) { return this.c.request<AdminUserPage>('GET', `/admin/users${qs(q)}`) }
+  user(id: string) { return this.c.request<AdminUserDetailDTO>('GET', this.u(id)) }
+  resendVerification(id: string) { return this.sent(this.c.request<void>('POST', `${this.u(id)}/verification/resend`)) }
+  sendPasswordReset(id: string) { return this.sent(this.c.request<void>('POST', `${this.u(id)}/password-reset`)) }
+  setDisabled(id: string, disabled: boolean) { return this.c.request<AdminUserDTO>('PUT', `${this.u(id)}/disabled`, { disabled }) }
+  setRole(id: string, role: Role) { return this.c.request<AdminUserDTO>('PUT', `${this.u(id)}/role`, { role }) }
+  deleteUser(id: string, confirmEmail: string) { return this.c.request<void>('DELETE', this.u(id), { confirmEmail }) }
+  audit(q: { targetId?: string; page?: number; pageSize?: number }) { return this.c.request<AuditPage>('GET', `/admin/audit${qs(q)}`) }
+}
+
 export function createApiServices(baseUrl: string, tokens: TokenStore): Services & { client: ApiClient } {
   const client = new ApiClient(baseUrl, tokens)
-  return { client, auth: new ApiAuth(client), content: new ApiContent(client), progress: new ApiProgress(client), evaluation: new ApiEvaluation(client), tutor: new ApiTutor(client), features: new ApiFeatures(client), formal: new ApiFormal(client) }
+  return { client, auth: new ApiAuth(client), content: new ApiContent(client), progress: new ApiProgress(client), evaluation: new ApiEvaluation(client), tutor: new ApiTutor(client), features: new ApiFeatures(client), formal: new ApiFormal(client), admin: new ApiAdmin(client) }
 }

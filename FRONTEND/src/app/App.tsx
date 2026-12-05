@@ -5,7 +5,7 @@ import { ConfirmHost } from '../components/confirm'
 import { HeaderActions } from '../components/HeaderActions'
 import { Icon, type IconName } from '../components/icons'
 import { Link, Notice, Tip, navigate, useRoute } from '../components/primitives'
-import { boot, saveSettings, syncOutbox, useApp } from '../state/store'
+import { boot, isAdmin, saveSettings, syncOutbox, useApp } from '../state/store'
 import { recommend } from '../adaptive'
 import Dashboard from '../pages/Dashboard'
 import LearningPathPage from '../pages/LearningPath'
@@ -21,6 +21,8 @@ const LabsIndex = lazy(() => import('../pages/Labs').then((m) => ({ default: m.L
 const LabPage = lazy(() => import('../pages/Labs').then((m) => ({ default: m.LabPage })))
 const FormalStart = lazy(() => import('../pages/Formal').then((m) => ({ default: m.FormalStart })))
 const FormalSession = lazy(() => import('../pages/Formal').then((m) => ({ default: m.FormalSession })))
+// the admin pages load only for an admin; a student never downloads them (and the server refuses their data anyway)
+const AdminPage = lazy(() => import('../pages/admin/Admin'))
 import Integrated from '../pages/Integrated'
 import Analytics from '../pages/Analytics'
 import Settings from '../pages/Settings'
@@ -49,6 +51,10 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     { to: '/settings', label: 'Profile and Settings', icon: 'gear' },
   ] },
 ]
+/** Shown only when the server says the signed-in user is an admin. */
+const ADMIN_GROUP: { title: string; items: NavItem[] } = { title: 'Admin', items: [
+  { to: '/admin', label: 'Admin dashboard', icon: 'chart' },
+] }
 
 const TOASTER_STYLE = {
   '--normal-bg': 'var(--surface)',
@@ -116,6 +122,10 @@ function Crumbs({ parts }: { parts: string[] }) {
     if (kind === 'so') trail.push({ label: `SO ${id}` })
     else { trail.push({ label: `SO ${so}`, to: `/so/${so}` }); trail.push({ label: content.activities[id]?.title ?? id }) }
   } else if (kind === 'labs' && id) { trail.push({ label: 'Interactive Laboratories', to: '/labs' }); trail.push({ label: modTitle(id) }) }
+  else if (kind === 'admin') {
+    trail.push({ label: 'Admin', to: id ? '/admin' : undefined })
+    if (id === 'users') { trail.push({ label: 'Users', to: parts[2] ? '/admin/users' : undefined }); if (parts[2]) trail.push({ label: 'User' }) }
+  }
   else trail.push({ label: CRUMB_LABEL[kind] ?? kind })
   return (
     <nav aria-label="Breadcrumb" className="mb-4 text-sm text-ink-muted">
@@ -128,6 +138,18 @@ function Crumbs({ parts }: { parts: string[] }) {
         ))}
       </ol>
     </nav>
+  )
+}
+
+/** A student who opens an admin address: nothing admin is loaded or requested. */
+function NoAccess() {
+  return (
+    <div className="mx-auto max-w-lg space-y-3 py-10 text-center" data-testid="no-access">
+      <Icon name="lock" size={28} className="mx-auto text-ink-muted" />
+      <h1 className="text-xl font-semibold">You don't have access to this page</h1>
+      <p className="text-[15px] text-ink-muted">This page is for CForge admins.</p>
+      <Link to="/" className="btn btn-primary">Go to the Dashboard</Link>
+    </div>
   )
 }
 
@@ -184,6 +206,8 @@ function Shell() {
   const [expandedOn, setExpandedOn] = useState<string | null>(null)
   const open = wide ? expandedOn === path : !collapsed
   const toggleSidebar = () => (wide ? setExpandedOn(open ? null : path) : void saveSettings({ sidebarCollapsed: !collapsed }))
+  const admin = useApp((s) => isAdmin(s.student))
+  const groups = admin ? [...NAV_GROUPS, ADMIN_GROUP] : NAV_GROUPS
   const rem = model.remediation
   const rec = recommend(model, content)
   useEffect(() => { setMobileNav(false); setExpandedOn(null) }, [route])
@@ -217,9 +241,10 @@ function Shell() {
     case 'analytics': page = <Analytics />; break
     case 'settings': page = <Settings />; break
     case 'formal': page = <FormalStart />; break
+    case 'admin': page = admin ? <AdminPage parts={parts.slice(1)} /> : <NoAccess />; break
     default: page = <Notice tone="amber" title="Page not found">That address does not exist. <Link to="/" className="underline">Go to the dashboard</Link>.</Notice>
   }
-  const isActive = (to: string) => (to === '/' ? path === '/' || path === '' : path.startsWith(to))
+  const isActive = (to: string) => (to === '/' ? path === '/' || path === '' : to === '/admin' ? path === to : path.startsWith(to))
 
   const sidebar = (wideNav: boolean) => (
     <nav className="flex h-full flex-col gap-1 p-3" aria-label="Main navigation">
@@ -227,7 +252,7 @@ function Shell() {
         <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" aria-hidden width={32} height={32} className="h-8 w-8 max-w-none shrink-0 object-contain" />
         {wideNav ? <span className="leading-tight"><span className="block text-base font-semibold">CForge</span><span className="block text-xs text-ink-muted">Adaptive C skill development</span></span> : <span className="sr-only">CForge home</span>}
       </Link>
-      {NAV_GROUPS.map((g, gi) => (
+      {groups.map((g, gi) => (
         <div key={g.title} className={gi ? 'mt-3' : ''} role="group" aria-label={g.title}>
           {wideNav ? <div className="px-2.5 pb-1 text-xs font-medium text-ink-muted">{g.title}</div> : gi > 0 && <div className="mx-2 mb-2 h-px bg-line" aria-hidden />}
           <div className="flex flex-col gap-1">

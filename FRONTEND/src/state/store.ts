@@ -35,6 +35,8 @@ export type AppState = {
   verifySentAt?: number
   /** Shown on the sign-in page, e.g. after a link verified the email on a device that was not signed in. */
   authNote?: string
+  /** Shown on the sign-in page as an error, e.g. after an admin disabled the account. */
+  authError?: string
   error?: string
   student: StudentDTO | null
   catalog: CatalogDTO | null
@@ -148,7 +150,7 @@ export async function login(req: LoginRequest) {
 /** Only an explicit true from the server counts. */
 const isVerified = (s: StudentDTO) => s.emailVerified === true
 async function enter(student: StudentDTO) {
-  set({ authNote: undefined })
+  set({ authNote: undefined, authError: undefined })
   const hold = () => set({ phase: 'unverified', student, events: [], drafts: {}, evaluations: {}, model: null })
   if (!isVerified(student)) return hold()
   try {
@@ -206,6 +208,11 @@ export async function changePendingEmail(email: string) {
 }
 // the API answers 403 EMAIL_NOT_VERIFIED to protected requests from an unverified account
 globalThis.addEventListener?.('cforge:email-not-verified', () => { if (state.student) set({ phase: 'unverified', model: null }) })
+export const DISABLED_NOTE = 'This account has been disabled. Contact your instructor.'
+// 403 ACCOUNT_DISABLED (the client has already dropped the token): sign out and say why
+globalThis.addEventListener?.('cforge:account-disabled', () => set({ phase: 'signed_out', student: null, events: [], drafts: {}, evaluations: {}, model: null, formal: null, authNote: undefined, authError: DISABLED_NOTE }))
+/** Only an explicit 'admin' from the server counts. The server checks the role again on every admin request. */
+export const isAdmin = (s: StudentDTO | null) => s?.role === 'admin'
 export async function logout() {
   await svc().auth.logout()
   set({ phase: 'signed_out', student: null, events: [], drafts: {}, evaluations: {}, model: null, formal: null })

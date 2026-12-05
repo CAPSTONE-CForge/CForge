@@ -1,6 +1,16 @@
 // In-memory stand-in for the CForge backend, for tests only (unit tests call it directly; e2e/memoryApi.ts serves it
 // over HTTP to the browser). Same DTOs, same errors, same single write path for attempts as docs/API_CONTRACT.md.
 import type {
+  AdminSummaryDTO,
+  AdminUserDetailDTO,
+  AdminUserDTO,
+  AdminUserPage,
+  AdminUserQuery,
+  AuditEntryDTO,
+  AuditPage,
+  CompetencyStatus,
+  Role,
+  StatusCounts,
   AttemptPayload,
   CatalogDTO,
   ClientEventInput,
@@ -31,13 +41,13 @@ import type {
   TutorAskRequest,
 } from '../../src/services/api/types'
 import { THRESHOLDS } from '../../src/services/api/types'
-import type { AuthService, ContentService, EvaluationService, FeatureService, FormalService, ProgressService, Services, TutorService } from '../../src/services/interfaces'
+import type { AdminService, AuthService, ContentService, EvaluationService, FeatureService, FormalService, ProgressService, Services, TutorService } from '../../src/services/interfaces'
 import { NO_CAPABILITIES } from '../../src/services/api/types'
 import { ServiceError } from '../../src/services/errors'
 import { computeAssistance } from '../../src/services/assistance'
-import { MemoryDb, MemoryStore, hashPassword, toStudent, uuid, type FormalSessionRow, type KeyValueStore } from './memoryDb'
+import { MemoryDb, MemoryStore, hashPassword, toStudent, uuid, type Account, type FormalSessionRow, type KeyValueStore } from './memoryDb'
 import { hintFor, answerFor } from './tutorRules'
-import { activityVisible, buildModel, clientProvenance, hintCap, indexContent, reinforcementCheck, resolveItem, resolveSubmission, serverProvenance, verificationActivity, type EngineContent } from '../../src/adaptive'
+import { activityVisible, statusOf, buildModel, clientProvenance, hintCap, indexContent, reinforcementCheck, resolveItem, resolveSubmission, serverProvenance, verificationActivity, type EngineContent } from '../../src/adaptive'
 import { LABS } from '../../src/content/labs'
 import { predictionCounts, submissionHash } from '../../src/services/submissions'
 
@@ -90,6 +100,7 @@ class MemoryAuth implements AuthService {
     const email = req.email.trim().toLowerCase()
     const acc = this.db.accounts().find((a) => a.email === email)
     if (!acc || (await hashPassword(req.password, acc.salt)) !== acc.passwordHash) this.db.fail('UNAUTHORIZED', 'The email or password is not correct.', 401)
+    if (acc.disabled) this.db.fail('ACCOUNT_DISABLED', 'This account has been disabled. Contact your instructor.', 403)
     return this.start(toStudent(acc))
   }
   private start(student: StudentDTO): SessionDTO {
@@ -99,7 +110,7 @@ class MemoryAuth implements AuthService {
     return { token, expiresAt, student }
   }
   async logout() { this.db.setSession(null) }
-  async current() { return this.db.currentStudent() }
+  async current() { this.db.refuseDisabled(); return this.db.currentStudent() }
 
   // accounts are always verified here, so there is nothing to send, check or change
   async resendVerification(): Promise<ResendResult> { return { status: 'ok' } }
@@ -407,7 +418,159 @@ class MemoryFeatures implements FeatureService {
   async visualize(): Promise<never> { throw new ServiceError('NOT_FOUND', 'Server visualization is not offered.', 404) }
 }
 
-export function createMemoryServices(kv: KeyValueStore = new MemoryStore()): Services & { auth: MemoryAuth; content: MemoryContent; db: MemoryDb; formal: MemoryFormal } {
+// ---- admin area: the same rules the contract asks of the server (role checked on every call, audit log, self and
+// last-admin rules). Statuses are computed here, server side, from each student's events (the suggested default).
+const STATUSES: CompetencyStatus[] = ['not_assessed', 'needs_development', 'developing', 'applying', 'demonstrated', 'needs_reinforcement']
+const WEEK_MS = 7 * 864e5
+class MemoryAdmin implements AdminService {
+  db: MemoryDb
+  content: MemoryContent
+  constructor(db: MemoryDb, content: MemoryContent) { this.db = db; this.content = content }
+  private me(): Account {
+    const id = this.db.requireStudent().id
+    const acc = this.db.accounts().find((a) => a.id === id)!
+    if (acc.role !== 'admin') this.db.fail('FORBIDDEN', 'This is for CForge admins only.', 403)
+    return acc
+  }
+  private target(id: string): Account {
+    const acc = this.db.accounts().find((a) => a.id === id)
+    if (!acc) this.db.fail('NOT_FOUND', 'There is no user with this id.', 404)
+    return acc
+  }
+  private save(acc: Account) { this.db.saveAccounts(this.db.accounts().map((a) => (a.id === acc.id ? acc : a))) }
+  private admins() { return this.db.accounts().filter((a) => a.role === 'admin' && !a.disabled).length }
+  private log(actor: Account, action: AuditEntryDTO['action'], t: Account, before?: AuditEntryDTO['before'], after?: AuditEntryDTO['after']) {
+    this.db.addAudit({ actor: { id: actor.id, displayName: actor.displayName }, action, target: { type: 'user', id: t.id, label: t.displayName }, ...(before ? { before } : {}), ...(after ? { after } : {}) })
+  }
+  private async model(id: string) {
+    const index = indexContent(await this.content.catalog())
+    return { index, model: buildModel(this.db.events(id), index, THRESHOLDS) }
+  }
+  private async row(acc: Account): Promise<AdminUserDTO> {
+    const { index, model } = await this.model(acc.id)
+    const statusSummary = Object.fromEntries(STATUSES.map((st) => [st, 0])) as StatusCounts
+    for (const so of index.sequence) statusSummary[statusOf(model, so)]++
+    const events = this.db.events(acc.id)
+    return { id: acc.id, displayName: acc.displayName, email: acc.email, role: acc.role ?? 'student', emailVerified: true, disabled: !!acc.disabled, createdAt: acc.createdAt, lastActiveAt: events.at(-1)?.ts ?? null, statusSummary }
+  }
+  async summary(): Promise<AdminSummaryDTO> {
+    this.me()
+    const students = this.db.accounts().filter((a) => a.role !== 'admin')
+    const since = new Date(Date.now() - WEEK_MS).toISOString()
+    const statusMix = Object.fromEntries(STATUSES.map((st) => [st, 0])) as StatusCounts
+    const weak = new Map<string, number>()
+    const act = new Map<string, { submissions: number; passed: number }>()
+    let active = 0
+    let attemptedThisWeek = 0
+    for (const acc of students) {
+      const { index, model } = await this.model(acc.id)
+      for (const so of index.sequence) statusMix[statusOf(model, so)]++
+      if (this.db.events(acc.id).some((e) => e.ts >= since)) active++
+      attemptedThisWeek += new Set(model.attempts.filter((a) => a.ts >= since).map((a) => a.activityId)).size
+      for (const sk of new Set(model.attempts.filter((a) => !a.passed && a.diagnosis.subSkill).map((a) => a.diagnosis.subSkill!))) weak.set(sk, (weak.get(sk) ?? 0) + 1)
+      for (const a of model.attempts) {
+        if (a.duplicate) continue
+        const r = act.get(a.activityId) ?? { submissions: 0, passed: 0 }
+        r.submissions++
+        if (a.passed) r.passed++
+        act.set(a.activityId, r)
+      }
+    }
+    return {
+      students: students.length,
+      activeLast7Days: active,
+      verified: students.length, // the test server sends no email: every account is verified
+      unverified: 0,
+      attemptedThisWeek,
+      statusMix,
+      weakSubSkills: [...weak.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([subSkill, n]) => ({ subSkill, students: n })),
+      lowestSuccess: [...act.entries()].sort((a, b) => a[1].passed / a[1].submissions - b[1].passed / b[1].submissions).slice(0, 5).map(([activityId, r]) => ({ activityId, ...r })),
+      computedAt: new Date().toISOString(),
+    }
+  }
+  async users(q: AdminUserQuery): Promise<AdminUserPage> {
+    this.me()
+    const text = (q.q ?? '').trim().toLowerCase()
+    const pageSize = Math.min(Math.max(q.pageSize ?? 20, 1), 100)
+    const page = Math.max(q.page ?? 1, 1)
+    const list = this.db.accounts()
+      .filter((a) => !text || a.displayName.toLowerCase().includes(text) || a.email.includes(text))
+      .filter((a) => q.role === undefined || (a.role ?? 'student') === q.role)
+      .filter(() => q.verified === undefined || q.verified) // every test account is verified
+      .filter((a) => q.disabled === undefined || !!a.disabled === q.disabled)
+      .sort((a, b) => a.displayName.localeCompare(b.displayName))
+    const items = await Promise.all(list.slice((page - 1) * pageSize, page * pageSize).map((a) => this.row(a)))
+    return { items, total: list.length, page, pageSize }
+  }
+  async user(id: string): Promise<AdminUserDetailDTO> {
+    this.me()
+    const acc = this.target(id)
+    const { index, model } = await this.model(id)
+    const events = this.db.events(id)
+    return {
+      ...(await this.row(acc)),
+      objectives: index.sequence.map((objective) => ({ objective, status: statusOf(model, objective) })),
+      recentAttempts: [...model.attempts].reverse().slice(0, 20).map((a) => ({ activityId: a.activityId, ts: a.ts, passed: a.passed, independent: a.independent, hintsUsed: a.assistance.hintMax })),
+      hintsUsed: events.filter((e) => e.type === 'assist' && e.payload.kind === 'hint').length,
+      admins: this.admins(),
+      hardDeleteAvailable: true,
+    }
+  }
+  async resendVerification(): Promise<ResendResult> {
+    this.me()
+    return this.db.fail('ALREADY_VERIFIED', 'This email address is already verified.', 409) // the test server sends no email
+  }
+  async sendPasswordReset(id: string): Promise<ResendResult> {
+    const me = this.me()
+    this.log(me, 'password_reset_sent', this.target(id)) // the test server sends no email; the link is never logged
+    return { status: 'ok' }
+  }
+  async setDisabled(id: string, disabled: boolean) {
+    const me = this.me()
+    const t = this.target(id)
+    if (disabled && t.id === me.id) this.db.fail('SELF_ACTION', 'You can\'t disable your own account.', 409)
+    if (disabled && t.role === 'admin' && !t.disabled && this.admins() <= 1) this.db.fail('LAST_ADMIN', 'CForge needs at least one admin.', 409)
+    if (!!t.disabled !== disabled) {
+      this.log(me, disabled ? 'account_disabled' : 'account_enabled', t, { disabled: !!t.disabled }, { disabled })
+      t.disabled = disabled
+      this.save(t)
+    }
+    return this.row(t)
+  }
+  async setRole(id: string, role: Role) {
+    const me = this.me()
+    const t = this.target(id)
+    if (role !== 'admin' && role !== 'student') this.db.fail('VALIDATION', 'The role is student or admin.', 422)
+    if (role !== 'admin' && t.id === me.id) this.db.fail('SELF_ACTION', 'You can\'t remove your own admin role.', 409)
+    if (role !== 'admin' && t.role === 'admin' && !t.disabled && this.admins() <= 1) this.db.fail('LAST_ADMIN', 'CForge needs at least one admin.', 409)
+    const before = t.role ?? 'student'
+    if (before !== role) {
+      this.log(me, 'role_changed', t, { role: before }, { role })
+      t.role = role
+      this.save(t)
+    }
+    return this.row(t)
+  }
+  async deleteUser(id: string, confirmEmail: string) {
+    const me = this.me()
+    const t = this.target(id)
+    if (t.id === me.id) this.db.fail('SELF_ACTION', 'You can\'t delete your own account.', 409)
+    if (t.role === 'admin' && !t.disabled && this.admins() <= 1) this.db.fail('LAST_ADMIN', 'CForge needs at least one admin.', 409)
+    if (confirmEmail.trim().toLowerCase() !== t.email) this.db.fail('VALIDATION', 'Type the user\'s email address to confirm.', 422)
+    this.log(me, 'account_deleted', t)
+    this.db.saveAccounts(this.db.accounts().filter((a) => a.id !== id))
+  }
+  async audit(q: { targetId?: string; page?: number; pageSize?: number }): Promise<AuditPage> {
+    this.me()
+    const pageSize = Math.min(Math.max(q.pageSize ?? 20, 1), 100)
+    const page = Math.max(q.page ?? 1, 1)
+    const list = this.db.audit().filter((e) => !q.targetId || e.target.id === q.targetId).reverse()
+    return { items: list.slice((page - 1) * pageSize, page * pageSize), total: list.length, page, pageSize }
+  }
+}
+
+export function createMemoryServices(kv: KeyValueStore = new MemoryStore()): Services & { auth: MemoryAuth; content: MemoryContent; db: MemoryDb; formal: MemoryFormal; admin: MemoryAdmin } {
   const db = new MemoryDb(kv)
-  return { db, auth: new MemoryAuth(db), content: new MemoryContent(db), progress: new MemoryProgress(db), evaluation: new MemoryEvaluation(db), tutor: new MemoryTutor(db), features: new MemoryFeatures(), formal: new MemoryFormal(db) }
+  const content = new MemoryContent(db)
+  return { db, admin: new MemoryAdmin(db, content), auth: new MemoryAuth(db), content, progress: new MemoryProgress(db), evaluation: new MemoryEvaluation(db), tutor: new MemoryTutor(db), features: new MemoryFeatures(), formal: new MemoryFormal(db) }
 }

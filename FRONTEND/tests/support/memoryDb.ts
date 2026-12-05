@@ -2,6 +2,7 @@
 // For tests only; not secure (passwords are salted SHA-256 hashes).
 import type {
   ApiErrorCode,
+  AuditEntryDTO,
   DraftDTO,
   EvaluationDTO,
   ProgressEventDTO,
@@ -17,7 +18,7 @@ import { uuid, type KeyValueStore } from '../../src/services/storage'
 export { MemoryStore, type KeyValueStore } from '../../src/services/storage'
 export { uuid }
 
-type Account = StudentDTO & { passwordHash: string; salt: string }
+export type Account = StudentDTO & { passwordHash: string; salt: string; disabled?: boolean }
 type Session = { token: string; studentId: string; expiresAt: string }
 export type FormalSessionRow = {
   id: string; studentId: string; phase: 'pre' | 'post'; formId: string; formVersion?: string
@@ -39,7 +40,7 @@ export async function hashPassword(password: string, salt: string): Promise<stri
 
 /** The test server sends no email: every account counts as verified. */
 export function toStudent(acc: Account): StudentDTO {
-  const { passwordHash: _h, salt: _s, ...student } = acc
+  const { passwordHash: _h, salt: _s, disabled: _d, ...student } = acc
   return { ...student, emailVerified: true }
 }
 
@@ -78,10 +79,23 @@ export class MemoryDb {
   }
 
   requireStudent(): StudentDTO {
+    this.refuseDisabled()
     const s = this.currentStudent()
     if (!s) this.fail('UNAUTHORIZED', 'Please sign in again.', 401)
     return s
   }
+  /** Suggested default (contract, Admin area): a disabled account's sessions end, and its next request gets 403. */
+  refuseDisabled() {
+    const s = this.session()
+    if (s && this.accounts().find((a) => a.id === s.studentId)?.disabled) {
+      this.setSession(null)
+      this.fail('ACCOUNT_DISABLED', 'This account has been disabled. Contact your instructor.', 403)
+    }
+  }
+
+  // ---- admin audit log (who, what, target, when, old and new value; never a password, token or link)
+  audit(): AuditEntryDTO[] { return this.read<AuditEntryDTO[]>('audit', []) }
+  addAudit(e: Omit<AuditEntryDTO, 'id' | 'ts'>) { this.write('audit', [...this.audit(), { id: uuid(), ts: this.now(), ...e }]) }
 
   // ---- per-student data
   /** Server-assigned, strictly increasing timestamps keep the event order unambiguous. */

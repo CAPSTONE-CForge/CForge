@@ -72,6 +72,7 @@ cd FRONTEND && npm run export:content
 | Errors | Every non-2xx response has the body `ApiErrorBody`: `{ "error": { "code": "VALIDATION", "message": "Readable text shown to the student", "details": {} } }` |
 | On 401 | The client drops the token and shows the sign-in screen. |
 | On 403 `EMAIL_NOT_VERIFIED` | The client shows the Verify page and loads nothing else. |
+| On 403 `ACCOUNT_DISABLED` | The client drops the token, signs out and shows "This account has been disabled. Contact your instructor." on the sign-in page (see "Admin area"). |
 | CORS | Allow the frontend origin, the `Authorization` header and methods GET/POST/PUT/PATCH/DELETE (PATCH is new, for A11). Expose `Retry-After` (`Access-Control-Expose-Headers: Retry-After`) so the browser can read it on 429; the client falls back to `error.details.retryAfterSec`, then 60. |
 
 **Error codes** (`ApiErrorCode`):
@@ -83,6 +84,10 @@ cd FRONTEND && npm run export:content
 | 403 | `FORBIDDEN` | e.g. a hint level not allowed at this difficulty, or grading an activity that is locked for the student (E1) |
 | 404 | `NOT_FOUND` | unknown activity/item id |
 | 403 | `EMAIL_NOT_VERIFIED` | any protected request from an account whose email is not verified (see “Email verification”) |
+| 403 | `FORBIDDEN` | any `/admin/*` request from a user whose role is not `admin` |
+| 403 | `ACCOUNT_DISABLED` | any request, including A2 sign-in, from an account an admin has disabled |
+| 409 | `SELF_ACTION` | an admin tries to disable, delete or remove the admin role of their own account |
+| 409 | `LAST_ADMIN` | the change would leave CForge with no enabled admin |
 | 409 | `CONFLICT` | email already registered |
 | 422 | `WRONG_PASSWORD` | A12: the current password is wrong (not 401, so the client keeps the student signed in) |
 | 409 | `EMAIL_IN_USE` | A8: the new email belongs to another account |
@@ -125,6 +130,8 @@ cd FRONTEND && npm run export:content
 ```
 
 `emailVerified` is **always** present in `StudentDTO` (A2, A4 and inside A1). The frontend treats a missing value as **not verified** when talking to the API.
+
+`role` (`"student"` or `"admin"`) is new in `StudentDTO` (A2, A4, inside A1). Only the exact value `"admin"` shows the Admin menu; a missing value means student. The role is never changed through A11 or any student endpoint (see "Admin area").
 
 Validation: `displayName` is non-empty, `email` is valid and stored lower-case, and `password` has at least 8 characters.
 
@@ -412,6 +419,78 @@ The narration audio is cached per text and speed, so a step is fetched once; fai
 - X3 runs only the code it receives, sandboxed; it never adds a reference solution or a hidden test, and its answer never contains one.
 - During a formal assessment, X2 and X3 answer `403 FORMAL_ASSESSMENT_ACTIVE`, like T1/T2.
 - Narration is recorded by the client as today (`assist` event, kind `narration`), so server voice needs no extra event.
+
+---
+
+### Admin area
+
+Lets an admin see class-wide numbers and manage users inside CForge instead of editing Supabase. The frontend shows the Admin menu only when `StudentDTO.role` is `"admin"`; **that is a convenience, not access control.** Every `/admin/*` endpoint must check the role on the server (from the database, not from the token's claims alone, so a removed role takes effect at once) and answer `403 FORBIDDEN` otherwise. A student who opens `#/admin` gets "You don't have access to this page" and the frontend sends no `/admin/*` request.
+
+- **First admin:** set on the server or in the database by the backend team (how the role is stored is the backend's choice), never through the UI. After that, only an admin can change a role, and the UI asks for confirmation first.
+- **No direct database access from the browser.** The frontend never talks to Supabase and holds no service key; every admin action goes through these endpoints.
+- **Data shown:** name, email, role, verification, disabled, created, last active, statuses, attempts and hint counts. Never a password, password hash, token, reset or verification link.
+
+| # | Method & path | Request | Success | Errors | Screen |
+|---|---|---|---|---|---|
+| AD1 | `GET /admin/summary` | — | `200 AdminSummaryDTO` | 401, 403 | Admin dashboard |
+| AD2 | `GET /admin/users?q=&role=&verified=&disabled=&page=&pageSize=` | query (all optional; `page` from 1, `pageSize` 1–100, default 20) | `200 AdminUserPage` | 401, 403, 422 | Users |
+| AD3 | `GET /admin/users/{id}` | — | `200 AdminUserDetailDTO` | 401, 403, 404 | User detail |
+| AD4 | `POST /admin/users/{id}/verification/resend` | — | `204` | 401, 403, 404, 409 `ALREADY_VERIFIED`, 429 | User detail → Resend verification email |
+| AD5 | `POST /admin/users/{id}/password-reset` | — | `204` (the A9 email is sent to the user) | 401, 403, 404, 429 | User detail → Send password reset link |
+| AD6 | `PUT /admin/users/{id}/disabled` | `{ "disabled": true }` | `200 AdminUserDTO` | 401, 403, 404, 409 `SELF_ACTION` / `LAST_ADMIN` | User detail → Disable account / Enable account |
+| AD7 | `PUT /admin/users/{id}/role` | `{ "role": "admin" }` | `200 AdminUserDTO` | 401, 403, 404, 409 `SELF_ACTION` / `LAST_ADMIN`, 422 | User detail → Make admin / Remove admin role |
+| AD8 | `DELETE /admin/users/{id}` | `{ "confirmEmail": "ana@example.com" }` | `204` | 401, 403, 404, 409 `SELF_ACTION` / `LAST_ADMIN`, 422 (email does not match) | User detail → Delete account (only when `hardDeleteAvailable`) |
+| AD9 | `GET /admin/audit?targetId=&page=&pageSize=` | query (all optional) | `200 AuditPage`, newest first | 401, 403 | Users → Activity log tab; User detail → Activity log |
+
+```jsonc
+// AD1 → 200. statusMix: each student counted once per objective (students × 23); the six status keys are the
+// CompetencyStatus values (not_assessed … needs_reinforcement), shown with their exact names.
+{ "students": 42,                     // accounts with role "student"; every count below is over students only
+  "activeLast7Days": 30,              // students with any event in the last 7 days
+  "verified": 40, "unverified": 2,
+  "attemptedThisWeek": 118,            // distinct (student, activity) pairs with a submission in the last 7 days
+  "statusMix": { "not_assessed": 400, "needs_development": 120, "developing": 200, "applying": 150, "demonstrated": 80, "needs_reinforcement": 16 },
+  "weakSubSkills": [ { "subSkill": "2.2.deref-write", "students": 12 } ],           // top 5: students with an unsuccessful submission diagnosed at this sub-skill
+  "lowestSuccess": [ { "activityId": "2.2-M3", "submissions": 40, "passed": 9 } ], // bottom 5 by passed / submissions; identical resubmissions counted once
+  "computedAt": "2026-12-06T08:00:00.000Z" }
+
+// AdminUserDTO (a row of AD2; AD6/AD7 return it after the change)
+{ "id": "uuid", "displayName": "Ana Cruz", "email": "ana@example.com", "role": "student", "emailVerified": true,
+  "disabled": false, "createdAt": "…", "lastActiveAt": "…",           // null when the user has no events
+  "statusSummary": { "not_assessed": 10, "needs_development": 2, "developing": 5, "applying": 4, "demonstrated": 2, "needs_reinforcement": 0 } }
+// AD2 → 200
+{ "items": [ /* AdminUserDTO */ ], "total": 42, "page": 1, "pageSize": 20 }
+
+// AD3 → 200: AdminUserDTO plus
+{ "objectives": [ { "objective": "1.1", "status": "applying" } ],      // all 23, in sequence order
+  "recentAttempts": [ { "activityId": "2.2-E1", "ts": "…", "passed": true, "independent": false, "hintsUsed": 1 } ], // newest first, at most 20; hintsUsed = highest hint level used
+  "hintsUsed": 7,                                                        // hint requests in total
+  "admins": 2,                                                           // enabled admins, for the "last admin" rule
+  "hardDeleteAvailable": false }                                         // true only if the server supports AD8
+
+// AuditEntryDTO (AD9 items). before/after hold only the changed field. Never a password, token or link.
+{ "id": "uuid", "ts": "…", "actor": { "id": "uuid", "displayName": "Ada Admin" },
+  "action": "role_changed",   // role_changed | account_disabled | account_enabled | verification_resent | password_reset_sent | account_deleted
+  "target": { "type": "user", "id": "uuid", "label": "Ana Cruz" },
+  "before": { "role": "student" }, "after": { "role": "admin" } }
+```
+
+**Rules the server must enforce** (the UI disables these buttons with a short reason, but only the server can be trusted):
+- An admin cannot disable or delete their own account, or remove their own admin role: `409 SELF_ACTION`.
+- CForge always keeps at least one enabled admin: a change that would remove or disable the last one is `409 LAST_ADMIN`. Check this inside the same transaction as the change, so two admins acting at once cannot both succeed.
+- Every successful AD4–AD8 writes one audit entry (who, what, target, when, old and new value) in the same transaction. A refused request writes none. The log never holds a password, hash, token or link, and admins cannot edit or delete it.
+- Rate-limit AD4 and AD5 like A5 and A9 (`429` with `Retry-After`).
+- AD8 is optional. Until it exists, AD3 returns `"hardDeleteAvailable": false` and the UI shows no delete button. When it exists, it must check `confirmEmail` against the stored email (case-insensitive).
+
+**Suggested defaults (Alvarado's decision):**
+- **Disabled account:** the server ends all of that account's sessions. Its next request, and any sign-in (A2), returns `403 ACCOUNT_DISABLED` with the message "This account has been disabled. Contact your instructor." The app then signs the user out and shows that message on the sign-in page (already built). Enabling the account lets the user sign in again; their progress is unchanged.
+- **Statuses:** the server computes and stores each student's objective statuses (for example after every graded submission, item answer or progress event), so AD1, AD2 and AD3 never depend on numbers worked out in a student's browser. Today the statuses are computed in the browser from the event log (section 6); a server-side copy has to follow the same rules.
+
+**Content editing (not built yet; waiting on a decision).** The admin "Content" page (browse Module → Objective → Activities, edit the student-facing text, an "Answer key" section for reference solutions and hidden tests, Draft / Published / Hidden, "Needs instructor review", last edited by and when) is held until the team decides **where edited content lives**. Today the activities are TypeScript files in `FRONTEND/src/content`, and the grading service has its own copy; the catalog (C1) and grading both read those files. What the page would need from the server, once that is decided:
+- Admin-only endpoints to list activities with their state (`draft`, `published`, `hidden`), review flag and last editor; to read one activity's student-facing text; to read and save its answer key separately (only ever fetched by the admin page, never by C1/C2); to save a draft; to publish; and to hide or unhide (no hard delete).
+- On publish, the server runs the same checks as `npm run validate:content`: the basic-C rule (no ternary, bitwise, switch, malloc, struct and so on outside the objectives that teach them), the banned-words check ("demo", "mock", "fake", "simulated", emojis), and the reference solution passing its own tests. Errors come back as `422 VALIDATION` with `details.fields`: `{ "fields": { "task": "Uses the word \"demo\".", "ref": "Line 4 uses a ternary (?:)." } }`, so the page can show each next to its field.
+- The grading service grades against the published version, and C1 serves only published, not hidden, activities.
+- Every content change goes into the same audit log (`target.type: "activity"`).
 
 ---
 

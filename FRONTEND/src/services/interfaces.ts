@@ -31,6 +31,13 @@ import type {
   SpeakRequest,
   VisualizeRequest,
   VisualizeResponse,
+  AdminSummaryDTO,
+  AdminUserDetailDTO,
+  AdminUserDTO,
+  AdminUserPage,
+  AdminUserQuery,
+  AuditPage,
+  Role,
 } from './api/types'
 import type { LABS } from '../content/labs'
 
@@ -111,6 +118,21 @@ export interface FeatureService {
   visualize(req: VisualizeRequest): Promise<VisualizeResponse>
 }
 
+/** Admin area. The server checks the role on every call (403 FORBIDDEN otherwise) and writes the audit log;
+ *  the frontend only hides the menu. */
+export interface AdminService {
+  summary(): Promise<AdminSummaryDTO>
+  users(q: AdminUserQuery): Promise<AdminUserPage>
+  user(id: string): Promise<AdminUserDetailDTO>
+  resendVerification(id: string): Promise<ResendResult>
+  sendPasswordReset(id: string): Promise<ResendResult>
+  setDisabled(id: string, disabled: boolean): Promise<AdminUserDTO>
+  setRole(id: string, role: Role): Promise<AdminUserDTO>
+  /** Only where the server supports it; `confirmEmail` must equal the user's email. */
+  deleteUser(id: string, confirmEmail: string): Promise<void>
+  audit(q: { targetId?: string; page?: number; pageSize?: number }): Promise<AuditPage>
+}
+
 export type Services = {
   auth: AuthService
   content: ContentService
@@ -119,4 +141,5 @@ export type Services = {
   tutor: TutorService
   formal: FormalService
   features: FeatureService
+  admin: AdminService
 }

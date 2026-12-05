@@ -33,11 +33,14 @@ export type ApiErrorCode =
   | 'EMAIL_NOT_VERIFIED' | 'EMAIL_IN_USE' | 'ALREADY_VERIFIED' | 'RATE_LIMITED' | 'WRONG_PASSWORD'
   | 'FORMAL_ASSESSMENT_ACTIVE' | 'NO_FORMAL_SESSION' | 'FORM_NOT_VALIDATED'
   | 'DIAGNOSTIC_ITEM_WITHHELD'
+  | 'ACCOUNT_DISABLED' | 'SELF_ACTION' | 'LAST_ADMIN'
 export type ApiErrorBody = { error: { code: ApiErrorCode; message: string; details?: Record<string, unknown> } }
 
 // ---------------------------------------------------------------- auth
 // emailVerified: the server always sends it. A missing value is treated as not verified.
-export type StudentDTO = { id: string; displayName: string; email: string; createdAt: ISODate; emailVerified?: boolean }
+/** `role`: set by the server only; anything other than 'admin' (or no role, from an older server) is a student. */
+export type Role = 'student' | 'admin'
+export type StudentDTO = { id: string; displayName: string; email: string; createdAt: ISODate; emailVerified?: boolean; role?: Role }
 export type RegisterRequest = { displayName: string; email: string; password: string }
 export type LoginRequest = { email: string; password: string }
 export type SessionDTO = { token: string; expiresAt: ISODate; student: StudentDTO }
@@ -325,6 +328,60 @@ export type SpeakRequest = { text: string; voice?: string; speed?: number }
 export type VisualizeRequest = { activityId: string; code: string; input?: string }
 /** `steps` use the built-in visualizer's step format (Snapshot in engine/c/interpreter.ts). */
 export type VisualizeResponse = { steps: import('../../engine/c/interpreter').Snapshot[]; errors: { line: number; message: string }[]; output: string }
+
+// ---------------------------------------------------------------- admin area (docs/API_CONTRACT.md, "Admin area")
+// Statuses here are computed and stored by the server (suggested default), never taken from a student's browser.
+export type StatusCounts = Record<CompetencyStatus, number>
+export type AdminSummaryDTO = {
+  students: number
+  activeLast7Days: number
+  verified: number
+  unverified: number
+  /** Distinct (student, activity) pairs with at least one submission in the last 7 days. */
+  attemptedThisWeek: number
+  /** Objective statuses over all students: each student counts once per objective. */
+  statusMix: StatusCounts
+  /** Top 5: sub-skills diagnosed in the most students' unsuccessful submissions. */
+  weakSubSkills: { subSkill: SubSkillId; students: number }[]
+  /** Bottom 5 by success rate (passed / submissions), among activities with at least one submission. */
+  lowestSuccess: { activityId: string; submissions: number; passed: number }[]
+  computedAt: ISODate
+}
+export type AdminUserDTO = {
+  id: string
+  displayName: string
+  email: string
+  role: Role
+  emailVerified: boolean
+  disabled: boolean
+  createdAt: ISODate
+  lastActiveAt: ISODate | null
+  statusSummary: StatusCounts
+}
+export type AdminUserPage = { items: AdminUserDTO[]; total: number; page: number; pageSize: number }
+export type AdminUserQuery = { q?: string; role?: Role; verified?: boolean; disabled?: boolean; page?: number; pageSize?: number }
+export type AdminUserDetailDTO = AdminUserDTO & {
+  objectives: { objective: ObjectiveId; status: CompetencyStatus }[]
+  /** Newest first, at most 20. */
+  recentAttempts: { activityId: string; ts: ISODate; passed: boolean; independent: boolean; hintsUsed: number }[]
+  hintsUsed: number
+  /** Enabled admins in CForge, for the "last admin" rule. */
+  admins: number
+  /** Whether this server supports hard delete at all. */
+  hardDeleteAvailable: boolean
+}
+export type AuditAction = 'role_changed' | 'account_disabled' | 'account_enabled' | 'verification_resent' | 'password_reset_sent' | 'account_deleted'
+/** Never carries a password, token or link: `before` and `after` hold only the changed field (role, disabled). */
+export type AuditEntryDTO = {
+  id: string
+  ts: ISODate
+  actor: { id: string; displayName: string }
+  action: AuditAction
+  target: { type: 'user'; id: string; label: string }
+  before?: Record<string, string | boolean>
+  after?: Record<string, string | boolean>
+}
+export type AuditPage = { items: AuditEntryDTO[]; total: number; page: number; pageSize: number }
 
 // ---------------------------------------------------------------- tutor
 export type HintRequest = { activityId: string; level: 1 | 2 | 3; evaluationId?: string; line?: number }

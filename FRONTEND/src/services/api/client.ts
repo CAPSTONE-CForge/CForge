@@ -43,6 +43,8 @@ export class ApiClient {
     if (!res.ok) {
       const err = (data as ApiErrorBody | undefined)?.error
       if (res.status === 401) { this.tokens.set(null); this.onUnauthorized?.() }
+      // an admin disabled this account: the server has ended its sessions; forget the token and sign out
+      if (res.status === 403 && err?.code === 'ACCOUNT_DISABLED') { this.tokens.set(null); globalThis.dispatchEvent?.(new Event('cforge:account-disabled')) }
       // the server refuses protected requests from unverified accounts: the app shows the Verify page
       if (res.status === 403 && err?.code === 'EMAIL_NOT_VERIFIED') globalThis.dispatchEvent?.(new Event('cforge:email-not-verified'))
       // a formal assessment session is in progress (started on another tab or device): the app shows the assessment

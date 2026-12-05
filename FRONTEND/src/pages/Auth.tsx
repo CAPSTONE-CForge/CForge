@@ -1,6 +1,7 @@
 import { Icon } from '../components/icons'
 import { Suspense, lazy, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { login, register, useApp } from '../state/store'
+import { isServiceError } from '../services/errors'
 import { Callout } from '../components/ui'
 import { navigate, useRoute } from '../components/primitives'
 
@@ -25,6 +26,7 @@ type Field = 'name' | 'email' | 'password' | 'confirm'
 
 export default function AuthPage() {
   const note = useApp((s) => s.authNote)
+  const accountError = useApp((s) => s.authError)
   const desktop = useDesktop()
   const route = useRoute()
   const [tab, setTab] = useState<'register' | 'login'>('login')
@@ -58,7 +60,8 @@ export default function AuthPage() {
       if (reg) await register({ displayName: name.trim(), email: email.trim(), password })
       else await login({ email: email.trim(), password })
     } catch (x) {
-      setErr(x instanceof Error ? x.message : String(x))
+      // a disabled account: the note below the heading already says so
+      if (!(isServiceError(x) && x.code === 'ACCOUNT_DISABLED')) setErr(x instanceof Error ? x.message : String(x))
     } finally {
       setBusy(false)
     }
@@ -84,6 +87,7 @@ export default function AuthPage() {
             </div>
             <h2 className="text-lg font-semibold">{reg ? 'Welcome to CForge' : 'Welcome back'}</h2>
             <p className="mb-4 text-[15px] text-ink-muted">{reg ? 'After you sign up, a short skill check shows where to start.' : 'Pick up where you left off.'}</p>
+            {accountError && !reg && <div role="alert" className="mb-4" data-testid="account-disabled"><Callout tone="error">{accountError}</Callout></div>}
             {note && !reg && <p className="mb-4 flex items-center gap-2 text-[15px] text-ok" role="status"><Icon name="check" size={16} />{note}</p>}
             <form onSubmit={submit} noValidate className="space-y-4">
               {reg && (
