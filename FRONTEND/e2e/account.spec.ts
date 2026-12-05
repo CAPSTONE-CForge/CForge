@@ -15,6 +15,7 @@ async function signIn(page: Page, email: string, password: string) {
 test.describe('profile', () => {
   test('sign-up asks for the password twice', async ({ page }) => {
     await page.goto('/')
+    await page.getByRole('tab', { name: 'Create account' }).click()
     await page.getByLabel('Name').fill('Rio Student')
     await page.getByLabel('Email').fill(`rio${Date.now()}@example.com`)
     await page.getByLabel('Password', { exact: true }).fill('password123')

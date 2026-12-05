@@ -27,9 +27,8 @@ export default function AuthPage() {
   const note = useApp((s) => s.authNote)
   const desktop = useDesktop()
   const route = useRoute()
-  // #/sign-in opens the Sign in tab (links back from the password pages)
-  const [tab, setTab] = useState<'register' | 'login'>(note || route === '/sign-in' ? 'login' : 'register')
-  // keep the address at #/ so the app opens on the Dashboard after signing in
+  const [tab, setTab] = useState<'register' | 'login'>('login')
+  // #/sign-in (links back from the password pages): keep the address at #/ so the app opens on the Dashboard after signing in
   useEffect(() => { if (route === '/sign-in') history.replaceState(null, '', '#/') }, [route])
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -79,7 +78,7 @@ export default function AuthPage() {
           <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em] sm:text-[2rem]">C practice that starts from what you already know</h1>
           <div>
             <div className="mb-5 grid grid-cols-2 border-b border-line" role="tablist" aria-label="Account">
-              {(['register', 'login'] as const).map((t) => (
+              {(['login', 'register'] as const).map((t) => (
                 <button key={t} role="tab" aria-selected={tab === t} onClick={() => pick(t)} className={`-mb-px min-h-[44px] border-b-2 text-[15px] font-medium transition-colors ${tab === t ? 'border-accent text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}>{t === 'register' ? 'Create account' : 'Sign in'}</button>
               ))}
             </div>

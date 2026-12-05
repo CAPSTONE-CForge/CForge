@@ -44,6 +44,7 @@ test('the form never moves while the preview plays, and the page fits 1366x768',
   await page.goto('/')
   const card = page.getByTestId('auth-preview')
   await expect(card).toBeVisible()
+  await page.getByRole('tab', { name: 'Create account' }).click()
   const field = page.getByLabel('Full name')
   await page.waitForTimeout(1200) // the one entrance on load is over
   const tops = new Set<string>()

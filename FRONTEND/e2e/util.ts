@@ -7,6 +7,7 @@ import { memoryApiOf } from './memoryApi'
 export async function registerNewStudent(page: Page, name = 'Ana Student') {
   await page.goto('/')
   await expect(page.getByRole('tab', { name: 'Create account' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Create account' }).click()
   await page.getByLabel('Name').fill(name)
   await page.getByLabel('Email').fill(`${name.replace(/\W/g, '').toLowerCase()}${Date.now()}@example.com`)
   await page.getByLabel('Password', { exact: true }).fill('password123')

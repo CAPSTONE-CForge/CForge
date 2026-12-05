@@ -15,6 +15,7 @@ test('account screens', async ({ browser }) => {
     await serveMemoryApi(demo)
     const page = await demo.newPage()
     await page.goto('/')
+    await page.getByRole('tab', { name: 'Create account' }).click()
     await page.getByLabel('Name').fill('Lia Student')
     await page.getByLabel('Email').fill(`lia${Date.now()}@example.com`)
     await page.getByLabel('Password', { exact: true }).fill('password123')
