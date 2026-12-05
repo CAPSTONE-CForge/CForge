@@ -1,6 +1,6 @@
 // The Verify page's auto-detect: polling every 5 s while visible, paused when hidden, 429 respected, and other tabs.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { announceVerified, watchVerification } from '../src/state/verifyWatch'
+import { announceVerified, handOffToWaitingTab, watchVerification } from '../src/state/verifyWatch'
 import { ServiceError } from '../src/services/errors'
 
 /** A document whose visibility the test controls. */
@@ -73,6 +73,21 @@ describe('other tabs', () => {
     announceVerified() // as the tab that opened the link does
     await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1))
     stop()
+  })
+
+  it('the link tab hands off to a waiting registration tab, which answers and checks at once even while hidden', async () => {
+    const show = page()
+    show('hidden') // the student is reading the link tab
+    const check = vi.fn(async () => true)
+    const stop = watchVerification(check, 60_000)
+    expect(await handOffToWaitingTab()).toBe(true)
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1))
+    stop()
+  })
+
+  it('with no registration tab open, the handoff reports that nobody answered', async () => {
+    page()
+    expect(await handOffToWaitingTab(100)).toBe(false)
   })
 
   it('the storage event works as a fallback', async () => {

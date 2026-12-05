@@ -46,7 +46,11 @@ export function VerifyPage() {
   const [newEmail, setNewEmail] = useState('')
   const [emailErr, setEmailErr] = useState('')
   // opening the link in another tab, or on another device, moves this page on by itself
-  useEffect(() => watchVerification(checkVerified), [])
+  useEffect(() => watchVerification(async () => {
+    const done = await checkVerified()
+    if (done && getState().phase === 'ready') toast.success('Email verified')
+    return done
+  }), [])
   const sent = (r: ResendResult, to: string) => {
     if (r.status === 'ok') { setLeft(60); setNote({ tone: 'ok', text: `We sent a new link to ${to}.` }); return }
     setLeft(r.retryAfterSec)
@@ -122,7 +126,7 @@ const LANDING: Record<Exclude<LinkState, 'verified'>, { icon: 'check' | 'info' |
  *  asked to return to that computer. The other states explain what to do. */
 export function VerifyLanding({ token }: { token: string }) {
   const phase = useApp((s) => s.phase)
-  const [result, setResult] = useState<LinkState | 'error' | null>(null)
+  const [result, setResult] = useState<LinkState | 'error' | 'other_tab' | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [resent, setResent] = useState('')
@@ -131,6 +135,7 @@ export function VerifyLanding({ token }: { token: string }) {
     setResult(null); setErr('')
     openVerifyLink(token).then(async (r) => {
       if (r === 'signed_in') { navigate('/'); toast.success('Email verified') } else if (r === 'sign_in') navigate('/')
+      else if (r === 'continued_in_other_tab') setResult('other_tab')
       else if (r === 'already_verified' && getState().phase !== 'signed_out') {
         // this browser is signed in already (its own session): open the app instead of a page with one button
         await continueAfterVerify()
@@ -157,6 +162,16 @@ export function VerifyLanding({ token }: { token: string }) {
   }
   if (!result) return <AuthFrame><Card icon="mail" title="Checking your link…"><p className="text-[15px] text-ink-muted" role="status">One moment.</p></Card></AuthFrame>
   if (result === 'error') return <AuthFrame><Card icon="close" title="The link could not be checked"><p className="text-[15px] text-error" role="alert">{err}</p><p className="text-sm text-ink-muted">Check your connection, then try again. The link stays valid until it is used.</p><div className="flex flex-wrap gap-2"><button className="btn btn-primary" onClick={open}>Try again</button><button className="btn btn-outline" onClick={() => navigate('/')}>Back to sign in</button></div></Card></AuthFrame>
+  if (result === 'other_tab') return (
+    <AuthFrame>
+      <Card icon="check" title="Email Verified Successfully!">
+        <div role="status" className="space-y-3 text-[15px] text-ink-muted">
+          <p>Your email address has been verified. Go back to the CForge tab where you registered: you are logged in there and your dashboard is open.</p>
+          <p>You may now close this page.</p>
+        </div>
+      </Card>
+    </AuthFrame>
+  )
   if (result === 'verified') return (
     <AuthFrame>
       <Card icon="check" title="Email Verified Successfully!">

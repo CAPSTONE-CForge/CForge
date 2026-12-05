@@ -83,13 +83,29 @@ test.describe('email verification', () => {
     await expect(page.getByText('Email verified', { exact: true })).toBeVisible()
   })
 
-  test('a second tab on the Verify page moves to the Dashboard when the link is opened in another tab', async ({ page, context }) => {
+  test('same browser, link opened in a new tab: the registration tab goes to the Dashboard, the link tab only confirms', async ({ page, context }) => {
     const api = await fakeApi(context, API)
     await signUp(page, 'Dev Student', 'dev@example.com')
-    const other = await context.newPage()
+    const other = await context.newPage() // the email client opens the link in a new tab
     await other.goto(api.linkFor('dev@example.com'))
-    await dashboard(other, 'Dev Student')
+    await expect(other.getByRole('heading', { name: 'Email Verified Successfully!' })).toBeVisible()
+    await expect(other.getByText('Go back to the CForge tab where you registered: you are logged in there and your dashboard is open.')).toBeVisible()
+    await expect(other.getByText('You may now close this page.')).toBeVisible()
     await dashboard(page, 'Dev Student', 3000) // well before the next 5 s poll: the tabs told each other
+    await expect(page.getByText('Email verified', { exact: true })).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Sign in' })).toHaveCount(0) // no password asked
+    await expect(other.getByRole('heading', { name: /Welcome, / })).toHaveCount(0) // no second Dashboard
+  })
+
+  test('same browser, registration tab closed: the link tab continues to the Dashboard itself', async ({ page, context }) => {
+    const api = await fakeApi(context, API)
+    await signUp(page, 'Ida Student', 'ida@example.com')
+    const link = api.linkFor('ida@example.com')
+    const other = await context.newPage()
+    await page.close() // the registration tab is gone
+    await other.goto(link)
+    await dashboard(other, 'Ida Student')
+    await expect(other.getByText('Email verified', { exact: true })).toBeVisible()
   })
 
   test('verified on another device: the Verify page notices by itself (polling)', async ({ page, context }) => {

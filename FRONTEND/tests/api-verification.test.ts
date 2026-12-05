@@ -144,6 +144,27 @@ describe('API mode: 403 EMAIL_NOT_VERIFIED sends the student to the Verify page'
     expect(auth()).toContain('/content/catalog Bearer jwt') // the registration session, not a new one
   })
 
+  it('same browser with the registration tab still open: the link tab only confirms; the registration tab continues', async () => {
+    let verified = false
+    const calls = server({
+      ...data(),
+      'POST /auth/login': { status: 200, body: session() },
+      'GET /auth/me': () => ({ status: 200, body: student(verified) }),
+      'GET /auth/verification-status': () => ({ status: 200, body: { verified } }),
+      'POST /auth/verify-email': () => { verified = true; return { status: 200, body: { status: 'verified' } } },
+    })
+    const s = await store()
+    await s.login({ email: 'ana@example.com', password: 'password123' })
+    const { watchVerification } = await import('../src/state/verifyWatch')
+    const registrationTab = vi.fn(async () => true) // stands in for the other tab's checkVerified
+    const stop = watchVerification(registrationTab, 60_000)
+    expect(await s.openVerifyLink('t0k3n')).toBe('continued_in_other_tab')
+    await vi.waitFor(() => expect(registrationTab).toHaveBeenCalled())
+    expect(s.getState().phase).toBe('unverified') // this (link) tab opened no Dashboard of its own
+    expect(calls).not.toContain('GET /content/catalog')
+    stop()
+  })
+
   it('a pending session of a different account in this browser is not signed in by the link of another account', async () => {
     server({
       ...data(),
