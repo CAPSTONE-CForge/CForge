@@ -11,7 +11,7 @@ import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
 import { Icon, Mark } from '../components/icons'
 import { CodeBlock, DiffBadge, Link, Notice, Pill, Tip, navigate } from '../components/primitives'
-import { Visualizer } from '../components/Visualizer'
+import { useStepKeys, Visualizer } from '../components/Visualizer'
 import { HeaderActions } from '../components/HeaderActions'
 import { ToolRail, type Tool } from '../components/ToolRail'
 import { Tutor } from '../components/Tutor'
@@ -237,17 +237,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   // State B: the visualizer is open on a run with steps; the middle shows only the code
   const stepping = tool === 'viz' && !predicting && !locked && a.kind !== 'build' && !!run?.snapshots.length
   const steps = run?.snapshots.length ?? 0
-  useEffect(() => {
-    if (!stepping) return
-    const onKey = (e: KeyboardEvent) => {
-      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-      if (!d || e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest?.('input, textarea, select, [contenteditable="true"], [role=separator]')) return
-      e.preventDefault()
-      setStep((n) => Math.min(steps - 1, Math.max(0, n + d)))
-    }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
-  }, [stepping, steps])
+  useStepKeys(stepping, steps, setStep)
   const [checkSlot, setCheckSlot] = useState<HTMLSpanElement | null>(null)
   const [answerNo, setAnswerNo] = useState(0) // remounts the pieces or memory boxes on Reset
   const [jump, setJump] = useState<{ line: number }>()

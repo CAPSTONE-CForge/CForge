@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import * as Popover from '@radix-ui/react-popover'
 import type { Vals } from '../content/labs'
 import type { ModuleId } from '../services/api/types'
 import { runC, type RunResult } from '../engine/c/interpreter'
@@ -6,9 +7,9 @@ import { recommend } from '../adaptive'
 import { appendEvents, getState, sendVisitEvents, useApp } from '../state/store'
 import { beginVisit, endVisit, flushSavedVisits, saveOpenVisits } from '../state/visitStats'
 import { Icon } from '../components/icons'
-import { CodeBlock, Link, Notice, navigate } from '../components/primitives'
+import { CodeBlock, Link, Notice, Tip, navigate } from '../components/primitives'
 import { Callout, PageHeader } from '../components/ui'
-import { Visualizer } from '../components/Visualizer'
+import { useStepKeys, Visualizer } from '../components/Visualizer'
 
 export function LabsIndex() {
   const LABS = useApp((s) => s.labs)!
@@ -132,170 +133,133 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
     go(e.code(nv))
   }
   const usesHeap = /\b(malloc|calloc|realloc|free)\s*\(/.test(code)
-  // the intro card can collapse to one line; the choice is remembered per experiment
+  // observe and predict starts collapsed; opening it is remembered per experiment
   const introKey = `cforge.lab.intro.${e.id}`
-  const [introOpen, setIntroOpen] = useState(true)
-  useEffect(() => { try { setIntroOpen(localStorage.getItem(introKey) !== 'closed') } catch { setIntroOpen(true) } }, [introKey])
+  const [introOpen, setIntroOpen] = useState(false)
+  useEffect(() => { try { setIntroOpen(localStorage.getItem(introKey) === 'open') } catch { setIntroOpen(false) } }, [introKey])
   const toggleIntro = () => { const n = !introOpen; setIntroOpen(n); try { localStorage.setItem(introKey, n ? 'open' : 'closed') } catch { /* storage unavailable */ } }
-  // follow the run: keep the highlighted code line and the changed value in view while stepping (focus never moves)
-  const codeRef = useRef<HTMLDivElement>(null)
-  const memRef = useRef<HTMLDivElement>(null)
-  const barRef = useRef<HTMLDivElement>(null)
+  useStepKeys(!!run?.snapshots.length, run?.snapshots.length ?? 0, setStep)
+  // follow the run inside the two cards (desktop only: on a narrow screen it would pull the page away from the controls)
+  const codeRef = useRef<HTMLElement>(null)
+  const memRef = useRef<HTMLElement>(null)
   const lastStep = useRef(0)
-  const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 1023px)').matches)
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 1023px)')
-    const f = () => setNarrow(mq.matches)
-    mq.addEventListener('change', f)
-    return () => mq.removeEventListener('change', f)
-  }, [])
   useEffect(() => {
     if (step === lastStep.current) return
     lastStep.current = step
-    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-    const off = (barRef.current?.offsetHeight ?? 150) + 49 + 12 // top bar + sticky playback bar + a little air
-    const targets = [codeRef.current?.querySelector<HTMLElement>('.cf-line-hl'), memRef.current?.querySelector<HTMLElement>('.changed') ?? memRef.current?.querySelector<HTMLElement>('[data-testid=active-frame]')]
-    // one scroll that brings both into view if it can (two smooth scrolls would cancel each other)
-    const need = (t?: HTMLElement | null) => {
-      if (!t) return 0
-      const r = t.getBoundingClientRect()
-      return r.top < off ? r.top - off : r.bottom > window.innerHeight - 16 ? r.bottom - (window.innerHeight - 16) : 0
-    }
-    const [dc, dm] = [need(targets[0]), need(targets[1])]
-    const dy = dc && dm && Math.sign(dc) === Math.sign(dm) ? (Math.abs(dc) > Math.abs(dm) ? dc : dm) : dc || dm
-    if (dy) window.scrollBy({ top: dy, behavior })
+    if (!window.matchMedia('(min-width: 1024px)').matches) return
+    codeRef.current?.querySelector('.cf-line-hl, .cf-line-err')?.scrollIntoView({ block: 'nearest' })
+    ;(memRef.current?.querySelector('.changed') ?? memRef.current?.querySelector('[data-testid=active-frame]'))?.scrollIntoView({ block: 'nearest' })
   }, [step])
+  const snap = run?.snapshots[step]
+  const failed = snap?.kind === 'error'
+  const card = 'cf-panel flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden'
+  const head = 'flex shrink-0 items-baseline justify-between gap-3 border-b border-line px-4 py-2'
+  const at = lab.experiments.indexOf(e)
+  const goTo = (i: number) => navigate(`/labs/${module}/${lab.experiments[i].id}`)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const codePanel = (
-    <section ref={codeRef} className="cf-panel min-w-0" aria-label="Code">
-      <div className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-2">
+    <section ref={codeRef} className={card} aria-label="Code">
+      <div className={head}>
         <h2 className="text-base font-semibold">Code</h2>
+        {snap && <span className={`text-sm font-medium ${failed ? 'text-error' : ''}`} data-testid="exec-line">Line {snap.line}: {failed ? 'stops here' : 'executing'}</span>}
         <span className="text-sm text-ink-muted" data-testid="lab-simulation-note">Prepared simulation, not your program</span>
       </div>
-      <div className="p-3"><CodeBlock code={code} lines hl={run?.snapshots[step]?.line} className="!overflow-visible !border-0 !bg-transparent !p-0 text-sm" /></div>
+      <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3"><CodeBlock code={code} lines hl={failed ? undefined : snap?.line} err={failed ? snap.line : undefined} className="!overflow-visible !border-0 !bg-transparent !p-0 text-sm" /></div>
     </section>
   )
   return (
-    <div className="min-w-0 space-y-3">
-      <header className="space-y-1">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5">
-          <div className="text-sm text-ink-muted"><Link to="/labs" className="tap hover:underline">← All laboratories</Link> · {lab.title}</div>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Experiments">
-            {lab.experiments.map((x) => (
-              <button key={x.id} aria-pressed={x.id === e.id} onClick={() => navigate(`/labs/${module}/${x.id}`)} className={`btn btn-sm ${x.id === e.id ? 'border border-accent bg-accent-soft font-medium text-ink' : 'btn-outline text-ink-muted'}`}>{x.title}</button>
-            ))}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">{e.title}</h1>
-          <span className="flex flex-wrap gap-2" aria-label="Objectives this experiment covers">{e.so.map((so) => <Link key={so} to={`/so/${so}`} className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-sm text-accent hover:bg-sunken">SO {so} · {content.objectives[so].title}</Link>)}</span>
+    <div className="cf-activity flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="text-xl font-semibold leading-tight">{e.title}</h1>
+        <span className="flex flex-wrap gap-2" aria-label="Objectives this experiment covers">{e.so.map((so) => <Tip key={so} label={content.objectives[so].title} side="bottom"><a href={`#/so/${so}`} aria-label={`SO ${so} · ${content.objectives[so].title}`} className="rounded-full border border-line bg-surface px-3 text-sm text-accent hover:bg-sunken">SO {so}</a></Tip>)}</span>
+        <div className="ml-auto flex items-center gap-2">
+          <button className="btn btn-outline btn-sm" disabled={at === 0} onClick={() => goTo(at - 1)}>Previous</button>
+          <Popover.Root open={pickerOpen} onOpenChange={setPickerOpen}>
+            <Popover.Trigger asChild><button className="btn btn-outline btn-sm" data-testid="lab-picker">Experiment {at + 1} of {lab.experiments.length} <span aria-hidden>▾</span></button></Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content align="end" sideOffset={6} aria-label="Experiments" className="cf-activity z-[60] w-80 max-w-[90vw] rounded-md border border-line-strong bg-surface p-1 text-ink shadow-[var(--shadow-overlay)]">
+                {lab.experiments.map((x, i) => (
+                  <button key={x.id} aria-current={x.id === e.id || undefined} onClick={() => { setPickerOpen(false); goTo(i) }} className={`block w-full rounded px-3 text-left text-sm hover:bg-sunken ${x.id === e.id ? 'bg-accent-soft font-medium' : ''}`}>{i + 1}. {x.title}</button>
+                ))}
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+          <button className="btn btn-outline btn-sm" disabled={at === lab.experiments.length - 1} onClick={() => goTo(at + 1)}>Next</button>
         </div>
       </header>
 
-      {introOpen ? (
-        <section className="cf-panel grid md:grid-cols-2 md:divide-x md:divide-line" aria-label="Observe and predict">
-          <div className="relative px-4 py-3 shadow-[inset_4px_0_0_var(--accent)]" data-testid="lab-observe">
-            <h2 className="text-base font-semibold">What to observe</h2>
-            <p className="mt-0.5 text-sm">{e.observe}</p>
-            <p className="mt-1.5 text-sm text-ink-muted"><b className="font-medium text-ink">Try it:</b> {e.intro}</p>
-          </div>
-          <div className="px-4 py-3" data-testid="lab-predict">
-            <div className="flex items-start justify-between gap-3">
+      <section className="cf-panel shrink-0" aria-label="Setup">
+        <div className="flex flex-wrap items-end gap-x-5 gap-y-3 px-4 py-2.5">
+          <button className="btn btn-ghost btn-sm" aria-expanded={introOpen} aria-controls="lab-intro" onClick={toggleIntro}><span aria-hidden>{introOpen ? '▾' : '▸'}</span> What to observe · Predict first</button>
+          {e.controls.map((c) => (
+            <label key={`${e.id}.${c.key}`} className="block text-sm">
+              <span className="label block">{c.label}</span>
+              {c.type === 'number' && <input type="number" className="input mt-1 !w-28" min={c.min} max={c.max} defaultValue={Number(vals[c.key] ?? c.def)} onChange={(ev) => { const n = ev.target.valueAsNumber; if (Number.isInteger(n) && n >= c.min && n <= c.max) change(c.key, n) }} />}
+              {c.type === 'select' && (
+                <select className="input mt-1 !w-auto min-w-[10rem] max-w-full" value={String(vals[c.key])} onChange={(ev) => change(c.key, ev.target.value)}>
+                  {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              )}
+              {c.type === 'toggle' && (
+                <select className="input mt-1 !w-auto min-w-[7rem]" value={vals[c.key] ? 'on' : 'off'} onChange={(ev) => change(c.key, ev.target.value === 'on')}>
+                  <option value="on">On</option><option value="off">Off</option>
+                </select>
+              )}
+            </label>
+          ))}
+          <button className="btn btn-primary ml-auto" onClick={() => go(code)}><Icon name="play" size={14} />Run experiment</button>
+        </div>
+        <div id="lab-intro" hidden={!introOpen} className="scroll-thin max-h-[30vh] overflow-auto border-t border-line">
+          <div className="grid md:grid-cols-2 md:divide-x md:divide-line">
+            <div className="px-4 py-3" data-testid="lab-observe">
+              <h2 className="text-base font-semibold">What to observe</h2>
+              <p className="mt-0.5 text-sm">{e.observe}</p>
+              <p className="mt-1.5 text-sm text-ink-muted"><b className="font-medium text-ink">Try it:</b> {e.intro}</p>
+            </div>
+            <div className="px-4 py-3" data-testid="lab-predict">
               <h2 className="text-base font-semibold">Predict first <span className="text-sm font-normal text-ink-muted">· practice only, never counted</span></h2>
-              <button className="btn btn-ghost btn-sm shrink-0" aria-expanded onClick={toggleIntro}>Hide</button>
-            </div>
-            <p className="mt-0.5 text-sm">{e.predict.q}</p>
-            <div className="mt-1.5 grid">
-              <div className={`col-start-1 row-start-1 flex flex-wrap items-center gap-x-3 gap-y-1 ${asked && run ? 'invisible' : ''}`}>
-                <label className="min-w-[12rem] flex-1"><span className="sr-only">Your prediction (optional, saved as practice)</span><input className="input" maxLength={300} value={guess} onChange={(ev) => setGuess(ev.target.value)} placeholder="Your prediction (optional, saved as practice)" /></label>
-                <span className="text-sm text-ink-muted">The answer appears after you run the experiment.</span>
-              </div>
-              <div className={`col-start-1 row-start-1 space-y-0.5 text-sm ${asked && run ? '' : 'invisible'}`}>
-                {predicted && <p data-testid="lab-predict-yours"><b>You predicted:</b> {predicted}</p>}
-                <p data-testid="lab-predict-answer"><b>Answer:</b> {e.predict.a}</p>
-              </div>
+              <p className="mt-0.5 text-sm">{e.predict.q}</p>
+              {asked && run ? (
+                <div className="mt-1.5 space-y-0.5 text-sm">
+                  {predicted && <p data-testid="lab-predict-yours"><b>You predicted:</b> {predicted}</p>}
+                  <p data-testid="lab-predict-answer"><b>Answer:</b> {e.predict.a}</p>
+                </div>
+              ) : (
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <label className="min-w-[12rem] flex-1"><span className="sr-only">Your prediction (optional, saved as practice)</span><input className="input" maxLength={300} value={guess} onChange={(ev) => setGuess(ev.target.value)} placeholder="Your prediction (optional, saved as practice)" /></label>
+                  <span className="text-sm text-ink-muted">The answer appears after you run the experiment.</span>
+                </div>
+              )}
             </div>
           </div>
-        </section>
-      ) : (
-        <section className="cf-panel flex items-center justify-between gap-3 px-4 py-2 shadow-[inset_4px_0_0_var(--accent)]" aria-label="Observe and predict">
-          <span className="text-sm font-medium">What to observe · Predict first</span>
-          <button className="btn btn-ghost btn-sm" aria-expanded={false} onClick={toggleIntro}>Show</button>
-        </section>
-      )}
-
-      <section className="cf-panel flex flex-wrap items-end gap-x-5 gap-y-3 px-4 py-2.5" aria-label="Controls">
-        {e.controls.map((c) => (
-          <label key={c.key} className="block text-sm">
-            <span className="label">{c.label}</span>
-            {c.type === 'number' && (
-              <div className="mt-1 flex h-9 items-center gap-2">
-                <input type="range" min={c.min} max={c.max} value={Number(vals[c.key])} onChange={(ev) => change(c.key, +ev.target.value)} className="w-40 accent-[var(--accent)]" />
-                <span className="code w-8 text-right">{String(vals[c.key])}</span>
-              </div>
-            )}
-            {c.type === 'select' && (
-              <select className="input mt-1 !w-auto min-w-[10rem]" value={String(vals[c.key])} onChange={(ev) => change(c.key, ev.target.value)}>
-                {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            )}
-            {c.type === 'toggle' && (
-              <button type="button" onClick={() => change(c.key, !vals[c.key])} className={`mt-1 flex h-9 min-w-[7rem] items-center justify-between gap-3 rounded-md border px-3 ${vals[c.key] ? 'border-accent bg-accent-soft' : 'border-line'}`} aria-pressed={!!vals[c.key]}>
-                <span>{vals[c.key] ? 'On' : 'Off'}</span><span className={`h-5 w-9 rounded-full p-0.5 transition ${vals[c.key] ? 'bg-accent' : 'bg-line-strong'}`}><span className={`block h-4 w-4 rounded-full bg-surface transition ${vals[c.key] ? 'translate-x-4' : ''}`} /></span>
-              </button>
-            )}
-          </label>
-        ))}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <button className="btn btn-primary" onClick={() => go(code)}><Icon name="play" size={14} />Run experiment</button>
         </div>
       </section>
 
-      {run && !run.compileErrors.length ? (
-        <Visualizer
-          snaps={run.snapshots}
-          step={step}
-          setStep={setStep}
-          truncated={run.truncated}
-          heap={usesHeap}
-          compact={narrow}
-          statsKey={statsKey}
-          render={({ controls, slider, narration, memory }) => (
-            <>
-              {/* the playback bar and the narration stay under the top bar while the lab scrolls */}
-              <div ref={barRef} className="cf-panel sticky top-[49px] z-10 grid min-w-0 gap-x-4 gap-y-2 px-3 py-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] max-lg:grid-cols-[minmax(0,1fr)] lg:px-4 lg:py-2.5" data-testid="lab-playback">
-                <div className="order-2 min-w-0 lg:order-1">{narration}</div>
-                <div className="order-1 min-w-0 space-y-2 lg:order-2">{controls}{!narrow && slider}</div>
-              </div>
-              <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-                {codePanel}
-                <section ref={memRef} className="cf-panel min-w-0" aria-label="Execution and memory">
-                  <div className="flex items-baseline justify-between gap-3 border-b border-line px-4 py-2">
-                    <h2 className="text-base font-semibold">Execution and memory</h2>
-                    <span className="text-sm text-ink-muted">Simulated narration; voice is optional</span>
-                  </div>
-                  <div className="space-y-3 p-4">
+      <div className="grid gap-4 lg:min-h-[280px] lg:flex-1 lg:grid-cols-2 lg:grid-rows-1">
+        {codePanel}
+        <section ref={memRef} className={card} aria-label="Execution and memory">
+          <div className={head}>
+            <h2 className="text-base font-semibold">Execution and memory</h2>
+            <span className="text-sm text-ink-muted">Simulated narration; voice is optional</span>
+          </div>
+          <div className="scroll-thin min-h-0 flex-1 space-y-3 overflow-auto p-4">
+            {run && !run.compileErrors.length ? (
+              <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} heap={usesHeap} statsKey={statsKey}
+                render={({ controls, slider, narration, memory }) => (
+                  <>
+                    <div className="space-y-2" data-testid="lab-playback">{controls}{slider}</div>
+                    {narration}
                     {run.runtimeError && <Callout tone="error" title="The simulator stopped the program">{run.runtimeError.msg}</Callout>}
                     {memory}
                     {run.warnings.length ? <div className="space-y-1">{run.warnings.map((w, i) => <div key={i} className="code rounded border border-warn bg-warn-soft p-1.5 text-sm text-warn">warning: {w.msg}</div>)}</div> : null}
-                  </div>
-                </section>
-              </div>
-            </>
-          )}
-        />
-      ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-          {codePanel}
-          <section className="cf-panel min-w-0" aria-label="Execution and memory">
-            <h2 className="border-b border-line px-4 py-2 text-base font-semibold">Execution and memory</h2>
-            <div className="p-4">
-              {run?.compileErrors.length
-                ? <Callout tone="error" title="Compile error (that is part of the experiment)">{e.id === 'const' && <p className="mb-1 text-sm" data-testid="lab-expected-fail">This program is meant to fail to compile. Read the error to see what const protects.</p>}{run.compileErrors.map((d, i) => <div key={i} className="code text-sm">line {d.line}: {d.msg}</div>)}</Callout>
-                : <p className="text-[15px] text-ink-muted">Running…</p>}
-            </div>
-          </section>
-        </div>
-      )}
+                  </>
+                )} />
+            ) : run?.compileErrors.length ? (
+              <Callout tone="error" title="Compile error (that is part of the experiment)">{e.id === 'const' && <p className="mb-1 text-sm" data-testid="lab-expected-fail">This program is meant to fail to compile. Read the error to see what const protects.</p>}{run.compileErrors.map((d, i) => <div key={i} className="code text-sm">line {d.line}: {d.msg}</div>)}</Callout>
+            ) : <p className="text-[15px] text-ink-muted">Running…</p>}
+          </div>
+        </section>
+      </div>
     </div>
   )
 }

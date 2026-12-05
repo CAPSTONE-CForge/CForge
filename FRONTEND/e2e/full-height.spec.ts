@@ -54,3 +54,33 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 720]]) {
     await shot('trace-checked')
   })
 }
+
+test('an experiment page: picker, matching card bottoms and no page scroll', async ({ page }) => {
+  await registerNewStudent(page, 'Lab Height Student')
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 720]]) {
+    await page.setViewportSize({ width, height })
+    await page.goto('/#/labs/functions/proto')
+    await expect(page.getByTestId('lab-picker')).toHaveText(/Experiment 1 of 7/)
+    const m = await page.evaluate(() => {
+      const bottom = (n: string) => Math.round(document.querySelector(`section[aria-label="${n}"]`)!.getBoundingClientRect().bottom)
+      const main = document.getElementById('main')!
+      return { code: bottom('Code'), memory: bottom('Execution and memory'), gap: innerHeight - bottom('Code'), scroll: Math.max(main.scrollHeight - main.clientHeight, document.documentElement.scrollHeight - innerHeight), side: document.documentElement.scrollWidth - innerWidth }
+    })
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lab-${width}x${height}.png` })
+    expect(m.code).toBe(m.memory)
+    expect(m.gap, JSON.stringify(m)).toBe(24)
+    expect(m.scroll, JSON.stringify(m)).toBeLessThanOrEqual(0)
+    expect(m.side).toBeLessThanOrEqual(0)
+  }
+  await page.getByTestId('lab-picker').click()
+  await page.getByRole('button', { name: '3. ' }).click()
+  await expect(page.getByTestId('lab-picker')).toHaveText(/Experiment 3 of 7/)
+  await page.getByRole('button', { name: 'Previous', exact: true }).click()
+  await expect(page.getByTestId('lab-picker')).toHaveText(/Experiment 2 of 7/)
+  await page.locator('h1').click()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByTestId('step-count')).toHaveText(/^Step 2 of/)
+  await page.setViewportSize({ width: 375, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lab-375.png`, fullPage: true })
+})

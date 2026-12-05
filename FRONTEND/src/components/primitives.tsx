@@ -157,7 +157,7 @@ export function highlightC(code: string): ReactNode[] {
   if (last < code.length) out.push(code.slice(last))
   return out
 }
-export function CodeBlock({ code, lines, hl, className = '' }: { code: string; lines?: boolean; hl?: number; className?: string }) {
+export function CodeBlock({ code, lines, hl, err, className = '' }: { code: string; lines?: boolean; hl?: number; err?: number; className?: string }) {
   const ls = code.replace(/\n$/, '').split('\n')
   // the execution marker glides from line to line as the highlighted line changes
   const pre = useRef<HTMLPreElement>(null)
@@ -169,7 +169,7 @@ export function CodeBlock({ code, lines, hl, className = '' }: { code: string; l
   return (
     <pre ref={pre} className={`code scroll-thin relative overflow-auto rounded-md border border-line bg-sunken p-3 text-[13px] leading-relaxed ${className}`}>
       {ls.map((l, i) => (
-        <div key={i} data-line className={`flex ${hl === i + 1 ? 'cf-line-hl -mx-3 px-3' : ''}`}>
+        <div key={i} data-line className={`flex ${err === i + 1 ? 'cf-line-err -mx-3 px-3' : hl === i + 1 ? 'cf-line-hl -mx-3 px-3' : ''}`}>
           {lines && <span className="mr-3 w-6 shrink-0 select-none text-right text-ink-faint">{i + 1}</span>}
           <span className="whitespace-pre">{highlightC(l)}</span>
         </div>

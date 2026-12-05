@@ -6,11 +6,12 @@ test('a laboratory runs only its prepared program and records the prediction mad
   await registerNewStudent(page, 'Lab Student')
   await page.goto('/#/labs/functions/body')
   await expect(page.getByRole('heading', { level: 1, name: 'Fill in the function body' })).toBeVisible()
-  await expect(page.getByText('SO 1.2 · Function Definition and Implementation')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'SO 1.2 · Function Definition and Implementation' })).toBeVisible()
   await expect(page.getByTestId('lab-simulation-note')).toHaveText('Prepared simulation, not your program')
   await expect(page.getByRole('button', { name: 'Edit the code freely' })).toHaveCount(0)
   await expect(page.locator('section[aria-label="Code"] .cm-content')).toHaveCount(0) // no editor in a laboratory
 
+  await page.getByRole('button', { name: 'What to observe · Predict first' }).click()
   await page.getByPlaceholder('Your prediction (optional, saved as practice)').fill('it prints 8')
   const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/progress/events') && (r.postData() ?? '').includes('lab_run'))
   await page.getByRole('button', { name: 'Run experiment' }).click()

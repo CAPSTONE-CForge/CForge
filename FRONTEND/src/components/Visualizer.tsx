@@ -255,6 +255,21 @@ function Arrows({ root, dep }: { root: React.RefObject<HTMLDivElement | null>; d
   )
 }
 
+/** Left and Right arrows step through a run, except while typing or using a control that needs them. */
+export function useStepKeys(active: boolean, steps: number, setStep: (next: (n: number) => number) => void) {
+  useEffect(() => {
+    if (!active) return
+    const onKey = (e: KeyboardEvent) => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+      if (!d || e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest?.('input, textarea, select, [contenteditable="true"], [role=separator]')) return
+      e.preventDefault()
+      setStep((n) => Math.min(steps - 1, Math.max(0, n + d)))
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [active, steps, setStep])
+}
+
 /** `prev`: the step before this one, so the view can animate what changed (values, frames that returned, freed blocks). */
 export function MemoryView({ snap, prev, heap = true, callMarks }: { snap: Snapshot; prev?: Snapshot; heap?: boolean; /** say which frame is new and what a waiting frame is calling */ callMarks?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
