@@ -13,7 +13,8 @@ import { ModulePage, ObjectivePage } from '../pages/Module'
 // dev-only design-token preview at #/tokens (compiled out of production builds)
 const TokenPreview = import.meta.env.DEV ? lazy(() => import('../pages/TokenPreview')) : null
 // pages that use the CodeMirror editor load on demand, keeping it out of the first download
-const Workspace = lazy(() => import('../pages/Workspace'))
+const loadWorkspace = () => import('../pages/Workspace')
+const Workspace = lazy(loadWorkspace)
 const DiagnosticPage = lazy(() => import('../pages/Diagnostic').then((m) => ({ default: m.DiagnosticPage })))
 const QuickCheckPage = lazy(() => import('../pages/QuickCheck'))
 const LabsIndex = lazy(() => import('../pages/Labs').then((m) => ({ default: m.LabsIndex })))
@@ -186,6 +187,17 @@ function Shell() {
   const rem = model.remediation
   const rec = recommend(model, content)
   useEffect(() => { setMobileNav(false); setExpandedOn(null) }, [route])
+  // once signed in, fetch the activity page's code (editor, interpreter, visualizer) while the browser is idle,
+  // so "Continue learning" does not wait for it to download on the first click
+  useEffect(() => {
+    const go = () => { loadWorkspace().catch(() => {}) }
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(go, { timeout: 3000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const t = setTimeout(go, 1500)
+    return () => clearTimeout(t)
+  }, [])
   // the Workspace's fixed bottom panel needs to know where the sidebar ends
   useEffect(() => {
     document.documentElement.style.setProperty('--sidebar-w', open ? '15rem' : '4rem')
