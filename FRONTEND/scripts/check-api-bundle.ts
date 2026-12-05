@@ -10,6 +10,7 @@ import { ACTIVITIES } from '../src/content/bank/index'
 import { buildCatalog, toActivityDTO } from '../src/content/catalog'
 import { CHALLENGES } from '../src/content/challenges'
 import { allForms } from '../src/content/formal/forms'
+import { keyPatternsIn } from './no-secrets'
 
 // the 345 activities, the integrated challenges and the formal assessment tasks (which must never reach the browser at all)
 const ALL = [...ACTIVITIES, ...CHALLENGES, ...allForms().flatMap((f) => f.tasks.map((t) => t.activity))]
@@ -35,11 +36,13 @@ try {
     const js = readFileSync(join(dir, 'assets', f), 'utf8')
     const hit = [...markers].filter((m) => js.includes(m))
     if (hit.length) leaks.push(`${f}: ${hit.length} answer lines, e.g. "${hit[0]}"`)
+    // no AI, speech or runner key may ship either (names of the patterns only, never the match)
+    for (const k of keyPatternsIn(js)) leaks.push(`${f}: ${k}`)
   }
   if (leaks.length) {
-    console.error(`Answers found in the app bundle:\n  ${leaks.join('\n  ')}`)
+    console.error(`Answers or keys found in the app bundle:\n  ${leaks.join('\n  ')}`)
     process.exitCode = 1
-  } else console.log(`App bundle: ${files.length} JS files, none contains any of ${markers.size} answer lines.`)
+  } else console.log(`App bundle: ${files.length} JS files, none contains any of ${markers.size} answer lines or an API key pattern.`)
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }
