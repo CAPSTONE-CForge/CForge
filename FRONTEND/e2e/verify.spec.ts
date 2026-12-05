@@ -22,8 +22,8 @@ test.describe('email verification', () => {
 
   const confirmed = async (page: Page) => {
     await expect(page.getByRole('heading', { name: 'Email Verified Successfully!' })).toBeVisible()
-    await expect(page.getByText('Your email address has been verified. The browser where you registered will continue automatically.')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Continue to CForge' })).toBeVisible()
+    await expect(page.getByText('Your email address has been verified. Please return to the computer where you registered. You will be automatically logged in to CForge.')).toBeVisible()
+    await expect(page.getByText('You may now close this page.')).toBeVisible()
   }
 
   test('the link on another device (never signed in) verifies, shows the confirmation and signs nobody in, even if a server sends a session', async ({ page, context }) => {
@@ -37,7 +37,7 @@ test.describe('email verification', () => {
     expect(api.calls).not.toContain('GET /content/catalog')
   })
 
-  test('cross-device: registered on the PC, verified on the phone: the PC continues automatically and the phone signs in securely from the confirmation page', async ({ page, context, browser }) => {
+  test('cross-device: registered on the PC, verified on the phone: the PC continues to the Dashboard by itself, the phone does not', async ({ page, context, browser }) => {
     const api = await fakeApi(context, API, { sessionOnVerify: true })
     await signUp(page, 'Pia Student', 'pia@example.com') // the PC waits on the Verify page
     const phoneContext = await browser.newContext({ baseURL: API })
@@ -48,17 +48,8 @@ test.describe('email verification', () => {
     await dashboard(page, 'Pia Student', 12_000) // the PC's own registration session; no refresh, no password, no button
     await expect(page.getByRole('tab', { name: 'Sign in' })).toHaveCount(0)
     await expect(phone.getByRole('heading', { name: /Welcome, / })).toHaveCount(0)
-    await phone.getByLabel('Email', { exact: true }).fill('pia@example.com')
-    await phone.getByLabel('Password', { exact: true }).fill('wrong-password')
-    await phone.getByRole('button', { name: 'Continue to CForge' }).click()
-    await expect(phone.getByRole('alert')).toContainText('The email or password is not correct.')
-    await expect(phone.getByRole('heading', { name: /Welcome, / })).toHaveCount(0)
-    await phone.getByLabel('Password', { exact: true }).fill('password123')
-    await phone.getByRole('button', { name: 'Continue to CForge' }).click()
-    await dashboard(phone, 'Pia Student')
-    await dashboard(page, 'Pia Student')
-    await phone.reload()
-    await dashboard(phone, 'Pia Student')
+    await phone.goto('/')
+    await expect(phone.getByRole('tab', { name: 'Create account' })).toBeVisible() // the phone was never signed in
     await phoneContext.close()
   })
 

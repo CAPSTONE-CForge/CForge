@@ -181,7 +181,7 @@ export async function checkVerified(): Promise<boolean> {
 /** The emailed link (A6). Opening it verifies the address and authenticates nobody (B6-12): the server returns no
  *  session. Only the browser that registered, which still holds its pending session, continues into the app, after
  *  the server confirms that this session's own account is now verified. Any other browser or device (for example the
- *  phone the email was read on) may explicitly sign in using its own credentials on the confirmation page.
+ *  phone the email was read on) is told to return to the computer where the student registered.
  *  Returns 'signed_in' when this browser's own session continues, 'verified' when the student must return to it. */
 export async function openVerifyLink(token: string): Promise<VerifyResult['status'] | 'signed_in' | 'sign_in'> {
   const r = await svc().auth.verifyEmail(token)
