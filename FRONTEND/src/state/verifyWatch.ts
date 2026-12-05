@@ -11,6 +11,21 @@ export function announceVerified() {
   try { globalThis.localStorage?.setItem(KEY, String(Date.now())) } catch { /* storage blocked */ }
 }
 
+/** The tab that opened the emailed link asks whether a registration tab of this browser is still waiting on the
+ *  Verify page. That tab answers at once and continues to the Dashboard itself, so the link tab only confirms and does
+ *  not open a second Dashboard. Resolves false when no tab answers in time (none open, or no BroadcastChannel). */
+export function handOffToWaitingTab(waitMs = 800): Promise<boolean> {
+  let channel: BroadcastChannel
+  try { channel = new BroadcastChannel(CHANNEL) } catch { return Promise.resolve(false) }
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  return new Promise((resolve) => {
+    const done = (answered: boolean) => { clearTimeout(timer); channel.close(); resolve(answered) }
+    const timer = setTimeout(() => done(false), waitMs)
+    channel.onmessage = (e: MessageEvent) => { if (e.data?.t === 'waiting' && e.data.id === id) done(true) }
+    channel.postMessage({ t: 'verified', id })
+  })
+}
+
 /** Runs `check` (resolves true once verified, which ends the watch) on a signal from another tab and every `everyMs` while visible. Returns stop(). */
 export function watchVerification(check: () => Promise<boolean>, everyMs = 5000): () => void {
   let stopped = false
@@ -38,10 +53,19 @@ export function watchVerification(check: () => Promise<boolean>, everyMs = 5000)
     again = false
   }
   const now = () => schedule(0)
+  // a signal from another tab is acted on even while this tab is hidden: the student is reading the link tab, and this
+  // tab should already show the Dashboard when they come back to it
+  const atOnce = () => { if (stopped) return; clearTimeout(timer); void run() }
   const onVisibility = () => (hidden() ? clearTimeout(timer) : now())
-  const onStorage = (e: Event) => { if ((e as StorageEvent).key === KEY) now() }
+  const onStorage = (e: Event) => { if ((e as StorageEvent).key === KEY) atOnce() }
   let channel: BroadcastChannel | undefined
-  try { channel = new BroadcastChannel(CHANNEL); channel.onmessage = now } catch { /* not supported */ }
+  try {
+    channel = new BroadcastChannel(CHANNEL)
+    channel.onmessage = (e: MessageEvent) => {
+      if (e.data?.t === 'verified' && e.data.id) channel?.postMessage({ t: 'waiting', id: e.data.id }) // "I am the registration tab"
+      atOnce()
+    }
+  } catch { /* not supported */ }
   globalThis.document?.addEventListener('visibilitychange', onVisibility)
   globalThis.addEventListener?.('storage', onStorage)
   function stop() {

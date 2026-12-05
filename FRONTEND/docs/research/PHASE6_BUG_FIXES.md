@@ -413,6 +413,31 @@ Versions after Phase 6 (including the completion work, B6-12 to B6-20):
 - **Files:** `VerificationService.java`, `application.yml`, `LinkBaseTest.java`, `BACKEND/Start-CForge-LanTest.ps1`,
   `BACKEND/CROSS-DEVICE-LAN-TEST.md`, `.env.test.example`.
 
+## B6-21: the same browser ended up with two Dashboards after the link was opened in a new tab (6 December 2026)
+- **Reproduce:** register, keep the Verify tab open, then open the emailed link in the same browser (the email client
+  opens a new tab). Both the link tab and the registration tab opened the Dashboard.
+- **Requirement (owner):** on the same device, the link confirms the verification, and the original registration page
+  logs the student in and opens the Dashboard "instead of opening another dashboard page". No refresh, no second
+  sign-in, no credentials.
+- **Fix (frontend only):**
+  - after the server verifies the link, and only if this browser's pending session is that account, the link tab asks
+    over the browser's `cforge-auth` channel whether a registration tab is waiting (`handOffToWaitingTab`, 800 ms);
+  - a waiting Verify page answers and checks the server at once, even while hidden, then opens the Dashboard with its
+    own session and shows "Email verified";
+  - the link tab then shows only "Email Verified Successfully!" with "Go back to the CForge tab where you registered:
+    you are logged in there and your dashboard is open." and "You may now close this page.";
+  - if no tab answers (registration tab closed, or no BroadcastChannel), the link tab continues to the Dashboard as
+    before.
+  - Unchanged: the link authenticates nobody (B6-12), and other devices see the existing confirmation (B6-13).
+- **Regression tests:**
+  - `e2e/verify.spec.ts`: the registration tab continues and the link tab only confirms; with the registration tab
+    closed, the link tab continues;
+  - `tests/verify-watch.test.ts`: the handoff is answered by a hidden waiting tab; nobody answers when none is open;
+  - `tests/api-verification.test.ts`: the link tab opens no Dashboard of its own when the registration tab answers.
+- **Retest:** Vitest 493/493, e2e 56/56.
+- **Pending:** the real email run (manual validation), with the cross-device test.
+- **Files:** `FRONTEND/src/state/verifyWatch.ts`, `FRONTEND/src/state/store.ts`, `FRONTEND/src/pages/Verify.tsx`.
+
 ---
 
 ## Not product defects (test-side corrections, recorded for honesty)
