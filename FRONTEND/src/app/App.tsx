@@ -21,6 +21,7 @@ const LabsIndex = lazy(() => import('../pages/Labs').then((m) => ({ default: m.L
 const LabPage = lazy(() => import('../pages/Labs').then((m) => ({ default: m.LabPage })))
 const FormalStart = lazy(() => import('../pages/Formal').then((m) => ({ default: m.FormalStart })))
 const FormalSession = lazy(() => import('../pages/Formal').then((m) => ({ default: m.FormalSession })))
+const AdminPage = lazy(() => import('../pages/Admin'))
 import Integrated from '../pages/Integrated'
 import Analytics from '../pages/Analytics'
 import Settings from '../pages/Settings'
@@ -47,6 +48,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   { title: 'You', items: [
     { to: '/analytics', label: 'Learning Analytics', icon: 'chart' },
     { to: '/settings', label: 'Profile and Settings', icon: 'gear' },
+    { to: '/admin', label: 'Admin dashboard', icon: 'gear' },
   ] },
 ]
 
@@ -99,7 +101,7 @@ function Screen() {
   return <Shell />
 }
 
-const CRUMB_LABEL: Record<string, string> = { path: 'My Learning Path', labs: 'Interactive Laboratories', integrated: 'Integrated Challenges', analytics: 'Learning Analytics', settings: 'Profile and Settings', diagnostic: 'Skill check', check: 'Quick check', formal: 'Formal assessment' }
+const CRUMB_LABEL: Record<string, string> = { path: 'My Learning Path', labs: 'Interactive Laboratories', integrated: 'Integrated Challenges', analytics: 'Learning Analytics', settings: 'Profile and Settings', admin: 'Admin dashboard', diagnostic: 'Skill check', check: 'Quick check', formal: 'Formal assessment' }
 
 /** Where am I: Dashboard / Module / Objective / Activity, each part a link except the current page. */
 function Crumbs({ parts }: { parts: string[] }) {
@@ -214,6 +216,7 @@ function Shell() {
     case 'integrated': page = <Integrated />; break
     case 'analytics': page = <Analytics />; break
     case 'settings': page = <Settings />; break
+    case 'admin': page = <AdminPage />; break
     case 'formal': page = <FormalStart />; break
     default: page = <Notice tone="amber" title="Page not found">That address does not exist. <Link to="/" className="underline">Go to the dashboard</Link>.</Notice>
   }

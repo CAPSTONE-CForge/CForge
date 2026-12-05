@@ -74,6 +74,9 @@ function Assert-CForgeConfig($Config) {
     if ($Config.AiEnabled -isnot [bool] -or $Config.AiModel -notmatch '^gemini-[a-z0-9.-]{1,80}$') {
         throw 'Invalid Gemini configuration.'
     }
+    if ($Config.AdminEmail -and ($Config.AdminEmail -split ',' | Where-Object { $_.Trim() -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$' })) {
+        throw 'Enter valid admin email addresses, separated by commas.'
+    }
     if ($Config.AiEnabled -and ($Config.AiKey -isnot [System.Security.SecureString] -or $Config.AiKey.Length -eq 0)) {
         throw 'Gemini API key is required when AI is enabled.'
     }
@@ -91,6 +94,11 @@ if (Test-Path -LiteralPath $configFile) {
         Write-Warning 'Saved configuration could not be loaded. Enter new credentials.'
         $config = $null
     }
+}
+
+if ($config -and [string]::IsNullOrWhiteSpace($config.AdminEmail)) {
+    if (-not $Configure) { Write-Host 'Admin access needs configuration; continuing setup to add the admin email allowlist.' }
+    $Configure = $true
 }
 
 if ($Configure -or $null -eq $config) {
@@ -111,6 +119,8 @@ if ($Configure -or $null -eq $config) {
     $smtpPort = Read-ConfigText 'SMTP port (465 SSL, 587 STARTTLS)' $smtpPortDefault
     $smtpUser = Read-ConfigText 'SMTP sender email address' $old.SmtpUser
     $smtpPassword = Read-ConfigSecret 'SMTP app password' $old.SmtpPassword
+    $adminEmail = Read-ConfigText 'Admin email allowlist (comma-separated)' $old.AdminEmail
+    if ([string]::IsNullOrWhiteSpace($adminEmail)) { throw 'At least one admin email address is required.' }
     $aiDefault = if ($old.AiEnabled) { 'y' } else { 'n' }
     $answer = Read-ConfigText 'Enable Gemini AI tutor? (y/n)' $aiDefault
     if ($answer -notmatch '^(y|yes|n|no)$') { throw 'Choose y or n for Gemini.' }
@@ -130,6 +140,7 @@ if ($Configure -or $null -eq $config) {
         SmtpPort = $smtpPort
         SmtpUser = $smtpUser
         SmtpPassword = $smtpPassword
+        AdminEmail = $adminEmail
         AiEnabled = $aiEnabled
         AiKey = $aiKey
         AiModel = $aiModel
@@ -160,7 +171,7 @@ $aiKey = $config.AiKey
 $aiModel = $config.AiModel
 
 $keys = @('CFORGE_GRADING_SECRET', 'CFORGE_JWT_SECRET', 'SUPABASE_DB_URL',
-    'SUPABASE_DB_USERNAME', 'SUPABASE_DB_PASSWORD', 'CFORGE_GRADING_URL', 'CFORGE_CORS_ORIGIN', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM', 'SMTP_AUTH', 'SMTP_STARTTLS', 'SMTP_SSL', 'CFORGE_FRONTEND_URL', 'CFORGE_AI_ENABLED', 'GEMINI_API_KEY', 'GEMINI_MODEL')
+    'SUPABASE_DB_USERNAME', 'SUPABASE_DB_PASSWORD', 'CFORGE_GRADING_URL', 'CFORGE_CORS_ORIGIN', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM', 'SMTP_AUTH', 'SMTP_STARTTLS', 'SMTP_SSL', 'CFORGE_FRONTEND_URL', 'CFORGE_ADMIN_EMAILS', 'CFORGE_AI_ENABLED', 'GEMINI_API_KEY', 'GEMINI_MODEL')
 $previous = @{}
 foreach ($key in $keys) { $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 
@@ -201,6 +212,7 @@ try {
     $env:SMTP_STARTTLS = ($smtpPort -eq '587').ToString().ToLowerInvariant()
     $env:SMTP_SSL = ($smtpPort -eq '465').ToString().ToLowerInvariant()
     $env:CFORGE_FRONTEND_URL = 'http://localhost:5173'
+    $env:CFORGE_ADMIN_EMAILS = $config.AdminEmail
     $mailPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($smtpPassword)
     try {
         $env:SMTP_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($mailPointer).Replace(' ', '')

@@ -59,6 +59,7 @@ class VerificationSessionTest {
         when(resets.reset(input)).thenReturn(owner);
         doReturn(json.createObjectNode().put("id", owner.toString()).put("emailVerified", true))
                 .when(auth).loadStudent(owner);
+        when(db.queryForObject("select disabled_at is null from app.students where id=?", Boolean.class, owner)).thenReturn(true);
         when(tokens.issue(eq(owner), any(UUID.class), any(Instant.class))).thenReturn("issued-jwt");
 
         var result = auth.resetPassword(input);

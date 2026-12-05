@@ -30,6 +30,7 @@ server:
 cforge:
   jwt-secret: ${CFORGE_JWT_SECRET}
   grading-secret: ${CFORGE_GRADING_SECRET}
+  admin-emails: ${CFORGE_ADMIN_EMAILS:}
   grading-url: ${CFORGE_GRADING_URL:http://127.0.0.1:8081}
   cors-origin: ${CFORGE_CORS_ORIGIN:http://localhost:5173}
   verification:

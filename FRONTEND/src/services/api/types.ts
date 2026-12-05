@@ -38,6 +38,34 @@ export type ApiErrorBody = { error: { code: ApiErrorCode; message: string; detai
 // ---------------------------------------------------------------- auth
 // emailVerified: the server always sends it. A missing value is treated as not verified.
 export type StudentDTO = { id: string; displayName: string; email: string; createdAt: ISODate; emailVerified?: boolean }
+export type AdminOverviewDTO = {
+  accounts: number
+  verified: number
+  disabled: number
+  created_last_7_days: number
+  formalRecordsAvailable: boolean
+  aiRecordsAvailable: boolean
+}
+export type AdminStudentDTO = {
+  id: string
+  displayName: string
+  email: string
+  createdAt: ISODate
+  emailVerified: boolean
+  disabled: boolean
+  progressEvents: number
+  lastActivity?: ISODate
+}
+export type AdminStudentDetailDTO = AdminStudentDTO & {
+  evaluations: number
+  drafts: number
+  formalRecords: number
+  formalSessions: number
+  aiInteractions: number
+}
+export type AdminPageDTO<T> = { total: number; page: number; pageSize: number; items: T[] }
+export type AdminRecordKind = 'progress' | 'formal' | 'ai'
+export type AdminRecordDTO = Record<string, unknown>
 export type RegisterRequest = { displayName: string; email: string; password: string }
 export type LoginRequest = { email: string; password: string }
 export type SessionDTO = { token: string; expiresAt: ISODate; student: StudentDTO }

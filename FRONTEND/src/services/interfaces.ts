@@ -2,6 +2,12 @@
 // The app uses the Api… implementations (services/api); tests use an in-memory server (tests/support).
 import type {
   ActivityDTO,
+  AdminOverviewDTO,
+  AdminPageDTO,
+  AdminRecordDTO,
+  AdminRecordKind,
+  AdminStudentDTO,
+  AdminStudentDetailDTO,
   CatalogDTO,
   ClientEventInput,
   DraftDTO,
@@ -99,6 +105,16 @@ export interface FormalService {
   finish(): Promise<void>
 }
 
+export interface AdminService {
+  overview(): Promise<AdminOverviewDTO>
+  students(query: string, page: number, pageSize: number): Promise<AdminPageDTO<AdminStudentDTO>>
+  student(id: string): Promise<AdminStudentDetailDTO>
+  records(id: string, kind: AdminRecordKind, page: number, pageSize: number): Promise<AdminPageDTO<AdminRecordDTO>>
+  setDisabled(id: string, disabled: boolean): Promise<void>
+  resetProgress(id: string): Promise<void>
+  deleteStudent(id: string): Promise<void>
+}
+
 export type Services = {
   auth: AuthService
   content: ContentService
@@ -106,4 +122,5 @@ export type Services = {
   evaluation: EvaluationService
   tutor: TutorService
   formal: FormalService
+  admin: AdminService
 }

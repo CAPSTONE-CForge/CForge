@@ -89,11 +89,11 @@ public class AuthService {
     public ObjectNode login(JsonNode req) {
         String email = email(req);
         String password = RequestValues.text(req, "password", 72);
-        record Account(ObjectNode student, String hash) {}
+        record Account(ObjectNode student, String hash, boolean disabled) {}
         var accounts = db.query("select * from app.students where email=? for update", (row, n) ->
-                new Account(student(row), row.getString("password_hash")), email);
+                new Account(student(row), row.getString("password_hash"), row.getTimestamp("disabled_at") != null), email);
         boolean match = password.getBytes(StandardCharsets.UTF_8).length <= 72 && passwords.matches(password, accounts.isEmpty() ? dummyHash : accounts.get(0).hash());
-        if (accounts.isEmpty() || !match || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+        if (accounts.isEmpty() || accounts.get(0).disabled() || !match || password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new ApiFailure(401, "UNAUTHORIZED", "The email or password is not correct.");
         }
         return start(accounts.get(0).student());
@@ -126,6 +126,10 @@ public class AuthService {
 
     private ObjectNode start(ObjectNode student) {
         UUID studentId = UUID.fromString(student.path("id").asText());
+        Boolean enabled = db.queryForObject("select disabled_at is null from app.students where id=?", Boolean.class, studentId);
+        if (!Boolean.TRUE.equals(enabled)) {
+            throw new ApiFailure(403, "FORBIDDEN", "This account is disabled.");
+        }
         UUID session = UUID.randomUUID();
         Instant expiresAt = Instant.now().plus(12, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
         db.update("delete from app.sessions where student_id=? and expires_at <= now()", studentId);
@@ -139,7 +143,10 @@ public class AuthService {
 
     public TokenService.Claims require(String authorization) {
         var claims = tokens.verify(authorization);
-        Integer count = db.queryForObject("select count(*) from app.sessions where id=? and student_id=? and expires_at>now()",
+        Integer count = db.queryForObject("""
+                select count(*) from app.sessions s join app.students st on st.id=s.student_id
+                where s.id=? and s.student_id=? and s.expires_at>now() and st.disabled_at is null
+                """,
                 Integer.class, claims.sessionId(), claims.studentId());
         if (count == null || count != 1) {
             throw ApiFailure.unauthorized();

@@ -31,7 +31,7 @@ import type {
   TutorAskRequest,
 } from '../../src/services/api/types'
 import { THRESHOLDS } from '../../src/services/api/types'
-import type { AuthService, ContentService, EvaluationService, FormalService, ProgressService, Services, TutorService } from '../../src/services/interfaces'
+import type { AdminService, AuthService, ContentService, EvaluationService, FormalService, ProgressService, Services, TutorService } from '../../src/services/interfaces'
 import { computeAssistance } from '../../src/services/assistance'
 import { MemoryDb, MemoryStore, hashPassword, toStudent, uuid, type FormalSessionRow, type KeyValueStore } from './memoryDb'
 import { hintFor, answerFor } from './tutorRules'
@@ -400,5 +400,14 @@ class MemoryFormal implements FormalService {
 
 export function createMemoryServices(kv: KeyValueStore = new MemoryStore()): Services & { auth: MemoryAuth; content: MemoryContent; db: MemoryDb; formal: MemoryFormal } {
   const db = new MemoryDb(kv)
-  return { db, auth: new MemoryAuth(db), content: new MemoryContent(db), progress: new MemoryProgress(db), evaluation: new MemoryEvaluation(db), tutor: new MemoryTutor(db), formal: new MemoryFormal(db) }
+  const admin: AdminService = {
+    overview: async () => { throw new Error('Admin API is unavailable in memory mode.') },
+    students: async () => { throw new Error('Admin API is unavailable in memory mode.') },
+    student: async () => { throw new Error('Admin API is unavailable in memory mode.') },
+    records: async () => { throw new Error('Admin API is unavailable in memory mode.') },
+    setDisabled: async () => { throw new Error('Admin API is unavailable in memory mode.') },
+    resetProgress: async () => { throw new Error('Admin API is unavailable in memory mode.') },
+    deleteStudent: async () => { throw new Error('Admin API is unavailable in memory mode.') },
+  }
+  return { db, auth: new MemoryAuth(db), content: new MemoryContent(db), progress: new MemoryProgress(db), evaluation: new MemoryEvaluation(db), tutor: new MemoryTutor(db), formal: new MemoryFormal(db), admin }
 }

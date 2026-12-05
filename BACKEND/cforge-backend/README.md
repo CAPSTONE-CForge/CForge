@@ -1,10 +1,12 @@
 # CForge Spring Boot backend
 
-Implements the 17 HTTP operations in the draft frontend API contract at CARCUEVA_BRANCH commit d70acfa9eb7e17a29b992380a44c50ab9eb30d64. The frontend is not modified. The internal Node grading service is a pinned copy of the frontend content and grading modules with an HTTP adapter; the tutor is simulated, not an external AI service.
+Implements the CForge HTTP API and optional admin dashboard endpoints. The internal Node grading service is a pinned copy of the frontend content and grading modules with an HTTP adapter; the tutor is simulated, not an external AI service.
 
 ## Requirements
 
 Java 17, Maven 3.9+, Node 22.12+, and a Supabase PostgreSQL database. The CForge project already has the student-learning-state migration applied; for another database, run supabase/student_learning_state.sql once. The existing learning_objectives table is not used by the catalogue (the pinned TypeScript content is the catalogue source of truth).
+
+For the optional admin dashboard, apply `supabase/admin_dashboard.sql` and configure the server-only `CFORGE_ADMIN_EMAILS` allowlist. See [`../ADMIN-DASHBOARD.md`](../ADMIN-DASHBOARD.md) for access setup, features and data-retention behavior.
 
 ## Local setup (PowerShell)
 
@@ -32,7 +34,7 @@ In terminal 2, from BACKEND/cforge-backend:
     mvn test
     mvn spring-boot:run
 
-Spring listens on 8080; the grading server binds to 127.0.0.1:8081. The frontend already accepts VITE_API_MODE=api and VITE_API_BASE_URL=http://localhost:8080 in a local, ignored .env file. Use the teammate's existing frontend from its own branch or worktree. No changes to frontend source are necessary.
+Spring listens on 8080; the grading server binds to 127.0.0.1:8081. The frontend accepts `VITE_API_MODE=api` and `VITE_API_BASE_URL=http://localhost:8080` in a local, ignored `.env` file. The CForge frontend includes the optional admin dashboard; configure its backend allowlist before opening the admin route.
 
 ## Security and limitations
 

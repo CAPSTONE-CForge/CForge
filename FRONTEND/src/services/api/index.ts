@@ -1,6 +1,12 @@
 // HTTP implementations of the services. Endpoints and DTOs: docs/API_CONTRACT.md.
 import type {
   ActivityDTO,
+  AdminOverviewDTO,
+  AdminPageDTO,
+  AdminRecordDTO,
+  AdminRecordKind,
+  AdminStudentDTO,
+  AdminStudentDetailDTO,
   CatalogDTO,
   ClientEventInput,
   DraftDTO,
@@ -28,7 +34,7 @@ import type {
   TutorAskRequest,
 } from './types'
 import { THRESHOLDS } from './types'
-import type { AuthService, ContentService, EvaluationService, FormalService, ProgressService, Services, TutorService } from '../interfaces'
+import type { AdminService, AuthService, ContentService, EvaluationService, FormalService, ProgressService, Services, TutorService } from '../interfaces'
 import { ApiClient, type TokenStore } from './client'
 import { isServiceError } from '../errors'
 import { LABS } from '../../content/labs'
@@ -136,7 +142,27 @@ class ApiFormal implements FormalService {
   async finish() { await this.c.request<unknown>('POST', '/formal/session/finish') }
 }
 
+class ApiAdmin implements AdminService {
+  c: ApiClient
+  constructor(c: ApiClient) { this.c = c }
+  overview() { return this.c.request<AdminOverviewDTO>('GET', '/admin/overview') }
+  students(query: string, page: number, pageSize: number) {
+    const params = new URLSearchParams({ q: query, page: String(page), pageSize: String(pageSize) })
+    return this.c.request<AdminPageDTO<AdminStudentDTO>>('GET', `/admin/students?${params}`)
+  }
+  student(id: string) { return this.c.request<AdminStudentDetailDTO>('GET', `/admin/students/${encodeURIComponent(id)}`) }
+  records(id: string, kind: AdminRecordKind, page: number, pageSize: number) {
+    const params = new URLSearchParams({ kind, page: String(page), pageSize: String(pageSize) })
+    return this.c.request<AdminPageDTO<AdminRecordDTO>>('GET', `/admin/students/${encodeURIComponent(id)}/records?${params}`)
+  }
+  setDisabled(id: string, disabled: boolean) {
+    return this.c.request<void>('PUT', `/admin/students/${encodeURIComponent(id)}/disabled`, { disabled })
+  }
+  resetProgress(id: string) { return this.c.request<void>('DELETE', `/admin/students/${encodeURIComponent(id)}/progress`) }
+  deleteStudent(id: string) { return this.c.request<void>('DELETE', `/admin/students/${encodeURIComponent(id)}`) }
+}
+
 export function createApiServices(baseUrl: string, tokens: TokenStore): Services & { client: ApiClient } {
   const client = new ApiClient(baseUrl, tokens)
-  return { client, auth: new ApiAuth(client), content: new ApiContent(client), progress: new ApiProgress(client), evaluation: new ApiEvaluation(client), tutor: new ApiTutor(client), formal: new ApiFormal(client) }
+  return { client, auth: new ApiAuth(client), content: new ApiContent(client), progress: new ApiProgress(client), evaluation: new ApiEvaluation(client), tutor: new ApiTutor(client), formal: new ApiFormal(client), admin: new ApiAdmin(client) }
 }

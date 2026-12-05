@@ -112,6 +112,22 @@ cd FRONTEND && npm run export:content
 | A11 | `PATCH /me` | `{ "displayName": "…" }` | `200 StudentDTO` | 401, 422 | Settings → Profile → Edit name |
 | A12 | `PUT /auth/password` | `{ "currentPassword": "…", "newPassword": "…" }` | `204` | 401, 422 `WRONG_PASSWORD` / `VALIDATION` | Settings → Profile → Change password |
 
+### Admin dashboard
+
+The optional admin API requires a verified bearer session whose account email is in the backend-only `CFORGE_ADMIN_EMAILS` allowlist. It is not available through browser-to-database access. The additive `admin_dashboard.sql` migration is required. Search results and record views are paginated (maximum 100 rows per request); the UI exports only the currently visible page.
+
+| Method & path | Request | Success | Purpose |
+|---|---|---|---|
+| `GET /admin/overview` | — | counts and optional migration availability | Account/activity summary |
+| `GET /admin/students?q=&page=1&pageSize=25` | — | `{total,page,pageSize,items}` | Search and list accounts |
+| `GET /admin/students/{id}` | — | student and per-section counts | Account details |
+| `GET /admin/students/{id}/records?kind=progress\|formal\|ai&page=1&pageSize=25` | — | `{total,page,pageSize,items}` | Read-only learner and research records |
+| `PUT /admin/students/{id}/disabled` | `{ "disabled": true }` | `204` | Disable/restore sign-in; disabling revokes sessions |
+| `DELETE /admin/students/{id}/progress` | — | `204` | Run the existing progress archive/reset behavior |
+| `DELETE /admin/students/{id}` | — | `204` | Permanently delete ordinary account data; `409` if formal sessions, formal records or AI records exist |
+
+Admin data includes personal information and student work. Formal and AI research records remain immutable. Mutations are audited in `app.admin_audit_log`; see [`BACKEND/ADMIN-DASHBOARD.md`](../../BACKEND/ADMIN-DASHBOARD.md).
+
 ```jsonc
 // RegisterRequest
 { "displayName": "Ana Cruz", "email": "ana@example.com", "password": "min 8 chars" }
