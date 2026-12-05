@@ -154,69 +154,51 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
   const snap = run?.snapshots[step]
   const failed = snap?.kind === 'error'
   const card = 'cf-panel flex min-w-0 flex-col lg:min-h-0 lg:overflow-hidden'
-  const head = 'flex shrink-0 items-baseline justify-between gap-3 border-b border-line px-4 py-2'
+  const head = 'flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line px-6'
   const at = lab.experiments.indexOf(e)
   const goTo = (i: number) => navigate(`/labs/${module}/${lab.experiments[i].id}`)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const arrow = 'flex w-11 items-center justify-center hover:bg-sunken disabled:cursor-not-allowed disabled:bg-sunken disabled:opacity-40'
   const codePanel = (
     <section ref={codeRef} className={card} aria-label="Code">
       <div className={head}>
         <h2 className="text-base font-semibold" data-testid="lab-code-note">Example program</h2>
         {snap && <span className={`text-sm font-medium ${failed ? 'text-error' : ''}`} data-testid="exec-line">Line {snap.line}: {failed ? 'stops here' : 'executing'}</span>}
       </div>
-      <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3"><CodeBlock code={code} lines hl={failed ? undefined : snap?.line} err={failed ? snap.line : undefined} className="!overflow-visible !border-0 !bg-transparent !p-0 text-sm" /></div>
+      <div className="scroll-thin min-h-0 flex-1 overflow-auto px-6 py-4"><CodeBlock code={code} lines hl={failed ? undefined : snap?.line} err={failed ? snap.line : undefined} className="!overflow-visible !border-0 !bg-transparent !p-0 text-sm" /></div>
     </section>
   )
   return (
-    <div className="cf-activity flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
+    <div className="cf-activity cf-lab flex min-w-0 flex-col gap-4 lg:min-h-0 lg:flex-1">
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="text-xl font-semibold leading-tight">{e.title}</h1>
-        <span className="flex flex-wrap gap-2" aria-label="Objectives this experiment covers">{e.so.map((so) => <Tip key={so} label={content.objectives[so].title} side="bottom"><a href={`#/so/${so}`} aria-label={`SO ${so} · ${content.objectives[so].title}`} className="rounded-full border border-line bg-surface px-3 text-sm text-accent hover:bg-sunken">SO {so}</a></Tip>)}</span>
-        <div className="ml-auto flex items-center gap-2">
-          <button className="btn btn-outline btn-sm" disabled={at === 0} onClick={() => goTo(at - 1)}>Previous</button>
+        <span className="flex flex-wrap gap-2" aria-label="Objectives this experiment covers">{e.so.map((so) => <Tip key={so} label={content.objectives[so].title} side="bottom"><a href={`#/so/${so}`} aria-label={`SO ${so} · ${content.objectives[so].title}`} className="items-center rounded-md bg-sunken px-3 text-sm text-ink-muted hover:text-ink hover:underline">SO {so}</a></Tip>)}</span>
+        <div className="ml-auto flex divide-x divide-line-strong rounded-md border border-line-strong bg-surface" role="group" aria-label="Experiment">
+          <Tip label="Previous experiment" side="bottom"><button type="button" className={arrow} aria-label="Previous experiment" disabled={at === 0} onClick={() => goTo(at - 1)}><Icon name="chevronLeft" size={18} /></button></Tip>
           <Popover.Root open={pickerOpen} onOpenChange={setPickerOpen}>
-            <Popover.Trigger asChild><button className="btn btn-outline btn-sm" data-testid="lab-picker">Experiment {at + 1} of {lab.experiments.length} <span aria-hidden>▾</span></button></Popover.Trigger>
+            <Popover.Trigger asChild><button type="button" className="flex items-center gap-2 px-4 text-sm font-medium hover:bg-sunken" data-testid="lab-picker">Experiment {at + 1} of {lab.experiments.length}<Icon name="chevronDown" size={16} /></button></Popover.Trigger>
             <Popover.Portal>
               <Popover.Content align="end" sideOffset={6} aria-label="Experiments" className="cf-activity z-[60] w-80 max-w-[90vw] rounded-md border border-line-strong bg-surface p-1 text-ink shadow-[var(--shadow-overlay)]">
                 {lab.experiments.map((x, i) => (
-                  <button key={x.id} aria-current={x.id === e.id || undefined} onClick={() => { setPickerOpen(false); goTo(i) }} className={`block w-full rounded px-3 text-left text-sm hover:bg-sunken ${x.id === e.id ? 'bg-accent-soft font-medium' : ''}`}>{i + 1}. {x.title}</button>
+                  <button key={x.id} aria-current={x.id === e.id || undefined} onClick={() => { setPickerOpen(false); goTo(i) }} className={`block w-full rounded px-3 text-left text-sm hover:bg-sunken ${x.id === e.id ? 'bg-sunken font-semibold' : ''}`}>{i + 1}. {x.title}</button>
                 ))}
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root>
-          <button className="btn btn-outline btn-sm" disabled={at === lab.experiments.length - 1} onClick={() => goTo(at + 1)}>Next</button>
+          <Tip label="Next experiment" side="bottom"><button type="button" className={arrow} aria-label="Next experiment" disabled={at === lab.experiments.length - 1} onClick={() => goTo(at + 1)}><Icon name="chevronRight" size={18} /></button></Tip>
         </div>
       </header>
 
       <section className="cf-panel shrink-0" aria-label="Setup">
-        <div className="flex flex-wrap items-end gap-x-5 gap-y-3 px-4 py-2.5">
-          <button className="btn btn-ghost btn-sm" aria-expanded={introOpen} aria-controls="lab-intro" onClick={toggleIntro}><span aria-hidden>{introOpen ? '▾' : '▸'}</span> What to observe · Predict first</button>
-          {e.controls.map((c) => (
-            <label key={`${e.id}.${c.key}`} className="block text-sm">
-              <span className="label block">{c.label}</span>
-              {c.type === 'number' && <input type="number" className="input mt-1 !w-28" min={c.min} max={c.max} defaultValue={Number(vals[c.key] ?? c.def)} onChange={(ev) => { const n = ev.target.valueAsNumber; if (Number.isInteger(n) && n >= c.min && n <= c.max) change(c.key, n) }} />}
-              {c.type === 'select' && (
-                <select className="input mt-1 !w-auto min-w-[10rem] max-w-full" value={String(vals[c.key])} onChange={(ev) => change(c.key, ev.target.value)}>
-                  {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              )}
-              {c.type === 'toggle' && (
-                <select className="input mt-1 !w-auto min-w-[7rem]" value={vals[c.key] ? 'on' : 'off'} onChange={(ev) => change(c.key, ev.target.value === 'on')}>
-                  <option value="on">On</option><option value="off">Off</option>
-                </select>
-              )}
-            </label>
-          ))}
-          <button className="btn btn-primary ml-auto" onClick={() => go(code)}><Icon name="play" size={14} />Run experiment</button>
-        </div>
-        <div id="lab-intro" hidden={!introOpen} className="scroll-thin max-h-[30vh] overflow-auto border-t border-line">
+        <button type="button" className="flex min-h-[44px] w-full items-center gap-2 border-b border-line px-6 text-left text-sm font-medium hover:bg-sunken" aria-expanded={introOpen} aria-controls="lab-intro" onClick={toggleIntro}><Icon name={introOpen ? 'chevronDown' : 'chevronRight'} size={16} />What to observe · Predict first</button>
+        <div id="lab-intro" hidden={!introOpen} className="scroll-thin max-h-[30vh] overflow-auto border-b border-line">
           <div className="grid md:grid-cols-2 md:divide-x md:divide-line">
-            <div className="px-4 py-3" data-testid="lab-observe">
+            <div className="px-6 py-4" data-testid="lab-observe">
               <h2 className="text-base font-semibold">What to observe</h2>
               <p className="mt-0.5 text-sm">{e.observe}</p>
               <p className="mt-1.5 text-sm text-ink-muted"><b className="font-medium text-ink">Try it:</b> {e.intro}</p>
             </div>
-            <div className="px-4 py-3" data-testid="lab-predict">
+            <div className="px-6 py-4" data-testid="lab-predict">
               <h2 className="text-base font-semibold">Predict first <span className="text-sm font-normal text-ink-muted">· practice only, never counted</span></h2>
               <p className="mt-0.5 text-sm">{e.predict.q}</p>
               {asked && run ? (
@@ -233,6 +215,25 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
             </div>
           </div>
         </div>
+        <div className="flex flex-wrap items-end gap-4 p-6">
+          {e.controls.map((c) => (
+            <label key={`${e.id}.${c.key}`} className="block min-w-0 max-w-full text-sm">
+              <span className="label mb-2 block">{c.label}</span>
+              {c.type === 'number' && <input type="number" className="input min-h-[44px] !w-24" min={c.min} max={c.max} defaultValue={Number(vals[c.key] ?? c.def)} onChange={(ev) => { const n = ev.target.valueAsNumber; if (Number.isInteger(n) && n >= c.min && n <= c.max) change(c.key, n) }} />}
+              {c.type === 'select' && (
+                <select className="input !w-auto max-w-full" value={String(vals[c.key])} onChange={(ev) => change(c.key, ev.target.value)}>
+                  {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              )}
+              {c.type === 'toggle' && (
+                <select className="input !w-auto" value={vals[c.key] ? 'on' : 'off'} onChange={(ev) => change(c.key, ev.target.value === 'on')}>
+                  <option value="on">On</option><option value="off">Off</option>
+                </select>
+              )}
+            </label>
+          ))}
+          <button className="btn btn-primary ml-auto" onClick={() => go(code)}><Icon name="play" size={14} />Run experiment</button>
+        </div>
       </section>
 
       <div className="grid gap-4 lg:min-h-[280px] lg:flex-1 lg:grid-cols-2 lg:grid-rows-1">
@@ -241,7 +242,7 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
           <div className={head}>
             <h2 className="text-base font-semibold">Execution and memory</h2>
           </div>
-          <div className="scroll-thin min-h-0 flex-1 space-y-3 overflow-auto p-4">
+          <div className="scroll-thin min-h-0 flex-1 space-y-4 overflow-auto px-6 py-4">
             {run && !run.compileErrors.length ? (
               <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} heap={usesHeap} statsKey={statsKey} callMarks
                 render={({ controls, slider, narration, memory }) => (
@@ -252,14 +253,20 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
                     <div><h3 className="label mb-1">What’s happening</h3>{narration}</div>
                     <div>
                       <h3 className="label mb-1">Console output</h3>
-                      <pre className="code whitespace-pre-wrap rounded-md border border-line bg-sunken p-2 text-[13px]" data-testid="lab-console">{snap?.out || <span className="text-ink-faint">(nothing printed yet)</span>}</pre>
+                      <pre className="code whitespace-pre-wrap rounded-md bg-sunken p-3 text-[13px]" data-testid="lab-console">{snap?.out || <span className="text-ink-faint">(nothing printed yet)</span>}</pre>
                     </div>
                     {run.warnings.length ? <div className="space-y-1">{run.warnings.map((w, i) => <div key={i} className="code rounded border border-warn bg-warn-soft p-1.5 text-sm text-warn">warning: {w.msg}</div>)}</div> : null}
                   </>
                 )} />
             ) : run?.compileErrors.length ? (
               <Callout tone="error" title="Compile error (that is part of the experiment)">{e.id === 'const' && <p className="mb-1 text-sm" data-testid="lab-expected-fail">This program is meant to fail to compile. Read the error to see what const protects.</p>}{run.compileErrors.map((d, i) => <div key={i} className="code text-sm">line {d.line}: {d.msg}</div>)}</Callout>
-            ) : <p className="rounded-md border border-dashed border-line-strong p-6 text-center text-[15px] text-ink-muted">Choose the setup, then select Run experiment.</p>}
+            ) : (
+              <div className="flex min-h-full flex-col items-center justify-center gap-2 py-8 text-center">
+                <Icon name="flask" size={32} className="text-ink-faint" />
+                <h3 className="text-base font-semibold">Nothing has run yet</h3>
+                <p className="max-w-[40ch] text-sm text-ink-muted">Pick a setup, predict what will happen, then select Run experiment.</p>
+              </div>
+            )}
           </div>
         </section>
       </div>

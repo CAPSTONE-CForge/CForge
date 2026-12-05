@@ -122,3 +122,11 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font-san
 .cf-activity :is(button, select) { min-width: 44px; }
 .cf-activity a { display: inline-flex; align-items: center; }
 .cf-activity a.block { display: flex; }
+
+/* Laboratory experiment page only: one accent (Run, focus, the current step), no glows, quiet surfaces. */
+.cf-lab .cf-notice { border: 0; background: var(--sunken); }
+.cf-lab .cf-notice[data-tone="info"] .cf-notice-title { color: var(--ink); }
+.cf-lab .cf-notice dl, .cf-lab .cf-notice button { font-size: 0.875rem; }
+.cf-lab .cf-notice button { color: var(--ink); text-decoration: underline; }
+.cf-lab .cf-frame-in { animation-name: cf-lab-in; }
+@keyframes cf-lab-in { from { opacity: 0; transform: translateY(-14px); } }

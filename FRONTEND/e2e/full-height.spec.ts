@@ -60,7 +60,28 @@ test('an experiment page: picker, matching card bottoms and no page scroll', asy
   for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 720]]) {
     await page.setViewportSize({ width, height })
     await page.goto('/#/labs/functions/proto')
+    await page.reload()
     await expect(page.getByTestId('lab-picker')).toHaveText(/Experiment 1 of 7/)
+    // one left edge, matching card headers, 44px controls that share a bottom edge
+    const a = await page.evaluate(() => {
+      const box = (e: Element) => e.getBoundingClientRect()
+      const q = (sel: string) => [...document.querySelectorAll(sel)]
+      const controls = q('section[aria-label=Setup] :is(select, input[type=number], button.btn-primary)').map(box)
+      return {
+        left: [...q('nav[aria-label=Breadcrumb]'), ...q('h1'), ...q('section[aria-label=Setup]'), ...q('section[aria-label=Code]')].map((e) => Math.round(box(e).left)),
+        right: [...q('[role=group][aria-label=Experiment]'), ...q('section[aria-label=Setup]'), ...q('section[aria-label="Execution and memory"]')].map((e) => Math.round(box(e).right)),
+        heads: q('section[aria-label=Code] > div:first-child, section[aria-label="Execution and memory"] > div:first-child').map((e) => `${box(e).top}:${box(e).height}`),
+        bottoms: controls.map((r) => Math.round(r.bottom)),
+        heights: controls.map((r) => Math.round(r.height)),
+      }
+    })
+    for (const k of ['left', 'right', 'heads', 'bottoms'] as const) expect(new Set<unknown>(a[k]).size, `${k} ${JSON.stringify(a)}`).toBe(1)
+    expect(new Set(a.heights), JSON.stringify(a)).toEqual(new Set([44]))
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lab-empty-${width}x${height}.png` })
+    await page.setViewportSize({ width: 375, height: 800 })
+    const over = await page.evaluate(() => [...document.querySelectorAll('section[aria-label=Setup] select, section[aria-label=Setup] button')].some((e) => e.getBoundingClientRect().right > document.querySelector('section[aria-label=Setup]')!.getBoundingClientRect().right))
+    expect(over, 'a setup control spills past its card on a phone').toBe(false)
+    await page.setViewportSize({ width, height })
     await page.getByRole('button', { name: 'Run experiment' }).click()
     const m = await page.evaluate(() => {
       const bottom = (n: string) => Math.round(document.querySelector(`section[aria-label="${n}"]`)!.getBoundingClientRect().bottom)
@@ -76,7 +97,7 @@ test('an experiment page: picker, matching card bottoms and no page scroll', asy
   await page.getByTestId('lab-picker').click()
   await page.getByRole('button', { name: '3. ' }).click()
   await expect(page.getByTestId('lab-picker')).toHaveText(/Experiment 3 of 7/)
-  await page.getByRole('button', { name: 'Previous', exact: true }).click()
+  await page.getByRole('button', { name: 'Previous experiment' }).click()
   await expect(page.getByTestId('lab-picker')).toHaveText(/Experiment 2 of 7/)
   await page.getByRole('button', { name: 'Run experiment' }).click()
   await page.locator('h1').click()
@@ -86,3 +107,30 @@ test('an experiment page: picker, matching card bottoms and no page scroll', asy
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lab-375.png`, fullPage: true })
 })
+
+test('no setup control or page scrolls sideways on phone or tablet, in any experiment', async ({ page }) => {
+  test.setTimeout(180_000)
+  await registerNewStudent(page)
+  for (const width of [375, 768]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const lab of ['functions', 'pointers', 'params']) {
+      await page.goto(`/#/labs/${lab}`)
+      await page.reload()
+      const next = page.getByRole('button', { name: 'Next experiment' })
+      const picker = page.getByTestId('lab-picker')
+      const total = Number((await picker.innerText()).match(/of (\d+)/)![1])
+      for (let n = 1; n <= total; n++) {
+        await expect(picker).toContainText(`Experiment ${n} of ${total}`)
+        const bad = await page.evaluate(() => {
+          const card = document.querySelector('section[aria-label=Setup]')!.getBoundingClientRect()
+          const spill = [...document.querySelectorAll('section[aria-label=Setup] :is(select, input, button)')].filter((e) => e.getBoundingClientRect().right > card.right + 1).length
+          const small = [...document.querySelectorAll('[role=group][aria-label=Experiment] button')].filter((e) => e.getBoundingClientRect().height < 43.5 || e.getBoundingClientRect().width < 43.5).length
+          return { spill, small, scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth }
+        })
+        expect(bad, `${width} ${page.url()}`).toEqual({ spill: 0, small: 0, scroll: 0 })
+        if (n < total) await next.click()
+      }
+    }
+  }
+})
+

@@ -35,6 +35,8 @@ const P: Record<string, string> = {
   problem: 'M5 4h14v16H5zM9 9h6M9 13h6',
   chevronUp: 'M6 15l6-6 6 6',
   chevronDown: 'M6 9l6 6 6-6',
+  chevronLeft: 'M15 6l-6 6 6 6',
+  chevronRight: 'M9 6l6 6-6 6',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
   lock: 'M6 11h12v10H6zM8 11V8a4 4 0 0 1 8 0v3',
   refresh: 'M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5',
