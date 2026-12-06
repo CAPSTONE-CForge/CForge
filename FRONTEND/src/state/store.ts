@@ -88,6 +88,24 @@ export async function boot() {
   }
 }
 
+/** Restore authentication for the standalone admin portal without loading learner data. */
+export async function bootAdmin() {
+  try {
+    services ??= await createServices()
+    const student = await services.auth.current()
+    if (!student) { set({ phase: 'signed_out', student: null }); return }
+    set({ phase: student.emailVerified ? 'ready' : 'unverified', student })
+  } catch (e) {
+    set({ phase: 'error', error: message(e) })
+  }
+}
+
+export async function loginAdmin(req: LoginRequest) {
+  services ??= await createServices()
+  const session = await services.auth.login(req)
+  set({ phase: session.student.emailVerified ? 'ready' : 'unverified', student: session.student, authNote: undefined })
+}
+
 async function loadStudent(student: StudentDTO) {
   const s = svc()
   set({ phase: 'loading', student })

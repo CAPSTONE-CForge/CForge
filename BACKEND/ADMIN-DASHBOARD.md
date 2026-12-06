@@ -2,6 +2,8 @@
 
 The admin dashboard reads and manages CForge data through the Spring Boot API. The browser never connects directly to Supabase.
 
+The admin portal is a separate frontend entry point (`FRONTEND/admin.html`) with its own sign-in screen and layout. The student application has no admin navigation item or dashboard route. The standard frontend build outputs both `index.html` and `admin.html`; the single-file demo build is not the admin deployment.
+
 ## Enable access
 
 1. Apply `cforge-backend/supabase/admin_dashboard.sql` to the intended Supabase database. It adds `students.disabled_at` and the mutation audit table. The migration is not applied remotely by this code change.
@@ -11,7 +13,7 @@ The admin dashboard reads and manages CForge data through the Spring Boot API. T
    CFORGE_ADMIN_EMAILS=admin@example.com
    ```
 
-3. Restart the backend and sign in to CForge with an account on the allowlist. Open **Admin dashboard** from the app navigation.
+3. Restart the backend and open the standalone admin portal at `/admin.html` (for local development, `http://localhost:5173/admin.html`). Sign in with an existing verified account on the allowlist.
 
 An empty allowlist denies everyone. Authorization is enforced on every API request by the backend, in addition to requiring a valid, active, verified session. Do not put database credentials or the allowlist in frontend environment variables or source files.
 
