@@ -59,7 +59,7 @@ class VerificationSessionTest {
         when(resets.reset(input)).thenReturn(owner);
         doReturn(json.createObjectNode().put("id", owner.toString()).put("emailVerified", true))
                 .when(auth).loadStudent(owner);
-        when(db.queryForObject("select disabled_at is null from app.students where id=?", Boolean.class, owner)).thenReturn(true);
+        when(db.queryForObject("select disabled_at is null from app.students where id=? for update", Boolean.class, owner)).thenReturn(true);
         when(tokens.issue(eq(owner), any(UUID.class), any(Instant.class))).thenReturn("issued-jwt");
 
         var result = auth.resetPassword(input);
@@ -69,6 +69,24 @@ class VerificationSessionTest {
         assertEquals(owner.toString(), result.path("session").path("student").path("id").asText());
         verify(db).update(eq("insert into app.sessions(id, student_id, expires_at) values (?,?,?)"),
                 any(UUID.class), eq(owner), any(Timestamp.class));
+    }
+
+    @Test
+    void passwordResetCannotIssueASessionForADisabledAccount() {
+        UUID owner = UUID.randomUUID();
+        var input = json.createObjectNode().put("token", "reset-token").put("newPassword", "newpass123");
+        when(resets.reset(input)).thenReturn(owner);
+        doReturn(json.createObjectNode().put("id", owner.toString()).put("emailVerified", true))
+                .when(auth).loadStudent(owner);
+        when(db.queryForObject("select disabled_at is null from app.students where id=? for update", Boolean.class, owner)).thenReturn(false);
+
+        ApiFailure failure = assertThrows(ApiFailure.class, () -> auth.resetPassword(input));
+
+        assertEquals(403, failure.status());
+        assertEquals("FORBIDDEN", failure.code());
+        verify(db, never()).update(eq("insert into app.sessions(id, student_id, expires_at) values (?,?,?)"),
+                any(UUID.class), any(UUID.class), any(Timestamp.class));
+        verifyNoInteractions(tokens);
     }
 
     @ParameterizedTest

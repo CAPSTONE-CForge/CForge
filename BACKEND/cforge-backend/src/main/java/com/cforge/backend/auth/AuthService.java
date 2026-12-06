@@ -125,7 +125,8 @@ public class AuthService {
 
     private ObjectNode start(ObjectNode student) {
         UUID studentId = UUID.fromString(student.path("id").asText());
-        Boolean enabled = db.queryForObject("select disabled_at is null from app.students where id=?", Boolean.class, studentId);
+        Boolean enabled = db.queryForObject(
+                "select disabled_at is null from app.students where id=? for update", Boolean.class, studentId);
         if (!Boolean.TRUE.equals(enabled)) {
             throw new ApiFailure(403, "FORBIDDEN", "This account is disabled.");
         }

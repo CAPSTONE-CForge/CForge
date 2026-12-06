@@ -6,7 +6,7 @@ The admin portal is a separate frontend entry point (`FRONTEND/admin.html`) with
 
 ## Enable access
 
-1. Apply `cforge-backend/supabase/admin_dashboard.sql` to the intended Supabase database. It adds `students.disabled_at` and the mutation audit table. The migration is not applied remotely by this code change.
+1. Apply `cforge-backend/supabase/admin_dashboard.sql` to the intended Supabase database (the base `student_learning_state.sql` schema must already be installed). The admin migration adds `students.disabled_at`, prevents sessions from being created for disabled accounts, and creates the mutation audit table. Re-run it to install later safeguards; it is idempotent.
 2. Set `CFORGE_ADMIN_EMAILS` in the backend's private environment to a comma-separated list of existing, verified CForge account emails, for example:
 
    ```text

@@ -2,6 +2,21 @@
 -- The dashboard never connects to Supabase from the browser; requests go through the authenticated backend.
 alter table app.students add column if not exists disabled_at timestamptz;
 
+create or replace function app.prevent_disabled_account_sessions() returns trigger language plpgsql as $$
+declare
+  account_enabled boolean;
+begin
+  select disabled_at is null into account_enabled
+  from app.students where id=new.student_id for update;
+  if not found or account_enabled is distinct from true then
+    raise exception 'Cannot create a session for a disabled account' using errcode='23514';
+  end if;
+  return new;
+end $$;
+drop trigger if exists sessions_require_enabled_account on app.sessions;
+create trigger sessions_require_enabled_account before insert on app.sessions
+  for each row execute function app.prevent_disabled_account_sessions();
+
 create table if not exists app.admin_audit_log (
   id uuid primary key default gen_random_uuid(),
   actor_student_id uuid not null,
