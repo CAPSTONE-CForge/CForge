@@ -114,13 +114,15 @@ public class AuthService {
         return json.createObjectNode().put("status", "verified");
     }
 
-    // A10: the new password, the end of every older session and the new session for this browser share one
-    // database transaction, so the student is signed in only if the reset itself succeeded.
+    // A10: the new password, the end of every older session and the new session share one database transaction, so
+    // the student is signed in only if the reset itself succeeded. Like the verification link (B6-12), the reset link
+    // signs in only the browser that asked for the reset (it sends the request id it was given by A9). Any other device
+    // gets no session: the student returns to the computer, whose waiting page asks for the new password.
     @Transactional
     public ObjectNode resetPassword(JsonNode input) {
-        UUID studentId = passwordResets.reset(input);
+        var outcome = passwordResets.reset(input);
         ObjectNode result = json.createObjectNode().put("status", "ok");
-        result.set("session", start(loadStudent(studentId)));
+        if (outcome.sameBrowser()) result.set("session", start(loadStudent(outcome.student())));
         return result;
     }
 

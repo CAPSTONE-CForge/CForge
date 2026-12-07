@@ -9,7 +9,8 @@ import { DEFAULT_SETTINGS } from '../src/services/api/types'
 type Account = { id: string; displayName: string; email: string; password: string; verified: boolean; createdAt: string }
 type Link = { accountId: string; email: string; used: boolean; replaced: boolean; expiresAt: number }
 
-/** `sessionOnReset`: A10 returns a session (the contract); false behaves like a server that does not. `sessionOnVerify`:
+/** `sessionOnReset`: by default A10 follows the contract (a session only for the browser that asked, proven by its
+ *  request id); false never returns one, true always does (an older server). `sessionOnVerify`:
  *  simulates an older server whose A6 still returned a session; the contract now returns none (B6-12) and the client
  *  must ignore one if it comes. */
 export async function fakeApi(context: BrowserContext, base: string, opts: { sessionOnVerify?: boolean; sessionOnReset?: boolean } = {}) {
@@ -23,7 +24,7 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
   const accounts: Account[] = []
   const links = new Map<string, Link>()
   const sessions = new Map<string, string>()
-  const resets = new Map<string, { accountId: string; used: boolean; expiresAt: number }>()
+  const resets = new Map<string, { accountId: string; used: boolean; expiresAt: number; requestId: string; sentAt: number; usedAt?: number }>()
   const sent: Record<string, number[]> = {}
   const calls: string[] = []
   let n = 0
@@ -94,8 +95,14 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
     }
     if (key === 'POST /auth/password/forgot') {
       const a = accounts.find((x) => x.email === body.email.toLowerCase())
-      if (a) { for (const r of resets.values()) if (r.accountId === a.id) r.used = true; resets.set(`reset${++n}x${Date.now()}`, { accountId: a.id, used: false, expiresAt: Date.now() + 3600_000 }) }
-      return send(204) // the same answer whether or not the account exists
+      const requestId = `req${++n}x${Date.now()}`
+      if (a) { for (const r of resets.values()) if (r.accountId === a.id && !r.usedAt) r.used = true; resets.set(`reset${++n}x${Date.now()}`, { accountId: a.id, used: false, expiresAt: Date.now() + 3600_000, requestId, sentAt: ++n }) }
+      return send(200, { requestId }) // the same answer whether or not the account exists
+    }
+    if (key === 'POST /auth/password/reset-status') {
+      const asked = [...resets.values()].find((r) => r.requestId === body.requestId)
+      const done = !!asked && [...resets.values()].some((u) => u.accountId === asked.accountId && u.usedAt !== undefined && u.sentAt >= asked.sentAt)
+      return send(200, { status: done ? 'reset' : 'pending' })
     }
     if (key === 'POST /auth/password/reset') {
       const r = resets.get(body.token)
@@ -103,10 +110,12 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
       if (Date.now() > r.expiresAt) return fail(410, 'BAD_REQUEST', 'This reset link has expired.')
       if ((body.newPassword ?? '').length < 8) return fail(422, 'VALIDATION', 'Use at least 8 characters.')
       r.used = true
+      r.usedAt = Date.now()
       const a = accounts.find((x) => x.id === r.accountId)!
       a.password = body.newPassword
       for (const [t, id] of sessions) if (id === r.accountId) sessions.delete(t) // every older session ends
-      return opts.sessionOnReset === false ? send(204) : send(200, { status: 'ok', session: session(a) })
+      const signIn = opts.sessionOnReset ?? body.requestId === r.requestId // only the browser that asked
+      return signIn ? send(200, { status: 'ok', session: session(a) }) : send(200, { status: 'ok' })
     }
     if (!me) return fail(401, 'UNAUTHORIZED', 'Please sign in again.')
     if (key === 'POST /auth/logout') { sessions.delete((req.headers().authorization ?? '').replace(/^Bearer /, '')); return send(204) }
@@ -216,6 +225,13 @@ export async function fakeApi(context: BrowserContext, base: string, opts: { ses
       const id = byEmail(email).id
       const token = [...resets].filter(([, r]) => r.accountId === id && !r.used).at(-1)?.[0]
       if (!token) throw new Error(`No open reset link for ${email}`)
+      return `/#/reset-password?token=${token}`
+    },
+    /** A reset link for this email that no browser asked for here (as if asked on another device). */
+    issueResetLink: (email: string) => {
+      const a = byEmail(email)
+      const token = `reset${++n}x${Date.now()}`
+      resets.set(token, { accountId: a.id, used: false, expiresAt: Date.now() + 3600_000, requestId: `elsewhere${n}`, sentAt: ++n })
       return `/#/reset-password?token=${token}`
     },
     expireResetLinks: (email: string) => { for (const r of resets.values()) if (r.accountId === byEmail(email).id) r.expiresAt = 0 },

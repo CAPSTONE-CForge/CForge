@@ -35,6 +35,8 @@ export type AppState = {
   verifySentAt?: number
   /** Shown on the sign-in page, e.g. after a link verified the email on a device that was not signed in. */
   authNote?: string
+  /** Filled into the sign-in form, e.g. after the password was reset on another device. */
+  authEmail?: string
   error?: string
   student: StudentDTO | null
   catalog: CatalogDTO | null
@@ -148,7 +150,7 @@ export async function login(req: LoginRequest) {
 /** Only an explicit true from the server counts. */
 const isVerified = (s: StudentDTO) => s.emailVerified === true
 async function enter(student: StudentDTO) {
-  set({ authNote: undefined })
+  set({ authNote: undefined, authEmail: undefined })
   const hold = () => set({ phase: 'unverified', student, events: [], drafts: {}, evaluations: {}, model: null })
   if (!isVerified(student)) return hold()
   try {
@@ -224,14 +226,73 @@ export async function updateName(displayName: string) {
   set({ student: await svc().auth.updateName(displayName) })
 }
 
-/** A reset ends every older session of the student. The server signs this browser in with a new one ('signed_in');
- *  a server that returns none leaves it signed out, and the sign-in page says why ('sign_in'). */
-export async function resetPassword(token: string, newPassword: string): Promise<'signed_in' | 'sign_in' | 'invalid' | 'expired'> {
-  const r = await svc().auth.resetPassword(token, newPassword)
-  if (r.status !== 'ok') return r.status
-  if (r.session) { await enter(r.session.student); return 'signed_in' }
-  set({ phase: 'signed_out', student: null, events: [], drafts: {}, evaluations: {}, model: null, authNote: 'Password changed. Sign in with your new password.' })
+// ---- password reset, continued like email verification (same browser and cross-device)
+// The browser that asks for a reset keeps the server's request id here (shared by its tabs). The waiting Forgot password
+// page polls with it; the link, opened in this browser, sends it so the server signs this browser in. Opened on another
+// device, the link signs nobody in: the student returns to the computer, whose page asks for the new password (signing
+// the asking page in by itself would let anyone who asked for a reset of someone else's address into that account).
+const RESET_KEY = 'cforge:v2:password-reset-request'
+/** Reset links work for one hour (A9). */
+export const RESET_LINK_MS = 3600_000
+export type PendingReset = { email: string; at: number; requestId?: string }
+const kv = () => { try { return globalThis.localStorage ?? null } catch { return null } }
+/** This browser's open password reset request, if it is younger than the link's lifetime. */
+export function pendingReset(): PendingReset | null {
+  try {
+    const p = JSON.parse(kv()?.getItem(RESET_KEY) ?? 'null') as PendingReset | null
+    if (p && typeof p.email === 'string' && typeof p.at === 'number' && Date.now() - p.at < RESET_LINK_MS) return p
+  } catch { /* unreadable: treated as none */ }
+  forgetPendingReset()
+  return null
+}
+export function forgetPendingReset() { try { kv()?.removeItem(RESET_KEY) } catch { /* storage blocked */ } }
+
+/** A9. Remembers the request in this browser, so its tabs can continue once the link is used. */
+export async function requestPasswordReset(email: string) {
+  const r = await svc().auth.requestPasswordReset(email)
+  if (r.status === 'ok') {
+    const p: PendingReset = { email: email.trim().toLowerCase(), at: Date.now(), ...(r.requestId ? { requestId: r.requestId } : {}) }
+    try { kv()?.setItem(RESET_KEY, JSON.stringify(p)) } catch { /* storage blocked: the page still waits while it is open */ }
+  }
+  return r
+}
+
+/** The waiting Forgot password page, after the link was used in another tab or on another device: this browser goes on
+ *  with its own new session if the link was opened here ('signed_in'), otherwise the sign-in page opens with the email
+ *  filled in ('sign_in'). */
+async function continueAfterReset(email: string): Promise<'signed_in' | 'sign_in'> {
+  forgetPendingReset()
+  const student = await svc().auth.current()
+  if (student) { await enter(student); return 'signed_in' }
+  set({ phase: 'signed_out', student: null, events: [], drafts: {}, evaluations: {}, model: null, formal: null, authEmail: email, authNote: 'Your password was changed. Sign in with your new password.' })
   return 'sign_in'
+}
+/** Polled by the waiting Forgot password page (A13): null while the password is unchanged. */
+export async function checkPasswordReset(p: PendingReset): Promise<'signed_in' | 'sign_in' | null> {
+  if (!p.requestId) return null
+  const { status } = await svc().auth.getPasswordResetStatus(p.requestId)
+  return status === 'reset' ? continueAfterReset(p.email) : null
+}
+
+/** The emailed reset link (A10). A reset ends every older session of the student. Returns:
+ *  - 'continued_in_other_tab': this browser asked for the reset and its Forgot password tab is still open; that tab goes
+ *    to the Dashboard with the new session, and this tab only confirms (no second Dashboard);
+ *  - 'signed_in': this browser asked for the reset; this tab continues to the Dashboard itself;
+ *  - 'other_device': the link was opened elsewhere (for example on the phone the email was read on); nobody is signed in
+ *    here, and the student returns to the computer where they asked, which asks for the new password. */
+export async function resetPassword(token: string, newPassword: string): Promise<'signed_in' | 'continued_in_other_tab' | 'other_device' | 'invalid' | 'expired'> {
+  const r = await svc().auth.resetPassword(token, newPassword, pendingReset()?.requestId)
+  if (r.status !== 'ok') return r.status
+  if (r.session) {
+    // the new session is stored for the whole browser: the waiting tab checks A13, then signs in with it
+    if (await handOffToWaitingTab(800, 'password-reset')) return 'continued_in_other_tab'
+    forgetPendingReset()
+    announceVerified('password-reset')
+    await enter(r.session.student)
+    return 'signed_in'
+  }
+  set({ phase: 'signed_out', student: null, events: [], drafts: {}, evaluations: {}, model: null, formal: null })
+  return 'other_device'
 }
 
 function pushEvents(list: ProgressEventDTO[]) {

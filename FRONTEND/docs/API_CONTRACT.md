@@ -107,8 +107,9 @@ cd FRONTEND && npm run export:content
 | A6 | `POST /auth/verify-email` | `{ "token": "…" }` (no auth needed) | `200 { "status": "verified" }` (verifies only; signs nobody in, Phase 6 B6-12; see “Continuing after the link”) | 400 invalid, 409 already verified, 410 expired | `#/verify-email?token=…` |
 | A7 | `GET /auth/verification-status` | — | `200 { "verified": boolean }` | 401, 429 (with `Retry-After`; the page waits that long) | Verify page: asked every 5 s while the tab is visible, and by “Already verified? Check now” |
 | A8 | `PUT /auth/pending-email` | `{ "email": "…" }` | `204` (email replaced, a new link is sent) | 401, 409 `EMAIL_IN_USE` / `ALREADY_VERIFIED`, 422, 429 (the email is **not** changed) | Verify page → Use a different email |
-| A9 | `POST /auth/password/forgot` | `{ "email": "…" }` (no auth needed) | `204`, **whether or not an account has this email** | 422, 429 | Sign in → Forgot password? |
-| A10 | `POST /auth/password/reset` | `{ "token": "…", "newPassword": "…" }` (no auth needed) | `200 { "status": "ok", "session": SessionDTO }` | 400 invalid or used, 410 expired, 422 | `#/reset-password?token=…` |
+| A9 | `POST /auth/password/forgot` | `{ "email": "…" }` (no auth needed) | `200 { "requestId": "…" }`, **whether or not an account has this email** (see “Continuing after the reset link”) | 422, 429 | Sign in → Forgot password? |
+| A10 | `POST /auth/password/reset` | `{ "token": "…", "newPassword": "…", "requestId"?: "…" }` (no auth needed) | `200 { "status": "ok", "session"?: SessionDTO }`: the session only when `requestId` is the one A9 gave for this link (the browser that asked) | 400 invalid or used, 410 expired, 422 | `#/reset-password?token=…` |
+| A13 | `POST /auth/password/reset-status` | `{ "requestId": "…" }` (no auth needed) | `200 { "status": "pending" \| "reset" }` | 400 malformed id | Forgot password page after sending: asked every 5 s while the tab is visible |
 | A11 | `PATCH /me` | `{ "displayName": "…" }` | `200 StudentDTO` | 401, 422 | Settings → Profile → Edit name |
 | A12 | `PUT /auth/password` | `{ "currentPassword": "…", "newPassword": "…" }` | `204` | 401, 422 `WRONG_PASSWORD` / `VALIDATION` | Settings → Profile → Change password |
 
@@ -141,6 +142,14 @@ Validation: `displayName` is non-empty, `email` is valid and stored lower-case, 
 - A6 issues **no** session. Only the original registration session continues; a browser or device that was not signed in shows “Email Verified Successfully!” and asks the student to return to the computer where they registered.
 
 If the registering browser's session has ended (A7 answers 401), it stops waiting and shows the sign-in page with a note. If an older backend still returns a `session` from A6, a browser that did not register ignores it and signs nobody in (tested in `e2e/verify.spec.ts`).
+
+**Continuing after the reset link.** The password reset works like verification, on the same browser and across devices:
+
+- A9 returns a random `requestId` (43 URL-safe characters) for every accepted request, also for an email without an account; the server stores only its SHA-256 hash, on the reset row. The browser keeps it (`localStorage`, one hour).
+- The Forgot password page then waits: it asks A13 every 5 s while visible, and at once when another tab of the same browser used the link. A13 answers `reset` once the account's password was changed through this request's link or a newer one; an unknown id is always `pending`.
+- Opened in the browser that asked, the link sends that `requestId` with A10 and gets a session. If the waiting tab is still open it goes to the Dashboard and the link tab only confirms; otherwise the link tab continues itself.
+- Opened on another device, A10 changes the password and returns **no** session. The device shows “Password Changed Successfully!” and asks the student to return to the computer; the waiting page there opens the sign-in page with the email filled in.
+- The waiting page is **never** signed in by A13. Anyone can ask for a reset of any address, so signing in the asking page after the owner used the link would hand the account to whoever asked. A13 does tell the asker that the password was changed after their request; that is all it reveals.
 
 **The frontend guard is UX only, not security.** The backend must refuse every protected request from an unverified account (content, progress, settings, evaluation, tutor: C*, P*, E*, T*) with `403` and code `EMAIL_NOT_VERIFIED`. Only A1–A8 work while unverified. When the client gets this 403 it shows the Verify page.
 

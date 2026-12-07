@@ -90,6 +90,21 @@ describe('other tabs', () => {
     expect(await handOffToWaitingTab(100)).toBe(false)
   })
 
+  it('the password reset link and the verification link have separate signals: neither waiting tab answers the other', async () => {
+    page()
+    const verify = vi.fn(async () => true)
+    const reset = vi.fn(async () => true)
+    const stopVerify = watchVerification(verify, 60_000)
+    const stopReset = watchVerification(reset, 60_000, 'password-reset')
+    expect(await handOffToWaitingTab(800, 'password-reset')).toBe(true)
+    await vi.waitFor(() => expect(reset).toHaveBeenCalledTimes(1))
+    expect(verify).not.toHaveBeenCalled()
+    stopReset()
+    expect(await handOffToWaitingTab(200, 'password-reset')).toBe(false) // the reset tab is gone; the Verify tab stays quiet
+    expect(verify).not.toHaveBeenCalled()
+    stopVerify()
+  })
+
   it('the storage event works as a fallback', async () => {
     page()
     const target = new EventTarget()

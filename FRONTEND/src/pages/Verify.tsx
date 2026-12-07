@@ -8,6 +8,7 @@ import { changePendingEmail, checkVerified, continueAfterVerify, getState, logou
 import { watchVerification } from '../state/verifyWatch'
 import { Icon } from '../components/icons'
 import { navigate } from '../components/primitives'
+import { useCountdown } from '../components/useCountdown'
 import { AuthFrame } from './Auth'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -23,17 +24,6 @@ export function Card({ icon, title, children }: { icon: 'mail' | 'check' | 'info
       </section>
     </main>
   )
-}
-
-/** Counts down to zero, one step a second. */
-function useCountdown(start = 0) {
-  const [left, setLeft] = useState(start)
-  useEffect(() => {
-    if (left <= 0) return
-    const t = setTimeout(() => setLeft((n) => n - 1), 1000)
-    return () => clearTimeout(t)
-  }, [left])
-  return [left, setLeft] as const
 }
 
 export function VerifyPage() {

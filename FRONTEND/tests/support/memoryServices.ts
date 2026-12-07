@@ -23,6 +23,8 @@ import type {
   RegisterResult,
   ResendResult,
   ResetResult,
+  ForgotResult,
+  ResetStatus,
   SessionDTO,
   VerifyResult,
   SettingsDTO,
@@ -107,7 +109,8 @@ class MemoryAuth implements AuthService {
   async getVerificationStatus() { return { verified: true } }
   async changePendingEmail(): Promise<ResendResult> { return this.db.fail('ALREADY_VERIFIED', 'This email address is already verified.', 409) }
   // the test server sends no email, so there is no reset link
-  async requestPasswordReset(): Promise<ResendResult> { return this.db.fail('VALIDATION', 'Password reset needs email, which the test server does not send.', 422) }
+  async requestPasswordReset(): Promise<ForgotResult> { return this.db.fail('VALIDATION', 'Password reset needs email, which the test server does not send.', 422) }
+  async getPasswordResetStatus(): Promise<ResetStatus> { return { status: 'pending' } }
   async resetPassword(): Promise<ResetResult> { return { status: 'invalid' } }
   async updateName(displayName: string): Promise<StudentDTO> {
     const name = displayName.trim()

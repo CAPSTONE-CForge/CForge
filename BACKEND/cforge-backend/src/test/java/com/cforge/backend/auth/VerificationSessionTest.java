@@ -53,10 +53,10 @@ class VerificationSessionTest {
     }
 
     @Test
-    void passwordResetSignsTheStudentInWithANewSession() {
+    void passwordResetInTheAskingBrowserSignsTheStudentInWithANewSession() {
         UUID owner = UUID.randomUUID();
         var input = json.createObjectNode().put("token", "reset-token").put("newPassword", "newpass123");
-        when(resets.reset(input)).thenReturn(owner);
+        when(resets.reset(input)).thenReturn(new PasswordResetService.Outcome(owner, true));
         doReturn(json.createObjectNode().put("id", owner.toString()).put("emailVerified", true))
                 .when(auth).loadStudent(owner);
         when(tokens.issue(eq(owner), any(UUID.class), any(Instant.class))).thenReturn("issued-jwt");
@@ -68,6 +68,33 @@ class VerificationSessionTest {
         assertEquals(owner.toString(), result.path("session").path("student").path("id").asText());
         verify(db).update(eq("insert into app.sessions(id, student_id, expires_at) values (?,?,?)"),
                 any(UUID.class), eq(owner), any(Timestamp.class));
+    }
+
+    @Test
+    void passwordResetOnAnotherDeviceSignsNobodyIn() {
+        // Like B6-12: the phone the email was read on changes the password but gets no session; the computer that asked
+        // for the reset notices through A13 and asks for the new password.
+        UUID owner = UUID.randomUUID();
+        var input = json.createObjectNode().put("token", "reset-token").put("newPassword", "newpass123");
+        when(resets.reset(input)).thenReturn(new PasswordResetService.Outcome(owner, false));
+
+        var result = auth.resetPassword(input);
+
+        assertEquals("ok", result.path("status").asText());
+        assertTrue(result.path("session").isMissingNode());
+        verify(db, never()).update(eq("insert into app.sessions(id, student_id, expires_at) values (?,?,?)"),
+                any(UUID.class), any(UUID.class), any(Timestamp.class));
+        verifyNoInteractions(tokens);
+    }
+
+    @Test
+    void onlyTheRequestIdOfTheAskingBrowserMatches() {
+        String id = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde";
+        String stored = VerificationService.digest(id);
+        assertTrue(PasswordResetService.sameBrowser(id, stored));
+        assertFalse(PasswordResetService.sameBrowser("ZbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde", stored));
+        assertFalse(PasswordResetService.sameBrowser(null, stored));
+        assertFalse(PasswordResetService.sameBrowser(id, null)); // a link sent before request ids existed
     }
 
     @ParameterizedTest

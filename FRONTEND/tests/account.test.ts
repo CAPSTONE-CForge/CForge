@@ -39,21 +39,38 @@ describe('API mode: password and profile', () => {
   }
   const sent = () => (vi.mocked(fetch).mock.calls[0] as [string, RequestInit])
 
-  it('forgot password: 204 is sent, 429 is rate limited with Retry-After', async () => {
+  it('forgot password: the request id comes back; 204 (an older server) is sent without one; 429 is rate limited with Retry-After', async () => {
+    reply(200, { requestId: 'req-1' })
+    expect(await setup().api.auth.requestPasswordReset('a@example.com')).toEqual({ status: 'ok', requestId: 'req-1' })
+    expect(sent()[0]).toBe('https://api.example/api/v1/auth/password/forgot')
     reply(204)
     expect(await setup().api.auth.requestPasswordReset('a@example.com')).toEqual({ status: 'ok' })
-    expect(sent()[0]).toBe('https://api.example/api/v1/auth/password/forgot')
     reply(429, err('RATE_LIMITED'), { 'Retry-After': '300' })
     expect(await setup().api.auth.requestPasswordReset('a@example.com')).toEqual({ status: 'rate_limited', retryAfterSec: 300 })
   })
-  it('reset: the session the server returns signs this browser in with the new password', async () => {
+  it('reset status (A13) is a POST with the request id in the body, never in the URL', async () => {
+    reply(200, { status: 'reset' })
+    expect(await setup().api.auth.getPasswordResetStatus('req-1')).toEqual({ status: 'reset' })
+    expect(sent()[0]).toBe('https://api.example/api/v1/auth/password/reset-status')
+    expect(sent()[1].method).toBe('POST')
+    expect(JSON.parse(String(sent()[1].body))).toEqual({ requestId: 'req-1' })
+  })
+  it('reset sends the request id of this browser when it has one, and nothing extra otherwise', async () => {
+    reply(200, { status: 'ok' })
+    await setup().api.auth.resetPassword('t0k3n', 'newpass123', 'req-1')
+    expect(JSON.parse(String(sent()[1].body))).toEqual({ token: 't0k3n', newPassword: 'newpass123', requestId: 'req-1' })
+    reply(200, { status: 'ok' })
+    await setup().api.auth.resetPassword('t0k3n', 'newpass123')
+    expect(JSON.parse(String(sent()[1].body))).toEqual({ token: 't0k3n', newPassword: 'newpass123' })
+  })
+  it('reset in the browser that asked: the session the server returns signs this browser in with the new password', async () => {
     const session = { token: 'new-jwt', expiresAt: '2026-12-31T00:00:00.000Z', student: { id: 's1', displayName: 'Ana', email: 'a@example.com', createdAt: '2026-11-30T00:00:00Z', emailVerified: true } }
     reply(200, { status: 'ok', session })
     const a = setup()
     expect(await a.api.auth.resetPassword('t0k3n', 'newpass123')).toEqual({ status: 'ok', session })
     expect(a.token()).toBe('new-jwt')
   })
-  it('reset: 204 (a server that returns no session) ends this browser\'s session; 410 expired; 400 invalid; other errors are not hidden', async () => {
+  it('reset on another device (no session returned) ends this browser\'s session; 410 expired; 400 invalid; other errors are not hidden', async () => {
     reply(204)
     const a = setup()
     expect(await a.api.auth.resetPassword('t0k3n', 'newpass123')).toEqual({ status: 'ok' })

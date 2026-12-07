@@ -20,6 +20,8 @@ import type {
   RegisterResult,
   ResendResult,
   ResetResult,
+  ForgotResult,
+  ResetStatus,
   VerifyResult,
   SessionDTO,
   SettingsDTO,
@@ -67,11 +69,19 @@ class ApiAuth implements AuthService {
   }
   getVerificationStatus() { return this.c.request<{ verified: boolean }>('GET', '/auth/verification-status') }
   changePendingEmail(newEmail: string) { return this.sent(this.c.request<void>('PUT', '/auth/pending-email', { email: newEmail })) }
-  requestPasswordReset(email: string) { return this.sent(this.c.request<void>('POST', '/auth/password/forgot', { email })) }
-  async resetPassword(token: string, newPassword: string): Promise<ResetResult> {
+  async requestPasswordReset(email: string): Promise<ForgotResult> {
+    let requestId: string | undefined
+    const r = await this.sent(this.c.request<{ requestId?: unknown } | undefined>('POST', '/auth/password/forgot', { email }).then((b) => {
+      if (typeof b?.requestId === 'string') requestId = b.requestId
+    }))
+    return r.status === 'ok' && requestId ? { status: 'ok', requestId } : r
+  }
+  getPasswordResetStatus(requestId: string) { return this.c.request<ResetStatus>('POST', '/auth/password/reset-status', { requestId }) }
+  async resetPassword(token: string, newPassword: string, requestId?: string): Promise<ResetResult> {
     try {
-      // the server ends every older session of this student and returns a new one for this browser
-      const r = await this.c.request<{ status: 'ok'; session?: SessionDTO } | undefined>('POST', '/auth/password/reset', { token, newPassword })
+      // the server ends every older session of this student, and returns a new one only to the browser that asked for
+      // the reset (it sends its request id); any other device stays signed out
+      const r = await this.c.request<{ status: 'ok'; session?: SessionDTO } | undefined>('POST', '/auth/password/reset', { token, newPassword, ...(requestId ? { requestId } : {}) })
       this.c.tokens.set(r?.session?.token ?? null)
       return { status: 'ok', ...(r?.session ? { session: r.session } : {}) }
     } catch (e) {

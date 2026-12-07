@@ -17,3 +17,8 @@ create index if not exists password_reset_requests_email_idx on app.password_res
 alter table app.password_resets enable row level security;
 alter table app.password_reset_requests enable row level security;
 revoke all on app.password_resets, app.password_reset_requests from public, anon, authenticated;
+-- Same-browser and cross-device continuation (forgot-password hand-off). The browser that asked for the reset keeps a
+-- random request id; only its SHA-256 hash is stored here. The waiting tab polls with it to learn that the password was
+-- changed (it is then asked to sign in), and only a link opened with the same id (the same browser) gets a session.
+alter table app.password_resets add column if not exists request_hash varchar(64);
+create index if not exists password_resets_request_idx on app.password_resets(request_hash);

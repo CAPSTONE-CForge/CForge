@@ -1,6 +1,6 @@
 import { Icon } from '../components/icons'
 import { Suspense, lazy, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { login, register, useApp } from '../state/store'
+import { getState, login, register, useApp } from '../state/store'
 import { Callout } from '../components/ui'
 import { navigate, useRoute } from '../components/primitives'
 
@@ -31,7 +31,9 @@ export default function AuthPage() {
   // #/sign-in (links back from the password pages): keep the address at #/ so the app opens on the Dashboard after signing in
   useEffect(() => { if (route === '/sign-in') history.replaceState(null, '', '#/') }, [route])
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  // after a password reset on another device the email is known: only the new password is left to type
+  const [prefilled] = useState(() => getState().authEmail ?? '')
+  const [email, setEmail] = useState(prefilled)
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [show, setShow] = useState(false)
@@ -99,7 +101,7 @@ export default function AuthPage() {
               <div>
                 <label htmlFor="auth-password" className="label">Password</label>
                 <span className="relative mt-1 block">
-                  <input id="auth-password" className="input pr-16" type={show ? 'text' : 'password'} value={password} onChange={(e) => { setPassword(e.target.value); setErr('') }} onBlur={() => blur('password')} autoComplete={reg ? 'new-password' : 'current-password'} required aria-invalid={!!shown('password')} aria-describedby={[reg ? 'pw-rule' : '', shown('password') ? 'password-err' : ''].filter(Boolean).join(' ') || undefined} />
+                  <input id="auth-password" className="input pr-16" type={show ? 'text' : 'password'} value={password} onChange={(e) => { setPassword(e.target.value); setErr('') }} onBlur={() => blur('password')} autoComplete={reg ? 'new-password' : 'current-password'} autoFocus={!!prefilled} required aria-invalid={!!shown('password')} aria-describedby={[reg ? 'pw-rule' : '', shown('password') ? 'password-err' : ''].filter(Boolean).join(' ') || undefined} />
                   <button type="button" className="btn btn-ghost btn-sm absolute right-1 top-1/2 -translate-y-1/2 px-2 text-accent" aria-controls="auth-password" aria-pressed={show} title={show ? 'Hide password' : 'Show password'} onClick={() => setShow((v) => !v)}>{show ? 'Hide' : 'Show'}</button>
                 </span>
                 {err1('password')}

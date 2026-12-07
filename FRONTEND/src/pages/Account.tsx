@@ -1,13 +1,16 @@
 // Password and profile: forgot password and the reset link,
 // and the name and password editors in Settings → Profile.
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { resetPassword, svc, updateName } from '../state/store'
+import { RESET_LINK_MS, checkPasswordReset, forgetPendingReset, pendingReset, requestPasswordReset, resetPassword, svc, updateName, type PendingReset } from '../state/store'
+import { watchVerification } from '../state/verifyWatch'
+import { Icon } from '../components/icons'
 import { isServiceError } from '../services/errors'
 import { navigate } from '../components/primitives'
 import { Callout } from '../components/ui'
 import { AuthFrame } from './Auth'
 import { Card } from './Verify'
+import { useCountdown } from '../components/useCountdown'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -33,48 +36,88 @@ function ShowPasswords({ show, setShow }: { show: boolean; setShow: (v: boolean)
   return <label className="flex min-h-[32px] items-center gap-2 text-sm text-ink-muted"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show passwords</label>
 }
 
-/** #/forgot-password */
+/** #/forgot-password. After sending, the page waits like the Verify page: when the link is used in another tab of
+ *  this browser it goes on to the Dashboard (that tab stored the new session); when it is used on another device it
+ *  opens the sign-in page with the email filled in. A request made in the last hour is picked up again on reload. */
 export function ForgotPasswordPage() {
+  const [pending, setPending] = useState<PendingReset | null>(() => pendingReset())
   const [email, setEmail] = useState('')
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [sentTo, setSentTo] = useState('')
   const [err, setErr] = useState('')
+  const [note, setNote] = useState('')
+  const [expired, setExpired] = useState(false)
+  const [left, setLeft] = useCountdown(() => (pending ? Math.max(0, 60 - Math.floor((Date.now() - pending.at) / 1000)) : 0))
   const problem = EMAIL.test(email.trim()) ? '' : 'Enter your email address, for example name@example.com.'
+  // the link used in another tab, or on another device, moves this page on by itself
+  useEffect(() => {
+    if (!pending?.requestId) return
+    const stopAt = pending.at + RESET_LINK_MS
+    return watchVerification(async () => {
+      if (Date.now() >= stopAt) { forgetPendingReset(); setExpired(true); return true }
+      const r = await checkPasswordReset(pending)
+      if (r === 'signed_in') { navigate('/'); toast.success('Password changed. You are signed in.') }
+      else if (r === 'sign_in') navigate('/sign-in')
+      return !!r
+    }, 5000, 'password-reset')
+  }, [pending])
+  const send = async (to: string) => {
+    setBusy(true); setErr(''); setNote(''); setExpired(false)
+    try {
+      const r = await requestPasswordReset(to)
+      if (r.status === 'ok') { setPending(pendingReset() ?? { email: to.toLowerCase(), at: Date.now() }); setLeft(60); return true }
+      setLeft(r.retryAfterSec)
+      setErr(`You have asked for several emails. You can ask again in ${wait(r.retryAfterSec)}.`)
+    } catch (x) { setErr(message(x)) } finally { setBusy(false) }
+    return false
+  }
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
     setTouched(true); setErr('')
     if (problem) return
-    setBusy(true)
-    try {
-      const r = await svc().auth.requestPasswordReset(email.trim())
-      if (r.status === 'ok') setSentTo(email.trim().toLowerCase())
-      else setErr(`You have asked for several emails. You can ask again in ${wait(r.retryAfterSec)}.`)
-    } catch (x) { setErr(message(x)) } finally { setBusy(false) }
+    await send(email.trim())
   }
+  const resend = async () => {
+    if (busy || left > 0 || !pending) return
+    if (await send(pending.email)) setNote(`We sent a new link to ${pending.email}. Open the newest email.`)
+  }
+  const other = () => { forgetPendingReset(); setPending(null); setEmail(''); setTouched(false); setErr(''); setNote(''); setExpired(false); setLeft(0) }
+  if (pending) return (
+    <AuthFrame>
+      <Card icon="mail" title="Check your email">
+        <p className="text-[15px] text-ink-muted" role="status">
+          If an account uses <b className="font-medium text-ink" data-testid="reset-email">{pending.email}</b>, we sent it a link to choose a new password. Open the newest email; each link works once.
+          {pending.requestId && !expired && ' You can open it on this device or another one, such as your phone: this page continues by itself once your password is changed.'}
+        </p>
+        <div role="status" aria-live="polite">
+          {expired && <p className="text-sm text-ink-muted">The link in that email has expired. Ask for a new one.</p>}
+          {note && <p className="text-sm text-ok">{note}</p>}
+          {err && <p className="text-sm text-error">{err}</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
+          <button className="btn btn-outline btn-sm gap-1.5" onClick={resend} disabled={busy || left > 0} data-testid="resend-reset">
+            <Icon name="refresh" size={14} />{busy ? 'Sending…' : left > 0 ? `Resend email in ${left > 90 ? `${Math.ceil(left / 60)} min` : `${left} s`}` : 'Resend email'}
+          </button>
+          <button className="text-sm font-medium text-accent hover:underline disabled:opacity-50" disabled={busy} onClick={other}>Use a different email</button>
+        </div>
+        <button className="text-sm font-medium text-accent hover:underline" onClick={() => navigate('/sign-in')}>Back to sign in</button>
+      </Card>
+    </AuthFrame>
+  )
   return (
     <AuthFrame>
       <Card icon="mail" title="Reset your password">
-        {sentTo ? (
-          <>
-            <p className="text-[15px] text-ink-muted" role="status">If an account uses <b className="font-medium text-ink">{sentTo}</b>, we sent it a link to choose a new password. Open the newest email; each link works once.</p>
-            <button className="btn btn-outline min-h-[44px] w-full" onClick={() => navigate('/sign-in')}>Back to sign in</button>
-          </>
-        ) : (
-          <>
-            <p className="text-[15px] text-ink-muted">Enter the email you use for CForge. We will send you a link to choose a new password.</p>
-            <form onSubmit={submit} noValidate className="space-y-4">
-              <label className="block"><span className="label">Email</span>
-                <input className="input mt-1" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => { setEmail(e.target.value); setErr('') }} onBlur={() => setTouched(true)} aria-invalid={touched && !!problem} aria-describedby={touched && problem ? 'forgot-email-err' : undefined} />
-                {touched && problem && <p id="forgot-email-err" className="mt-1 text-sm text-error">{problem}</p>}
-              </label>
-              {err && <div role="alert"><Callout tone="error">{err}</Callout></div>}
-              <button type="submit" className="btn btn-primary min-h-[44px] w-full" disabled={busy}>{busy ? 'Sending…' : 'Send reset link'}</button>
-            </form>
-            <button className="text-sm font-medium text-accent hover:underline" onClick={() => navigate('/sign-in')}>Back to sign in</button>
-          </>
-        )}
+        <p className="text-[15px] text-ink-muted">Enter the email you use for CForge. We will send you a link to choose a new password.</p>
+        <form onSubmit={submit} noValidate className="space-y-4">
+          <label className="block"><span className="label">Email</span>
+            <input className="input mt-1" type="email" autoComplete="email" autoFocus value={email} onChange={(e) => { setEmail(e.target.value); setErr('') }} onBlur={() => setTouched(true)} aria-invalid={touched && !!problem} aria-describedby={touched && problem ? 'forgot-email-err' : undefined} />
+            {touched && problem && <p id="forgot-email-err" className="mt-1 text-sm text-error">{problem}</p>}
+          </label>
+          {err && <div role="alert"><Callout tone="error">{err}</Callout></div>}
+          <button type="submit" className="btn btn-primary min-h-[44px] w-full" disabled={busy || left > 0}>{busy ? 'Sending…' : 'Send reset link'}</button>
+        </form>
+        <button className="text-sm font-medium text-accent hover:underline" onClick={() => navigate('/sign-in')}>Back to sign in</button>
       </Card>
     </AuthFrame>
   )
@@ -85,14 +128,16 @@ const LINK_STATE = {
   expired: { title: 'Link expired', text: 'This link has expired. Ask for a new one.' },
 }
 
-/** #/reset-password?token=… */
+/** #/reset-password?token=… Like the verification link: opened in the browser that asked for the reset, it signs that
+ *  browser in (the waiting tab continues if it is still open, otherwise this tab does). Opened on another device, it
+ *  changes the password and signs nobody in: the student returns to the computer where they asked. */
 export function ResetPasswordPage({ token }: { token: string }) {
   const [pw, setPw] = useState('')
   const [confirm, setConfirm] = useState('')
   const [show, setShow] = useState(false)
   const [touched, setTouched] = useState<{ pw?: boolean; confirm?: boolean }>({})
   const [busy, setBusy] = useState(false)
-  const [state, setState] = useState<'form' | 'invalid' | 'expired'>(token ? 'form' : 'invalid')
+  const [state, setState] = useState<'form' | 'invalid' | 'expired' | 'other_tab' | 'other_device'>(token ? 'form' : 'invalid')
   const [err, setErr] = useState('')
   const problems = newPasswordProblems(pw, confirm)
   const submit = async (e: FormEvent) => {
@@ -104,17 +149,38 @@ export function ResetPasswordPage({ token }: { token: string }) {
     try {
       const r = await resetPassword(token, pw)
       if (r === 'signed_in') { navigate('/'); toast.success('Password changed. You are signed in.') }
-      else if (r === 'sign_in') navigate('/') // signed out: the sign-in page says the password changed
+      else if (r === 'continued_in_other_tab') setState('other_tab')
       else setState(r)
     } catch (x) { setErr(message(x)) } finally { setBusy(false) }
   }
+  if (state === 'other_tab') return (
+    <AuthFrame>
+      <Card icon="check" title="Password Changed Successfully!">
+        <div role="status" className="space-y-3 text-[15px] text-ink-muted">
+          <p>Your password has been changed. Go back to the CForge tab where you asked for the reset: you are signed in there and your dashboard is open.</p>
+          <p>You may now close this page.</p>
+        </div>
+      </Card>
+    </AuthFrame>
+  )
+  if (state === 'other_device') return (
+    <AuthFrame>
+      <Card icon="check" title="Password Changed Successfully!">
+        <div role="status" className="space-y-3 text-[15px] text-ink-muted">
+          <p>Your password has been changed and you have been signed out everywhere. Please return to the computer where you asked for the reset: it will ask you to sign in with your new password.</p>
+          <p>You may now close this page.</p>
+        </div>
+        <button className="btn btn-outline min-h-[44px] w-full" onClick={() => navigate('/sign-in')}>Sign in on this device instead</button>
+      </Card>
+    </AuthFrame>
+  )
   if (state !== 'form') {
     const v = LINK_STATE[state]
     return (
       <AuthFrame>
         <Card icon={state === 'expired' ? 'info' : 'close'} title={v.title}>
           <p className="text-[15px] text-ink-muted" role="status">{v.text}</p>
-          <button className="btn btn-primary min-h-[44px] w-full" onClick={() => navigate('/forgot-password')}>Ask for a new link</button>
+          <button className="btn btn-primary min-h-[44px] w-full" onClick={() => { forgetPendingReset(); navigate('/forgot-password') }}>Ask for a new link</button>
         </Card>
       </AuthFrame>
     )

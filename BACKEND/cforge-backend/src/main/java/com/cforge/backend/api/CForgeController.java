@@ -90,9 +90,14 @@ public class CForgeController {
     }
 
     @PostMapping("/auth/password/forgot")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void forgotPassword(@RequestBody JsonNode input) {
-        passwords.forgot(input);
+    public JsonNode forgotPassword(@RequestBody JsonNode input) {
+        return passwords.forgot(input);
+    }
+
+    // POST, not GET: the request id stays out of URLs and access logs
+    @PostMapping("/auth/password/reset-status")
+    public JsonNode passwordResetStatus(@RequestBody JsonNode input) {
+        return passwords.status(input);
     }
 
     @PostMapping("/auth/password/reset")

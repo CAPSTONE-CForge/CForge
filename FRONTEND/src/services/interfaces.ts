@@ -23,7 +23,9 @@ import type {
   StudentDTO,
   RegisterResult,
   ResendResult,
+  ForgotResult,
   ResetResult,
+  ResetStatus,
   VerifyResult,
   TutorAnswerDTO,
   TutorAskRequest,
@@ -50,10 +52,13 @@ export interface AuthService {
   getVerificationStatus(): Promise<{ verified: boolean }>
   /** Only while unverified: replaces the pending email and sends a new link. Rejects an email that belongs to another account. */
   changePendingEmail(newEmail: string): Promise<ResendResult>
-  /** A9: emails a reset link. Answers ok whether or not an account has this email. */
-  requestPasswordReset(email: string): Promise<ResendResult>
-  /** A10: sets a new password from a reset link; works signed in or not. */
-  resetPassword(token: string, newPassword: string): Promise<ResetResult>
+  /** A9: emails a reset link. Answers ok (with a request id) whether or not an account has this email. */
+  requestPasswordReset(email: string): Promise<ForgotResult>
+  /** A13: has the password been changed since the request with this id? Works signed in or not. */
+  getPasswordResetStatus(requestId: string): Promise<ResetStatus>
+  /** A10: sets a new password from a reset link; works signed in or not. `requestId`: this browser's pending request,
+   *  if any; the server signs in only the browser that asked. */
+  resetPassword(token: string, newPassword: string, requestId?: string): Promise<ResetResult>
   /** A11: renames the signed-in student. */
   updateName(displayName: string): Promise<StudentDTO>
   /** A12: a wrong current password rejects with code WRONG_PASSWORD (422), never 401. */

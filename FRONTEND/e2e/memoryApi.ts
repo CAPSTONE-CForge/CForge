@@ -22,7 +22,7 @@ export const memoryApiOf = (context: BrowserContext) => {
 // oxlint-disable-next-line typescript/no-explicit-any
 type Body = any
 
-const PUBLIC = new Set(['POST /auth/register', 'POST /auth/login', 'POST /auth/verify-email', 'POST /auth/password/forgot', 'POST /auth/password/reset'])
+const PUBLIC = new Set(['POST /auth/register', 'POST /auth/login', 'POST /auth/verify-email', 'POST /auth/password/forgot', 'POST /auth/password/reset', 'POST /auth/password/reset-status'])
 
 export async function memoryApi(context: BrowserContext, base: string) {
   const s = createMemoryServices()
@@ -40,7 +40,8 @@ export async function memoryApi(context: BrowserContext, base: string) {
       case 'POST /auth/verification/resend': await s.auth.resendVerification(body.email); return [204, undefined]
       case 'POST /auth/verify-email': return [409, { error: { code: 'ALREADY_VERIFIED', message: 'Your email is already verified.' } }]
       case 'PUT /auth/pending-email': await s.auth.changePendingEmail(body.email); return [204, undefined]
-      case 'POST /auth/password/forgot': return [204, undefined] // the same answer whether or not the account exists
+      case 'POST /auth/password/forgot': return [200, { requestId: `req-${Date.now()}` }] // the same answer whether or not the account exists
+      case 'POST /auth/password/reset-status': return [200, { status: 'pending' }]
       case 'POST /auth/password/reset': return [400, { error: { code: 'BAD_REQUEST', message: 'This reset link is invalid.' } }]
       case 'PATCH /me': return [200, await s.auth.updateName(body.displayName)]
       case 'PUT /auth/password': await s.auth.changePassword(body.currentPassword, body.newPassword); return [204, undefined]
