@@ -31,4 +31,4 @@ createServer(async (req, res) => {
     const f = e instanceof Failure ? e : new Failure(500, 'INTERNAL', 'Grading service could not complete the request.')
     res.writeHead(f.status).end(JSON.stringify({ error: { code: f.code, message: f.message, details: f.details } }))
   }
-}).listen(Number(process.env.CFORGE_GRADING_PORT ?? 8081), '127.0.0.1', () => console.log('CForge grading service ready on loopback'))
+}).listen(Number(process.env.PORT ?? process.env.CFORGE_GRADING_PORT ?? 8081), process.env.CFORGE_GRADING_HOST ?? '127.0.0.1', () => console.log('CForge grading service ready'))

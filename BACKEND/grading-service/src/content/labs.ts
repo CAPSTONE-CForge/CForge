@@ -19,8 +19,8 @@ export const LABS: Record<ModuleId, { title: string; intro: string; experiments:
       {
         id: 'proto', title: 'Declare before you call', so: ['1.1'], intro: 'main() calls area(). Choose how area() is announced to the compiler, and how many arguments the call passes.', observe: 'The compiler reads the file from top to bottom. A call needs a declaration above it, either the prototype or the whole definition, and it must pass the arguments that declaration lists.', predict: { q: 'The body of area() is below main, and a prototype above main announces it. Does the program compile, and what does it print?', a: 'It compiles and prints 12. The prototype tells the compiler, before main, that area takes two ints and returns an int. Choose “no prototype” to see the compiler stop at the call, or pass one argument to see it reject the call.' },
         controls: [
-          { key: 'place', label: 'area() is announced by', type: 'select', options: [{ value: 'proto', label: 'a prototype above main (body below)' }, { value: 'above', label: 'its whole definition above main' }, { value: 'none', label: 'nothing (no prototype, body below)' }], def: 'proto' },
-          { key: 'call', label: 'the call in main', type: 'select', options: [{ value: 'two', label: 'area(3, 4)' }, { value: 'one', label: 'area(3)' }], def: 'two' },
+          { key: 'place', label: 'How area() is announced', type: 'select', options: [{ value: 'proto', label: 'a prototype above main (body below)' }, { value: 'above', label: 'its whole definition above main' }, { value: 'none', label: 'nothing (no prototype, body below)' }], def: 'proto' },
+          { key: 'call', label: 'Call in main', type: 'select', options: [{ value: 'two', label: 'area(3, 4)' }, { value: 'one', label: 'area(3)' }], def: 'two' },
         ],
         code: (v) => {
           const body = `int area(int w, int h) {
@@ -40,7 +40,7 @@ export const LABS: Record<ModuleId, { title: string; intro: string; experiments:
       {
         // Decision D1: a dedicated SO 1.2 playground (Appendix C lists "Arguments in, value out" for SO 1.2 and 1.3; that
         // experiment now serves SO 1.3 only). Predefined bodies only: the student chooses one, never types code (FR-PG-02).
-        id: 'body', title: 'Fill in the function body', so: ['1.2'], intro: 'The header int bigger(int a, int b) is fixed. Choose the body that fills it in, change the arguments, and run.', observe: 'The header promises an int. The body computes it from the parameters a and b only, and every path through it must reach a return. If a path ends without one, main receives an undefined value.', predict: { q: 'With bigger(3, 8) and the if / else body, which return statement runs, and what does main print?', a: 'return b; runs, because 3 > 8 is false, and main prints 8. Now choose “return only when a > b”: no return runs for these arguments, the simulator warns that control reaches the end of bigger(), and main receives a meaningless value.' },
+        id: 'body', title: 'Fill in the function body', so: ['1.2'], intro: 'The header int bigger(int a, int b) is fixed. Choose the body that fills it in, change the arguments, and run.', observe: 'The header promises an int. The body computes it from the parameters a and b only, and every path through it must reach a return. If a path ends without one, main receives an undefined value.', predict: { q: 'With bigger(3, 8) and the if / else body, which return statement runs, and what does main print?', a: 'return b; runs, because 3 > 8 is false, and main prints 8. Now choose “return only when a > b”: no return runs for these arguments, CForge warns that control reaches the end of bigger(), and main receives a meaningless value.' },
         controls: [
           { key: 'body', label: 'body of bigger()', type: 'select', options: [{ value: 'ifelse', label: 'if / else, a return in each branch' }, { value: 'local', label: 'keep the bigger value in a local, then return it' }, { value: 'missing', label: 'return only when a > b (learn by breaking)' }], def: 'ifelse' },
           { key: 'x', label: 'first argument', type: 'number', min: -20, max: 20, def: 3 },
@@ -244,7 +244,7 @@ int main(void) {
 }`,
       },
       {
-        id: 'break', title: 'Break it: pointer faults', so: ['3.5'], intro: 'Pick a fault and watch how the simulator detects it.', observe: 'Each fault has a different cause: no address yet, NULL, a dead frame, or a block released twice.', predict: { q: 'The pointer p is declared but never given an address, and then *p = 8 runs. What do you expect to happen?', a: 'The simulator stops the program: p has no address yet, so writing through it is invalid. Try NULL, dangling and double free to see that each cause is detected differently.' },
+        id: 'break', title: 'Break it: pointer faults', so: ['3.5'], intro: 'Pick a fault and watch how CForge detects it.', observe: 'Each fault has a different cause: no address yet, NULL, a dead frame, or a block released twice.', predict: { q: 'The pointer p is declared but never given an address, and then *p = 8 runs. What do you expect to happen?', a: 'CForge stops the program: p has no address yet, so writing through it is invalid. Try NULL, dangling and double free to see that each cause is detected differently.' },
         controls: [{ key: 'f', label: 'fault', type: 'select', options: [{ value: 'none', label: 'no fault' }, { value: 'uninit', label: 'uninitialized pointer' }, { value: 'null', label: 'NULL dereference' }, { value: 'dangling', label: 'dangling pointer (dead frame)' }, { value: 'double', label: 'double free' }], def: 'uninit' }],
         code: (v) => {
           if (v.f === 'dangling') return `${H}int *make(void) {
@@ -339,12 +339,14 @@ int main(void) {
         id: 'arr', title: 'Arrays travel as addresses', so: ['2.4'], intro: 'Choose whether the function changes an element, and compare sizeof inside and outside.', observe: 'The parameter is a pointer to nums[0]. Changes stay, and sizeof(a) inside is the pointer size (8).', predict: { q: 'Inside use(), what does sizeof(a) print: the size of the whole array, or something else? And does nums[0] change?', a: 'It prints 8, the size of a pointer, because an array parameter is a pointer to nums[0]. Since it is an address, a[0] = 0 changes the caller\'s array and main prints 0 6 7.' },
         controls: [{ key: 'w', label: 'function writes a[0]', type: 'toggle', def: true }],
         code: (v) => `${H}void use(int a[], int n) {
-    printf("inside: sizeof(a) = %d, n = %d\\n", (int)sizeof(a), n);
+    int size = sizeof(a);
+    printf("inside: sizeof(a) = %d, n = %d\\n", size, n);
 ${v.w ? '    a[0] = 0;\n' : ''}}
 
 int main(void) {
     int nums[3] = {5, 6, 7};
-    printf("outside: sizeof(nums) = %d\\n", (int)sizeof(nums));
+    int size = sizeof(nums);
+    printf("outside: sizeof(nums) = %d\\n", size);
     use(nums, 3);
     printf("%d %d %d\\n", nums[0], nums[1], nums[2]);
     return 0;

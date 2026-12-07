@@ -1,6 +1,7 @@
 // Internal endpoints of the grading service (called only by the Spring Boot backend). Separated from server-main.ts so the
 // rules can be tested without a network listener.
 import { randomUUID } from 'node:crypto'
+import { runC } from './engine/c/interpreter'
 import * as s from './content/server'
 import { activityVisible, buildModel, hintCap, indexContent, reinforcementCheck, resolveItem, resolveSubmission, serverProvenance, verificationActivity, versionStamp } from './adaptive'
 import { THRESHOLDS } from './services/api/types'
@@ -84,6 +85,20 @@ export function dispatch(path: string, body: any): any {
   const req = body.request
   if (!req || typeof req !== 'object') invalid('Missing request.')
   const events = Array.isArray(body.events) ? body.events : []
+  if (path === '/visualize') {
+    const a = getActivity(req.activityId)
+    const model = buildModel(events, index, THRESHOLDS)
+    const access = resolveSubmission(model, index, a.id)
+    if (!access.ok) return refuse(access)
+    if (verificationActivity(model, index, a.id) || reinforcementCheck(model, index, a.id) || a.diff === 'hard')
+      fail(403, 'FORBIDDEN', 'Server visualization is not available for this activity.')
+    if (typeof req.code !== 'string' || !req.code.trim() || req.code.length > 20000 ||
+        (req.input !== undefined && (typeof req.input !== 'string' || req.input.length > 4000))) invalid('Invalid visualization input.')
+    // Execute only the supplied program in the teaching interpreter, never native C or a hidden test.
+    const run = runC(req.code, { stdin: req.input, record: true, maxSteps: 200000, maxSnapshots: 1200 })
+    const errors = [...run.compileErrors, ...(run.runtimeError ? [run.runtimeError] : [])].map(d => ({ line: d.line, message: d.msg }))
+    return { steps: run.snapshots, errors, output: run.output, truncated: run.truncated }
+  }
   if (path === '/evaluate') {
     const a = getActivity(req.activityId)
     const sub = req.submission

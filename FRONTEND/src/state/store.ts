@@ -22,7 +22,7 @@ import { DEFAULT_SETTINGS, NO_CAPABILITIES, THRESHOLDS, type CapabilitiesDTO } f
 import type { Labs, Services } from '../services/interfaces'
 import { createServices } from '../services'
 import { isServiceError } from '../services/errors'
-import { announceVerified } from './verifyWatch'
+import { announceVerified, handOffToWaitingTab } from './verifyWatch'
 import { loadCapabilities } from '../services/features'
 import { outbox, type OutboxData, type QueuedSubmission } from '../services/outbox'
 import { uuid } from '../services/storage'
@@ -183,11 +183,20 @@ export async function checkVerified(): Promise<boolean> {
 /** The emailed link (A6). Opening it verifies the address and authenticates nobody (B6-12): the server returns no
  *  session. Only the browser that registered, which still holds its pending session, continues into the app, after
  *  the server confirms that this session's own account is now verified. Any other browser or device (for example the
- *  phone the email was read on) may explicitly sign in using its own credentials on the confirmation page.
- *  Returns 'signed_in' when this browser's own session continues, 'verified' when the student must return to it. */
-export async function openVerifyLink(token: string): Promise<VerifyResult['status'] | 'signed_in' | 'sign_in'> {
+ *  phone the email was read on) is told to return to the computer where the student registered.
+ *  Returns:
+ *  - 'continued_in_other_tab': same browser, and the registration tab is still open; that tab goes to the Dashboard
+ *    and this tab only confirms, so the student does not end up with two Dashboards;
+ *  - 'signed_in': this browser's own session continues in this tab (no registration tab open);
+ *  - 'verified': the student must return to the device where they registered. */
+export async function openVerifyLink(token: string): Promise<VerifyResult['status'] | 'signed_in' | 'sign_in' | 'continued_in_other_tab'> {
   const r = await svc().auth.verifyEmail(token)
   if (r.status !== 'verified') return r.status
+  if (state.phase === 'unverified') {
+    // is this browser's pending session the account just verified? (a failure here falls through to the checks below)
+    const own = await svc().auth.getVerificationStatus().then((v) => v.verified, () => false)
+    if (own && (await handOffToWaitingTab())) return 'continued_in_other_tab'
+  }
   announceVerified() // this browser's other tabs (the registration tab among them) check their own session at once
   if (state.phase !== 'unverified') return 'verified'
   if (!(await checkVerified())) return 'verified' // this browser's pending session belongs to another account

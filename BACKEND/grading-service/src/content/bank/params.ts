@@ -468,12 +468,14 @@ int main(void) {
 #include <stdio.h>
 
 void inside(int a[]) {
-    printf("%d\\n", (int)sizeof(a));
+    int size = sizeof(a);
+    printf("%d\\n", size);
 }
 
 int main(void) {
     int nums[5] = {1, 2, 3, 4, 5};
-    printf("%d\\n", (int)sizeof(nums));
+    int size = sizeof(nums);
+    printf("%d\\n", size);
     inside(nums);
     return 0;
 }` },
@@ -501,12 +503,12 @@ void scale(int a[], int n, int k) {
     int n = sizeof(a) / sizeof(a[0]);
     int s = 0;
     for (int i = 0; i < n; i++) s += a[i];
-    return (double)s / n;
+    return 1.0 * s / n;
 }`, ref: `
 double average(int a[], int n) {
     int s = 0;
     for (int i = 0; i < n; i++) s += a[i];
-    return (double)s / n;
+    return 1.0 * s / n;
 }`, tests: ['int a[] = {2, 4, 6, 8, 10};\nprintf("%.2f\\n", average(a, 5));', 'int b[] = {7};\nprintf("%.2f\\n", average(b, 1));', 'int c[] = {1, 2, 3};\nprintf("%.2f\\n", average(c, 3));'], checks: [not('sizeof\\s*\\(\\s*a\\s*\\)', 'sizeof(a) inside the function gives the pointer size, not the array size.', 'M_ARRAY_SIZE')] },
   { d: 'm', t: 'Uppercase in Place', s: 'A banner turns a word into capitals.', task: 'Write void toUpperStr(char s[]) changing the caller’s string.', ref: `
 void toUpperStr(char s[]) {
@@ -522,7 +524,7 @@ void initials(char out[], const char *first, const char *last) {
     out[0] = first[0];
     out[1] = last[0];
     out[2] = '\\0';
-}`, tests: ['char b[3];\ninitials(b, "Grace", "Hopper");\nprintf("%s\\n", b);', 'char b[3];\ninitials(b, "x", "y");\nprintf("%s|%d\\n", b, (int)strlen(b));'] },
+}`, tests: ['char b[3];\ninitials(b, "Grace", "Hopper");\nprintf("%s\\n", b);', 'char b[3];\ninitials(b, "x", "y");\nint len = strlen(b);\nprintf("%s|%d\\n", b, len);'] },
   { d: 'm', t: 'Count Above a Threshold', s: 'A fitness app counts days above 10,000 steps.', task: 'Write int countAbove(int a[], int n, int t).', ref: `
 int countAbove(int a[], int n, int t) {
     int c = 0;
@@ -835,7 +837,10 @@ int add(int a, int b) {
 
 // @given
 int maxOf(int a, int b) {
-    return a > b ? a : b;
+    if (a > b) {
+        return a;
+    }
+    return b;
 }
 
 int reduce(int *a, int n, int (*f)(int, int), int init) {
@@ -941,7 +946,10 @@ int applyN(int (*f)(int), int x, int n) {
 }`, tests: ['printf("%d\\n", applyN(grow, 0, 3));', 'printf("%d\\n", applyN(grow, 5, 0));', 'printf("%d\\n", applyN(grow, 1, 4));'] },
   { d: 'h', t: 'Max by Key', s: 'A ranking compares values by a computed key.', task: 'Write int maxByKey(int *a, int n, int (*key)(int)) returning the element with the largest key (first on ties). Also write int absKey(int x).', ref: `
 int absKey(int x) {
-    return x < 0 ? -x : x;
+    if (x < 0) {
+        return -x;
+    }
+    return x;
 }
 
 int maxByKey(int *a, int n, int (*key)(int)) {
@@ -964,7 +972,10 @@ int countChars(const char *s, int (*test)(char)) {
 const P27: Spec[] = [
   { d: 'e', t: 'One Result: Return It', s: 'A tool needs the larger of two numbers.', task: 'Design largest(a, b). The test uses the result in an expression, so choose the simplest strategy.', hideSig: true, ref: `
 int largest(int a, int b) {
-    return a > b ? a : b;
+    if (a > b) {
+        return a;
+    }
+    return b;
 }`, tests: ['printf("%d\\n", largest(3, 8) + 1);', 'printf("%d\\n", largest(-1, -2));'], checks: [not('\\*', 'One result needs no pointer: return it.', 'M_STRATEGY')] },
   { d: 'e', t: 'Change the Caller: Pointer', s: 'A counter must go up in the caller.', task: 'Design addOne. The test calls addOne(&count).', hideSig: true, ref: `
 void addOne(int *count) {
@@ -996,7 +1007,7 @@ double stats(const int *a, int n, int *mn, int *mx) {
         if (a[i] < *mn) *mn = a[i];
         if (a[i] > *mx) *mx = a[i];
     }
-    return (double)s / n;
+    return 1.0 * s / n;
 }`, tests: ['int a[] = {4, 1, 7};\nint lo, hi;\ndouble avg = stats(a, 3, &lo, &hi);\nprintf("%d %d %.2f\\n", lo, hi, avg);', 'int a[] = {5};\nint lo, hi;\nprintf("%.2f\\n", stats(a, 1, &lo, &hi));\nprintf("%d %d\\n", lo, hi);', 'int a[] = {-2, 2};\nint lo, hi;\nstats(a, 2, &lo, &hi);\nprintf("%d %d\\n", lo, hi);'] },
   { d: 'm', t: 'Update a Record', s: 'A gradebook updates a student’s best score.', task: 'Design updateBest(...) taking a Student record and a new score; best must change only if the new score is higher. The test calls updateBest(&s, 88).', hideSig: true, ref: `
 typedef struct {
@@ -1089,7 +1100,9 @@ int summarize(char *buf, const int *prices, int n) {
 }`, tests: ['char b[40];\nint p[] = {10, 25, 5};\nint t = summarize(b, p, 3);\nprintf("%s|%d\\n", b, t);', 'char b[40];\nint p[] = {0};\nsummarize(b, p, 0);\nprintf("%s\\n", b);'] },
   { d: 'h', t: 'Filter into a New Array', s: 'An exporter copies only valid readings (0..100) into a new heap array.', task: 'Design validOnly(...): the test calls validOnly(a, n, &count) and frees the returned array.', hideSig: true, ref: `
 int *validOnly(const int *a, int n, int *count) {
-    int *r = malloc((n > 0 ? n : 1) * sizeof(int));
+    int size = n;
+    if (size < 1) size = 1;
+    int *r = malloc(size * sizeof(int));
     int k = 0;
     for (int i = 0; i < n; i++) if (a[i] >= 0 && a[i] <= 100) r[k++] = a[i];
     *count = k;
@@ -1250,13 +1263,13 @@ int maxOf(int a[], int n) {
   { d: 'm', k: 'fix', t: 'Out Parameter Assigned Wrong', s: 'average writes into its local pointer copy instead of the caller’s double.', task: 'Fix the body.', starter: `void average(const int *a, int n, double *out) {
     int s = 0;
     for (int i = 0; i < n; i++) s += a[i];
-    double avg = (double)s / n;
+    double avg = 1.0 * s / n;
     out = &avg;
 }`, ref: `
 void average(const int *a, int n, double *out) {
     int s = 0;
     for (int i = 0; i < n; i++) s += a[i];
-    *out = (double)s / n;
+    *out = 1.0 * s / n;
 }`, tests: ['int a[] = {1, 2, 3, 4};\ndouble r = 0;\naverage(a, 4, &r);\nprintf("%.2f\\n", r);', 'int a[] = {7};\ndouble r = 0;\naverage(a, 1, &r);\nprintf("%.2f\\n", r);'] },
   { d: 'h', k: 'fix', t: 'Three Mismatches', s: 'A score tracker has a wrong call, a wrong signature and a lost return value.', task: 'Fix the program so it prints "best=95 count=3".', mode: 'program', starter: `#include <stdio.h>
 

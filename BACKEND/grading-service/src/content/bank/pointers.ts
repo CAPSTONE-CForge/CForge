@@ -216,7 +216,7 @@ int *findFirst(int *a, int n, int target) {
         if (*p == target) return p;
     }
     return NULL;
-}`, tests: ['int a[] = {4, 9, 9};\nint *p = findFirst(a, 3, 9);\nprintf("%d\\n", (int)(p - a));', 'int b[] = {1, 2};\nprintf("%d\\n", findFirst(b, 2, 5) == NULL);', 'int c[] = {3, 3};\n*findFirst(c, 2, 3) = 0;\nprintf("%d %d\\n", c[0], c[1]);'] },
+}`, tests: ['int a[] = {4, 9, 9};\nint *p = findFirst(a, 3, 9);\nint at = p - a;\nprintf("%d\\n", at);', 'int b[] = {1, 2};\nprintf("%d\\n", findFirst(b, 2, 5) == NULL);', 'int c[] = {3, 3};\n*findFirst(c, 2, 3) = 0;\nprintf("%d %d\\n", c[0], c[1]);'] },
   { d: 'h', t: 'String Length by Pointer Difference', s: 'Re-implement strlen.', task: 'Write int myStrlen(const char *s) using a moving pointer and pointer subtraction (no strlen).', ref: `
 int myStrlen(const char *s) {
     const char *p = s;
@@ -342,13 +342,15 @@ double heapAverage(const int *src, int n) {
     int s = 0;
     for (int i = 0; i < n; i++) s += copy[i];
     free(copy);
-    return (double)s / n;
+    return 1.0 * s / n;
 }`, tests: ['int a[] = {2, 4, 9};\nprintf("%.2f\\n", heapAverage(a, 3));', 'int b[] = {7};\nprintf("%.2f\\n", heapAverage(b, 1));', 'int c[] = {1, 2, 3, 4};\nprintf("%.2f\\n", heapAverage(c, 4));'], checks: [must('malloc|calloc', 'Copy the data into a heap block first.'), noLeak()] },
   { d: 'h', t: 'Filter Even Numbers', s: 'A filter returns only the even numbers in a new array.', task: 'Write int *filterEven(const int *a, int n, int *outCount): returns a heap array with the even values in order and stores how many in *outCount.', ref: `
 int *filterEven(const int *a, int n, int *outCount) {
     int c = 0;
     for (int i = 0; i < n; i++) if (a[i] % 2 == 0) c++;
-    int *r = malloc((c > 0 ? c : 1) * sizeof(int));
+    int size = c;
+    if (size < 1) size = 1;
+    int *r = malloc(size * sizeof(int));
     int k = 0;
     for (int i = 0; i < n; i++) if (a[i] % 2 == 0) r[k++] = a[i];
     *outCount = c;
@@ -360,7 +362,7 @@ char *repeatChar(char c, int n) {
     for (int i = 0; i < n; i++) s[i] = c;
     s[n] = '\\0';
     return s;
-}`, tests: ["char *s = repeatChar('*', 5);\nprintf(\"%s\\n\", s);\nfree(s);", "char *s = repeatChar('a', 0);\nprintf(\"[%s]\\n\", s);\nfree(s);", "char *s = repeatChar('-', 3);\nprintf(\"%s|%d\\n\", s, (int)strlen(s));\nfree(s);"] },
+}`, tests: ["char *s = repeatChar('*', 5);\nprintf(\"%s\\n\", s);\nfree(s);", "char *s = repeatChar('a', 0);\nprintf(\"[%s]\\n\", s);\nfree(s);", "char *s = repeatChar('-', 3);\nint len = strlen(s);\nprintf(\"%s|%d\\n\", s, len);\nfree(s);"] },
   { d: 'h', t: 'Join Two Arrays', s: 'A merger joins two class lists.', task: 'Write int *concat(const int *a, int na, const int *b, int nb) returning a new heap array with a followed by b.', ref: `
 int *concat(const int *a, int na, const int *b, int nb) {
     int *r = malloc((na + nb) * sizeof(int));
@@ -370,7 +372,9 @@ int *concat(const int *a, int na, const int *b, int nb) {
 }`, tests: ['int a[] = {1, 2};\nint b[] = {3};\nint *r = concat(a, 2, b, 1);\nprintf("%d %d %d\\n", r[0], r[1], r[2]);\nfree(r);', 'int a[] = {5};\nint b[] = {6, 7, 8};\nint *r = concat(a, 1, b, 3);\nprintf("%d\\n", r[3]);\nfree(r);'] },
   { d: 'h', t: 'Count Unique with a Scratch Buffer', s: 'An attendance tool counts unique IDs using a temporary heap buffer.', task: 'Write int countUnique(const int *a, int n): use a heap buffer to store values seen so far, count unique values, free the buffer, return the count.', ref: `
 int countUnique(const int *a, int n) {
-    int *seen = malloc((n > 0 ? n : 1) * sizeof(int));
+    int size = n;
+    if (size < 1) size = 1;
+    int *seen = malloc(size * sizeof(int));
     int k = 0;
     for (int i = 0; i < n; i++) {
         int found = 0;
@@ -455,7 +459,7 @@ void swapPtrs(int **a, int **b) {
   { d: 'm', t: 'Advance a Cursor', s: 'A text cursor moves forward one character.', task: 'Write void advance(char **cur) that moves the caller’s pointer to the next character.', ref: `
 void advance(char **cur) {
     (*cur)++;
-}`, tests: ['char s[] = "abc";\nchar *c = s;\nadvance(&c);\nprintf("%c\\n", *c);', 'char s[] = "xyz";\nchar *c = s;\nadvance(&c);\nadvance(&c);\nprintf("%s\\n", c);', 'char s[] = "hi";\nchar *c = s;\nadvance(&c);\nprintf("%d\\n", (int)(c - s));'] },
+}`, tests: ['char s[] = "abc";\nchar *c = s;\nadvance(&c);\nprintf("%c\\n", *c);', 'char s[] = "xyz";\nchar *c = s;\nadvance(&c);\nadvance(&c);\nprintf("%s\\n", c);', 'char s[] = "hi";\nchar *c = s;\nadvance(&c);\nint at = c - s;\nprintf("%d\\n", at);'] },
   { d: 'm', k: 'fix', t: 'malloc Into the Local Copy', s: 'create returns, but the caller still has NULL.', task: 'Fix the assignment so the caller receives the block.', starter: `void create(int **out, int n) {
     out = malloc(n * sizeof(int));
 }`, ref: `
@@ -472,7 +476,7 @@ int createArray(int **out, int n, int value) {
     for (int i = 0; i < n; i++) a[i] = value;
     *out = a;
     return 1;
-}`, tests: ['int *a;\nint ok = createArray(&a, 3, 7);\nprintf("%d %d %d\\n", ok, a[0], a[2]);\nfree(a);', 'int *a = (int *)1;\nint ok = createArray(&a, 0, 9);\nprintf("%d %d\\n", ok, a == NULL);', 'int *a;\ncreateArray(&a, 1, -1);\nprintf("%d\\n", a[0]);\nfree(a);'] },
+}`, tests: ['int *a;\nint ok = createArray(&a, 3, 7);\nprintf("%d %d %d\\n", ok, a[0], a[2]);\nfree(a);', 'int old = 1;\nint *a = &old;\nint ok = createArray(&a, 0, 9);\nprintf("%d %d\\n", ok, a == NULL);', 'int *a;\ncreateArray(&a, 1, -1);\nprintf("%d\\n", a[0]);\nfree(a);'] },
   { d: 'h', t: 'Free and Null', s: 'A safe cleanup frees memory and clears the caller’s pointer.', task: 'Write void freeAndNull(int **pp): free the block (if any) and set the caller’s pointer to NULL.', ref: `
 void freeAndNull(int **pp) {
     if (*pp != NULL) free(*pp);
@@ -687,7 +691,7 @@ double safeAvg(const int *a, int n) {
     if (a == NULL || n <= 0) return 0.0;
     int s = 0;
     for (int i = 0; i < n; i++) s += a[i];
-    return (double)s / n;
+    return 1.0 * s / n;
 }`, tests: ['int a[] = {1, 2};\nprintf("%.2f\\n", safeAvg(a, 2));', 'printf("%.2f\\n", safeAvg(NULL, 3));', 'int a[] = {9};\nprintf("%.2f\\n", safeAvg(a, 0));'] },
 ]
 
@@ -757,12 +761,12 @@ char *fullName(const char *first, const char *last) {
     strcat(r, " ");
     strcat(r, last);
     return r;
-}`, tests: ['char *n = fullName("Ada", "Lovelace");\nprintf("%s\\n", n);\nfree(n);', 'char *n = fullName("A", "B");\nprintf("%s|%d\\n", n, (int)strlen(n));\nfree(n);'] },
+}`, tests: ['char *n = fullName("Ada", "Lovelace");\nprintf("%s\\n", n);\nfree(n);', 'char *n = fullName("A", "B");\nint len = strlen(n);\nprintf("%s|%d\\n", n, len);\nfree(n);'] },
   { d: 'm', t: 'Count Above Average', s: 'A grading tool counts students above the average.', task: 'Write int aboveAverage(const int *a, int n): compute the average, then count values strictly above it (no extra memory needed).', ref: `
 int aboveAverage(const int *a, int n) {
     int s = 0;
     for (const int *p = a; p < a + n; p++) s += *p;
-    double avg = (double)s / n;
+    double avg = 1.0 * s / n;
     int c = 0;
     for (const int *p = a; p < a + n; p++) if (*p > avg) c++;
     return c;
@@ -771,7 +775,9 @@ int aboveAverage(const int *a, int n) {
 int *trimZeros(const int *a, int n, int *outN) {
     int k = n;
     while (k > 0 && a[k - 1] == 0) k--;
-    int *r = malloc((k > 0 ? k : 1) * sizeof(int));
+    int size = k;
+    if (size < 1) size = 1;
+    int *r = malloc(size * sizeof(int));
     for (int i = 0; i < k; i++) r[i] = a[i];
     *outN = k;
     return r;
@@ -790,7 +796,9 @@ int *mergeSorted(const int *a, int na, const int *b, int nb) {
 }`, tests: ['int a[] = {1, 4, 9};\nint b[] = {2, 3, 10};\nint *r = mergeSorted(a, 3, b, 3);\nfor (int i = 0; i < 6; i++) printf("%d ", r[i]);\nprintf("\\n");\nfree(r);', 'int a[] = {5};\nint b[] = {1, 2};\nint *r = mergeSorted(a, 1, b, 2);\nprintf("%d %d %d\\n", r[0], r[1], r[2]);\nfree(r);', 'int a[] = {1, 1};\nint b[] = {1};\nint *r = mergeSorted(a, 2, b, 1);\nprintf("%d\\n", r[2]);\nfree(r);'] },
   { d: 'h', t: 'Remove Duplicates (sorted)', s: 'A contact list removes repeated IDs.', task: 'Write int *dedupSorted(const int *a, int n, int *outN) for a sorted array: return a heap array of unique values and their count.', ref: `
 int *dedupSorted(const int *a, int n, int *outN) {
-    int *r = malloc((n > 0 ? n : 1) * sizeof(int));
+    int size = n;
+    if (size < 1) size = 1;
+    int *r = malloc(size * sizeof(int));
     int k = 0;
     for (int i = 0; i < n; i++) {
         if (k == 0 || r[k - 1] != a[i]) r[k++] = a[i];
@@ -900,7 +908,9 @@ void swapHalves(int *a, int n) {
 int *untilSentinel(const int *a, int *outN) {
     int n = 0;
     while (a[n] != -1) n++;
-    int *r = malloc((n > 0 ? n : 1) * sizeof(int));
+    int size = n;
+    if (size < 1) size = 1;
+    int *r = malloc(size * sizeof(int));
     for (int i = 0; i < n; i++) r[i] = a[i];
     *outN = n;
     return r;
@@ -921,7 +931,9 @@ int pop(int *stack, int *top, int *out) {
 }`, tests: ['int *s = malloc(2 * sizeof(int));\nint top = 0, v;\npush(s, &top, 2, 5);\npush(s, &top, 2, 6);\nprintf("%d\\n", push(s, &top, 2, 7));\npop(s, &top, &v);\nprintf("%d %d\\n", v, top);\nfree(s);', 'int *s = malloc(sizeof(int));\nint top = 0, v = 0;\nprintf("%d\\n", pop(s, &top, &v));\nfree(s);', 'int *s = malloc(3 * sizeof(int));\nint top = 0, v;\npush(s, &top, 3, 1);\npush(s, &top, 3, 2);\npop(s, &top, &v);\npop(s, &top, &v);\nprintf("%d %d\\n", v, top);\nfree(s);'] },
   { d: 'h', t: 'Compress Runs', s: 'A sensor stream stores repeated values as (value, count) pairs.', task: 'Write int *runLength(const int *a, int n, int *outN): return a heap array of pairs [v0, c0, v1, c1, ...] and store its length in *outN.', ref: `
 int *runLength(const int *a, int n, int *outN) {
-    int *r = malloc((2 * n > 0 ? 2 * n : 1) * sizeof(int));
+    int size = 2 * n;
+    if (size < 1) size = 1;
+    int *r = malloc(size * sizeof(int));
     int k = 0;
     for (int i = 0; i < n; i++) {
         if (k > 0 && r[k - 2] == a[i]) r[k - 1]++;
@@ -963,7 +975,9 @@ char *interleave(const char *a, const char *b) {
 double *movingAvg3(const int *a, int n, int *outN) {
     int m = n - 2;
     if (m < 1) m = 0;
-    double *r = malloc((m > 0 ? m : 1) * sizeof(double));
+    int size = m;
+    if (size < 1) size = 1;
+    double *r = malloc(size * sizeof(double));
     for (int i = 0; i < m; i++) r[i] = (a[i] + a[i + 1] + a[i + 2]) / 3.0;
     *outN = m;
     return r;

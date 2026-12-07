@@ -1,0 +1,6 @@
+{
+  "framework": "vite",
+  "installCommand": "npm ci",
+  "buildCommand": "npm run check:bundle && npm run build",
+  "outputDirectory": "dist"
+}

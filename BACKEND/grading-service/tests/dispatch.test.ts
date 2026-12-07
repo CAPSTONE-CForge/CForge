@@ -157,3 +157,18 @@ describe('Hard activities: no AI service, one predefined hint on Hard Task 1', (
     for (const id of practice) expect((activityHints(ACT[id] as never)[0] ?? '').trim().length, id).toBeGreaterThan(0)
   })
 })
+
+describe('server visualization (Phase 7)', () => {
+  it('runs only the supplied C program with deterministic output and steps', () => {
+    const r = dispatch('/visualize', { request: { activityId: '1.1-E2', code: '#include <stdio.h>\nint main(void) { int x=2; printf("%d", x); return 0; }' }, events: [] })
+    expect(r.output).toBe('2')
+    expect(r.steps.length).toBeGreaterThan(0)
+    expect(r.errors).toEqual([])
+  })
+  it('refuses a locked or Hard activity and oversized code', () => {
+    const run = (activityId: string, code = 'int main(void) { return 0; }') => dispatch('/visualize', { request: { activityId, code }, events: [] })
+    expect(refused(() => run('3.1-E1')).status).toBe(403)
+    expect(refused(() => run('1.1-H2')).status).toBe(403)
+    expect(refused(() => run('1.1-E2', 'x'.repeat(20001))).status).toBe(422)
+  })
+})

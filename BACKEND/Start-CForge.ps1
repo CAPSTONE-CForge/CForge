@@ -160,7 +160,7 @@ $aiKey = $config.AiKey
 $aiModel = $config.AiModel
 
 $keys = @('CFORGE_GRADING_SECRET', 'CFORGE_JWT_SECRET', 'SUPABASE_DB_URL',
-    'SUPABASE_DB_USERNAME', 'SUPABASE_DB_PASSWORD', 'CFORGE_GRADING_URL', 'CFORGE_CORS_ORIGIN', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM', 'SMTP_AUTH', 'SMTP_STARTTLS', 'SMTP_SSL', 'CFORGE_FRONTEND_URL', 'CFORGE_AI_ENABLED', 'GEMINI_API_KEY', 'GEMINI_MODEL')
+    'SUPABASE_DB_USERNAME', 'SUPABASE_DB_PASSWORD', 'CFORGE_GRADING_URL', 'CFORGE_CORS_ORIGIN', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM', 'SMTP_AUTH', 'SMTP_STARTTLS', 'SMTP_SSL', 'CFORGE_FRONTEND_URL', 'CFORGE_AI_ENABLED', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'CFORGE_TTS_ENABLED', 'CFORGE_TTS_API_KEY', 'CFORGE_TTS_MODEL', 'CFORGE_SERVER_VISUALIZATION_ENABLED')
 $previous = @{}
 foreach ($key in $keys) { $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 
@@ -216,6 +216,10 @@ try {
         } finally {
             [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($aiPointer)
         }
+    }
+    # Optional staged features may be provided to this launcher through the parent process environment.
+    foreach ($featureKey in @('CFORGE_TTS_ENABLED', 'CFORGE_TTS_API_KEY', 'CFORGE_TTS_MODEL', 'CFORGE_SERVER_VISUALIZATION_ENABLED')) {
+        [Environment]::SetEnvironmentVariable($featureKey, $previous[$featureKey], 'Process')
     }
     Start-Process -FilePath 'cmd.exe' -ArgumentList '/k', 'mvn spring-boot:run' -WorkingDirectory $backend
     Write-Host 'Started two service windows. Wait for both startup messages before running Test-CForge.ps1.'

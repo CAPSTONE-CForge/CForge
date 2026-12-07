@@ -127,11 +127,17 @@ int main(void) {
 }
 
 int max2(int a, int b) {
-    return a > b ? a : b;
+    if (a > b) {
+        return a;
+    }
+    return b;
 }
 
 int min2(int a, int b) {
-    return a < b ? a : b;
+    if (a < b) {
+        return a;
+    }
+    return b;
 }`, ref: `
 #include <stdio.h>
 int max2(int a, int b);
@@ -142,10 +148,16 @@ int main(void) {
     return 0;
 }
 int max2(int a, int b) {
-    return a > b ? a : b;
+    if (a > b) {
+        return a;
+    }
+    return b;
 }
 int min2(int a, int b) {
-    return a < b ? a : b;
+    if (a < b) {
+        return a;
+    }
+    return b;
 }`, checks: [must('^\\s*int\\s+max2\\s*\\([^)]*\\)\\s*;', 'Missing prototype for max2.', 'M_NO_PROTOTYPE'), must('^\\s*int\\s+min2\\s*\\([^)]*\\)\\s*;', 'Missing prototype for min2.', 'M_NO_PROTOTYPE')] },
   { d: 'm', k: 'fix', t: 'Call Does Not Match the Prototype', s: 'A rectangle tool’s call passes the wrong number of arguments.', task: 'Fix the call in main (not the function) so it matches the prototype and prints the area of a 6 by 3 rectangle.', mode: 'program', starter: `#include <stdio.h>
 
@@ -535,12 +547,18 @@ int total3(int a, int b, int c) {
   { d: 'm', t: 'Clamp a Score', s: 'A game keeps scores between 0 and 100 using helpers.', task: 'Write clampScore using the given max2 and min2 so the result is between 0 and 100.', ref: `
 // @given
 int max2(int a, int b) {
-    return a > b ? a : b;
+    if (a > b) {
+        return a;
+    }
+    return b;
 }
 
 // @given
 int min2(int a, int b) {
-    return a < b ? a : b;
+    if (a < b) {
+        return a;
+    }
+    return b;
 }
 
 int clampScore(int s) {
@@ -969,7 +987,7 @@ double runningAvg(int x) {
     static int count = 0;
     sum += x;
     count++;
-    return (double)sum / count;
+    return 1.0 * sum / count;
 }`, tests: ['printf("%.2f\\n", runningAvg(10));', 'runningAvg(10);\nprintf("%.2f\\n", runningAvg(20));', 'runningAvg(1);\nrunningAvg(2);\nprintf("%.2f\\n", runningAvg(3));'] },
   { d: 'h', t: 'ID Generator', s: 'A registration system gives each student an ID starting at 1001.', task: 'Write int newId(void) that returns 1001, 1002, ... on successive calls.', ref: `
 int newId(void) {
@@ -1161,7 +1179,7 @@ void label(int c) {
 double average(int a[], int n) {
     int s = 0;
     for (int i = 0; i < n; i++) s += a[i];
-    return (double)s / n;
+    return 1.0 * s / n;
 }
 
 char letter(double avg) {
@@ -1453,12 +1471,12 @@ int tax(int income) {
   { d: 'm', k: 'fix', t: 'Off by One in the Loop', s: 'The average of an array is wrong.', task: 'Fix the loop so it adds all n elements.', starter: `double avg(int a[], int n) {
     int s = 0;
     for (int i = 1; i < n; i++) s += a[i];
-    return (double)s / n;
+    return 1.0 * s / n;
 }`, ref: `
 double avg(int a[], int n) {
     int s = 0;
     for (int i = 0; i < n; i++) s += a[i];
-    return (double)s / n;
+    return 1.0 * s / n;
 }`, tests: ['int a[] = {2, 4, 6};\nprintf("%.2f\\n", avg(a, 3));', 'int b[] = {10};\nprintf("%.2f\\n", avg(b, 1));', 'int c[] = {1, 2};\nprintf("%.2f\\n", avg(c, 2));'] },
   { d: 'h', k: 'fix', t: 'Grade Pipeline Bugs', s: 'A grading pipeline has two bugs: a lost return value and a wrong comparison.', task: 'Fix both functions so finalGrade returns the correct letter.', starter: `int curve(int score) {
     if (score > 100) return 100;

@@ -96,6 +96,7 @@ function serverSpeak(text: string, rate: number, activityId?: string, onDone?: (
     const url = typeof src === 'string' ? src : URL.createObjectURL(src)
     me.url = typeof src === 'string' ? undefined : url
     const a = new Audio(url)
+    a.playbackRate = rate
     me.audio = a
     a.onended = () => { if (player !== me) return; player = null; release(me); onDone?.() }
     a.onerror = () => fallback(new Error('audio'))
