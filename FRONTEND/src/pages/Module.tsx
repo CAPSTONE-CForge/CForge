@@ -1,10 +1,12 @@
 import { Mark } from '../components/icons'
-import { useState } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import type { Difficulty, ModuleId, ObjectiveId } from '../services/api/types'
 import { useApp } from '../state/store'
 import { activityAccess, atLeastApplying, isUnlocked, pickActivity, recommend, reinforcementPath, statusOf } from '../adaptive'
-import { DiffBadge, Link, Notice, Pill, Tabs, fmtTime } from '../components/primitives'
+import { DiffBadge, Link, Notice, Pill, Tabs, fmtTime, useRoute } from '../components/primitives'
 import { ActivityRow, EmptyState, LockNote, PageHeader, Panel, ProgressRing, STATUS_VAR, StatusPill } from '../components/ui'
+
+const Overview = lazy(() => import('./Overview'))
 
 const SKILL_TONE = { not_seen: 'slate', shown: 'sky', developed: 'emerald', weak: 'rose', reinforcing: 'amber' } as const
 const SKILL_LABEL = { not_seen: 'no evidence yet', shown: 'shown', developed: 'developed', weak: 'weak', reinforcing: 'reinforcing' } as const
@@ -13,6 +15,7 @@ export function ModulePage({ id }: { id: ModuleId }) {
   const model = useApp((s) => s.model)!
   const content = useApp((s) => s.content)!
   const catalog = useApp((s) => s.catalog)!
+  const route = useRoute()
   const m = catalog.modules.find((x) => x.id === id)
   if (!m) return <Notice tone="rose" title="Unknown module">That module does not exist. Pick one from the sidebar.</Notice>
   const objs = content.sequence.filter((o) => content.objectives[o].module === id)
@@ -21,6 +24,13 @@ export function ModulePage({ id }: { id: ModuleId }) {
   const rec = recommend(model, content)
   const nextHere = rec.objective && objs.includes(rec.objective) ? rec.objective : undefined
   const applying = objs.filter((o) => atLeastApplying(model, o)).length
+  // Start practice: the first open objective not yet demonstrated (else the first open one); with none open, the first
+  // objective's page, which says what it needs
+  const target = open.find((o) => statusOf(model, o) !== 'demonstrated') ?? open[0]
+  const start = target
+    ? { to: `/so/${target}`, label: 'Start practice', next: `Next: SO ${target}, ${content.objectives[target].title}` }
+    : { to: `/so/${objs[0]}`, label: 'See what this module needs', next: 'Nothing in this module is open yet. It opens after the skills it builds on.' }
+  const focus = /[?&]overview(=|&|$)/.test(route)
   const card = (o: ObjectiveId) => {
     const obj = catalog.objectives.find((x) => x.id === o)!
     const st = statusOf(model, o)
@@ -57,6 +67,7 @@ export function ModulePage({ id }: { id: ModuleId }) {
         <div><h2 className="text-sm font-semibold">Why it matters</h2><p className="mt-1 text-[15px] text-ink-muted">{m.why}</p></div>
         <div><h2 className="text-sm font-semibold">How it connects</h2><p className="mt-1 text-[15px] text-ink-muted">{m.next}</p></div>
       </section>
+      <Suspense fallback={<div className="cf-panel h-11" />}><Overview key={`${id}|${focus}`} module={id} focus={focus} start={start} /></Suspense>
       <section aria-label="Available now">
         <h2 className="mb-3 px-1 text-lg font-semibold">Available now <span className="text-base font-normal text-ink-muted">· {open.length} of {objs.length}</span></h2>
         {open.length ? <ul className="grid gap-4 md:grid-cols-2">{[...open].sort((x, y) => Number(y === nextHere) - Number(x === nextHere)).map(card)}</ul> : <div className="cf-panel"><EmptyState>Nothing in this module is open yet. Each objective below says which earlier skills it needs.</EmptyState></div>}
@@ -100,6 +111,7 @@ export function ObjectivePage({ so }: { so: ObjectiveId }) {
   const list = (content.byObjective[so] ?? []).filter((a) => a.difficulty === tab)
   const at = model.attempts.filter((a) => a.objective === so)
   const module = catalog.modules.find((m) => m.id === obj.module)!
+  const firstInModule = content.sequence.find((o) => content.objectives[o].module === obj.module) === so
   // where the student is, from real data: no work yet -> Explain; below Applying Independently -> Practice; then Apply; Demonstrated -> Assess
   const step = !at.length ? 0 : st === 'demonstrated' ? 6 : st === 'applying' ? 5 : 4
   return (
@@ -138,7 +150,7 @@ export function ObjectivePage({ so }: { so: ObjectiveId }) {
         </section>
       )}
 
-      <Panel title="About this objective">
+      <Panel title="About this objective" aside={firstInModule ? <Link to={`/module/${obj.module}?overview`} className="inline-flex min-h-[44px] items-center text-sm font-medium text-accent hover:underline" data-testid="read-overview">Read the overview<span className="sr-only">: {module.title}</span></Link> : undefined}>
         <div className="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
           <div className="space-y-2 p-5">
             <h3 className="font-semibold">What you will develop</h3>

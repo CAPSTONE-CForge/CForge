@@ -112,7 +112,8 @@ export default function LearningPathPage() {
           <div className="grid grid-cols-3 gap-x-10">
             {catalog.modules.map((m) => (
               <section key={m.id} aria-label={`Stage ${m.stage}: ${m.title}`}>
-                <h2 className="mb-2.5 px-1 text-lg font-semibold leading-tight"><span className="block text-sm font-normal text-ink-muted">Stage {m.stage}</span>{m.title}</h2>
+                <h2 className="px-1 text-lg font-semibold leading-tight"><span className="block text-sm font-normal text-ink-muted">Stage {m.stage}</span>{m.title}</h2>
+                <div className="mb-1 px-1"><Link to={`/module/${m.id}?overview`} className="inline-flex min-h-[44px] items-center text-sm font-medium text-accent hover:underline" data-testid={`read-overview-${m.id}`}>Read the overview<span className="sr-only">: {m.title}</span></Link></div>
                 <ol className="space-y-2">
                   {content.sequence.filter((x) => content.objectives[x].module === m.id).map((x) => {
                     const p = entry(x)
@@ -157,7 +158,7 @@ export default function LearningPathPage() {
       {/* list: the same objectives in order, with the full reason (used below 1024px, or by choice) */}
       <div className={view === 'list' ? 'space-y-8' : 'space-y-8 lg:hidden'}>
         {catalog.modules.map((m) => (
-          <Panel key={m.id} title={`Stage ${m.stage} · ${m.title}`}>
+          <Panel key={m.id} title={`Stage ${m.stage} · ${m.title}`} aside={<Link to={`/module/${m.id}?overview`} className="inline-flex min-h-[44px] items-center text-sm font-medium text-accent hover:underline" data-testid={`read-overview-${m.id}`}>Read the overview<span className="sr-only">: {m.title}</span></Link>}>
             <ol className="divide-y divide-line">
               {path.filter((p) => content.objectives[p.objective].module === m.id).map((p) => (
                 <li key={p.objective} data-testid={`path-${p.objective}`} className="space-y-1 px-5 py-3" style={{ boxShadow: `inset 4px 0 0 ${STATUS_VAR[p.status]}` }}>
