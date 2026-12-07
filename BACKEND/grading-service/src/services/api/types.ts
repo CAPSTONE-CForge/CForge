@@ -45,9 +45,13 @@ export type SessionDTO = { token: string; expiresAt: ISODate; student: StudentDT
 export type RegisterResult = { status: 'pending_verification' | 'verified'; email: string; session: SessionDTO }
 export type ResendResult = { status: 'ok' } | { status: 'rate_limited'; retryAfterSec: number }
 /** A6. `session` (when the server sends it) signs the student in on any device; without it the student signs in. */
-/** A10: the reset link's state. */
-/** A10. `session`: the server signs the student in with the new password (servers built before this return none). */
+/** A9. `requestId` (for known and unknown emails alike) lets the asking page notice the reset (A13), and lets the link
+ *  sign in this same browser (A10). Servers built before the hand-off send none. */
+export type ForgotResult = { status: 'ok'; requestId?: string } | { status: 'rate_limited'; retryAfterSec: number }
+/** A10. `session`: only for the browser that asked for the reset (it sent its request id); any other device gets none. */
 export type ResetResult = { status: 'ok'; session?: SessionDTO } | { status: 'invalid' | 'expired' }
+/** A13. `reset`: the password has been changed through a link (on any device) since this request. */
+export type ResetStatus = { status: 'pending' | 'reset' }
 
 /** A6. A verified link returns no session: opening it authenticates nobody (B6-12). */
 export type VerifyResult = { status: 'verified' | 'already_verified' | 'expired' | 'invalid' }
