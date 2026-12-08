@@ -46,15 +46,15 @@ export default function Overview({ module, focus, start }: { module: ModuleId; f
   const snap = run?.snapshots[step]
 
   return (
-    <section ref={ref} id="overview" className="cf-panel scroll-mt-20" aria-labelledby="overview-title" data-testid="overview">
+    <section ref={ref} id="overview" className="scroll-mt-20" aria-labelledby="overview-title" data-testid="overview">
       <h2 id="overview-title" className="text-lg font-semibold">
-        <button type="button" className="flex min-h-[56px] w-full items-center gap-3 rounded-[inherit] px-5 text-left hover:bg-sunken lg:px-8" aria-expanded={open} aria-controls="overview-body" onClick={toggle}>
+        <button type="button" className="-mx-2 flex min-h-[56px] w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 text-left hover:bg-sunken" aria-expanded={open} aria-controls="overview-body" onClick={toggle}>
           <Icon name="chevronRight" size={16} className={`shrink-0 text-ink-muted transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
           <span className="flex-1">Overview</span>
           <span className={META}>About 3 minutes</span>
         </button>
       </h2>
-      <div id="overview-body" hidden={!open} className="border-t border-line px-5 pb-8 pt-8 lg:px-8">
+      <div id="overview-body" hidden={!open} className="border-t border-line pb-8 pt-8">
 
         {/* the idea: the main paragraph, then key ideas as a plain list with a light rule */}
         <div className={`${ROW} gap-y-10`}>
