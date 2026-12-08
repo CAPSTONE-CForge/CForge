@@ -70,18 +70,16 @@ export default function Overview({ module, focus, start }: { module: ModuleId; f
         </div>
 
         {/* the sample: two equal panels with the same top and bottom edges; stacked below 1024px */}
-        <div className="mt-12 grid gap-6 lg:grid-cols-2">
-          <section className="flex min-w-0 flex-col overflow-clip rounded-lg border border-line" aria-labelledby="overview-sample">
+        <div className="mt-12 grid gap-6 lg:grid-cols-2 lg:items-start">
+          <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line" aria-labelledby="overview-sample">
             <div className={PANEL_HEAD}>
               <h3 id="overview-sample" className={H3}>Sample program</h3>
               <span className={META}>main.c, read-only</span>
               {snap && <span className={`${META} ml-auto`} data-testid="overview-line">Line {snap.line}</span>}
             </div>
-            {/* the activity page's dark editor, tall enough for every line; it stays in view while the run panel scrolls */}
-            <div className="cf-lab-code cf-overview-code dark flex-1 bg-canvas" role="region" aria-label="Sample program, main.c">
-              <div className="lg:sticky lg:top-20" data-testid="overview-code">
-                <Editor value={o.sample} readOnly focusable follow={false} wrap height="auto" hlLine={snap?.line} />
-              </div>
+            {/* the activity page's dark editor, as tall as the sample */}
+            <div className="cf-lab-code cf-overview-code dark bg-canvas" role="region" aria-label="Sample program, main.c" data-testid="overview-code">
+              <Editor value={o.sample} readOnly focusable follow={false} wrap height="auto" hlLine={snap?.line} />
             </div>
           </section>
           <section className="cf-lab cf-overview-run flex min-w-0 flex-col overflow-hidden rounded-lg border border-line" aria-labelledby="overview-run">
@@ -92,7 +90,7 @@ export default function Overview({ module, focus, start }: { module: ModuleId; f
             <div className="flex-1 space-y-4 p-4">
               <p className="max-w-[34rem] text-[15px] leading-[1.6] text-ink-muted"><Rich text={o.watch} /></p>
               {run ? (
-                <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} heap={false} callMarks
+                <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} heap={false} callMarks voiceAndSpeed={false}
                   render={({ controls, slider, narration, memory }) => (
                     // the activity page's order: memory first, the step controls under it, then the explanation
                     <>

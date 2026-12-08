@@ -112,27 +112,31 @@ test('phone width: no sideways scroll, 44px targets, dark and light; screenshots
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
         expect(overflow, `${m} ${w}px ${theme}: sideways scroll`).toBeLessThanOrEqual(0)
         for (const t of [toggle(page), overview(page).getByTestId('overview-start')]) expect((await t.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-        // the code never scrolls sideways (long comments wrap), and on desktop the two panels share their top and bottom edges
+        // the code never scrolls sideways (long comments wrap); the code card is as tall as its code; on desktop the two cards' tops line up
         const layout = await page.evaluate(() => {
           const sc = document.querySelector('[data-testid=overview] .cm-scroller')!
           const [a, b] = ['overview-sample', 'overview-run'].map((id) => document.getElementById(id)!.closest('section')!.getBoundingClientRect())
-          return { sideways: sc.scrollWidth - sc.clientWidth, top: Math.abs(a.top - b.top), bottom: Math.abs(a.bottom - b.bottom) }
+          const code = document.querySelector('[data-testid=overview-code]')!.getBoundingClientRect()
+          return { sideways: sc.scrollWidth - sc.clientWidth, top: Math.abs(a.top - b.top), under: a.bottom - code.bottom }
         })
         expect(layout.sideways, `${m} ${w}px: code scrolls sideways`).toBeLessThanOrEqual(0)
-        if (w === 1440) expect([layout.top, layout.bottom], `${m}: panel edges`).toEqual([0, 0])
+        expect(layout.under, `${m} ${w}px: space under the code`).toBeLessThanOrEqual(2)
+        if (w === 1440) expect(layout.top, `${m}: card tops`).toBe(0)
+        // no Voice button or speed on the overview
+        await expect(overview(page).getByRole('button', { name: 'Voiceover' })).toHaveCount(0)
+        await expect(overview(page).getByRole('combobox', { name: 'Playback speed' })).toHaveCount(0)
         // the five stepping buttons and Show why and how are 44px targets
         for (const name of ['First step', 'Previous step', 'Play', 'Next step', 'Last step', 'Show why and how']) {
           const box = (await overview(page).getByRole('button', { name, exact: true }).first().boundingBox())!
           expect(box.height, `${m} ${w}px: ${name}`).toBeGreaterThanOrEqual(44)
         }
         if (w === 1440) {
-          // with the step buttons, then the console, at the bottom of the screen, the current line is still on screen
-          for (const id of ['overview-playback', 'overview-console']) {
-            await overview(page).getByTestId(id).evaluate((e) => e.scrollIntoView({ block: 'end' }))
-            const cur = (await overview(page).locator('.cf-line-hl').boundingBox())!
-            expect(cur.y, `${m} ${id}: current line in view`).toBeGreaterThanOrEqual(64)
-            expect(cur.y + cur.height, `${m} ${id}: current line in view`).toBeLessThanOrEqual(h)
-          }
+          // the code scrolls with the page: it does not follow the run panel
+          const code = overview(page).getByTestId('overview-code')
+          await code.scrollIntoViewIfNeeded()
+          const before = (await code.boundingBox())!.y
+          await page.mouse.wheel(0, 300)
+          await expect.poll(async () => Math.round(before - (await code.boundingBox())!.y)).toBe(300)
         }
         if (process.env.SHOTS) {
           await page.waitForTimeout(400)

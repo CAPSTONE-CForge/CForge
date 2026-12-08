@@ -362,7 +362,7 @@ function IconButton({ label, icon, onClick, disabled }: { label: string; icon: I
  *  steps viewed and playback are counted (defaults to the activity; laboratories pass their own, D29). `narration`: the
  *  voice-over reads the detailed explanation (Easy, laboratories) or the short one (Medium, D8); the written explanation
  *  on screen is always the detailed one. */
-export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render, activityId, statsKey, narration = 'detailed', callMarks }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode; activityId?: string; statsKey?: string; narration?: 'detailed' | 'short'; callMarks?: boolean }) {
+export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render, activityId, statsKey, narration = 'detailed', callMarks, voiceAndSpeed = true }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode; activityId?: string; statsKey?: string; narration?: 'detailed' | 'short'; callMarks?: boolean; /** false: no Voice button, speed or voice rate, and nothing is spoken (playback at the default speed) */ voiceAndSpeed?: boolean }) {
   const stats = statsKey ?? activityId
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(1)
@@ -370,7 +370,7 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
   /** Workspace: the why and how of each step are shown on request (the voice-over always reads all four parts). */
   const [whyHow, setWhyHow] = useState(false)
   const voiceSetting = useApp((s) => s.settings.voice)
-  const voice = voiceAllowed && voiceSetting.enabled
+  const voice = voiceAllowed && voiceAndSpeed && voiceSetting.enabled
   const rate = voiceSetting.rate
   const last = snaps.length - 1
   const cur = Math.min(step, last)
@@ -505,8 +505,8 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
       <IconButton label="Next step" icon="next" onClick={() => setStep(Math.min(snaps.length - 1, step + 1))} />
       <IconButton label="Last step" icon="last" onClick={() => setStep(snaps.length - 1)} />
       <IconButton label="Replay" icon="replay" onClick={replay} />
-      {speedSel}
-      {voiceBtn}
+      {voiceAndSpeed && speedSel}
+      {voiceAndSpeed && voiceBtn}
       {rateSel}
       {stepCount}
     </div>
