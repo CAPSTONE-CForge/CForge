@@ -18,7 +18,9 @@ function Rich({ text }: { text: string }) {
 /** One heading size for every section: clearly above the 16px body, more space above than below. */
 const H3 = 'text-xl font-semibold leading-tight'
 /** One small-label style (12px, muted ink: at least 6.4:1 on every surface in both themes). */
-const META = 'text-xs font-medium leading-snug text-ink-muted'
+const META = 'text-[13px] font-medium leading-snug text-ink-muted'
+/** One two-column grid for every row, so the right-hand sections all start at the same x. */
+const ROW = 'grid gap-x-12 lg:grid-cols-2'
 /** Panel headers: the code panel and the Watch it run panel share this, so their tops line up. */
 const PANEL_HEAD = 'flex min-h-[60px] flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-4 py-2'
 
@@ -38,6 +40,7 @@ export default function Overview({ module, focus, start }: { module: ModuleId; f
   useEffect(() => { if (focus) requestAnimationFrame(() => ref.current?.scrollIntoView({ block: 'start' })) }, [focus])
 
   const [run, setRun] = useState<RunResult>()
+  const runRef = useRef<HTMLElement>(null)
   const [step, setStep] = useState(0)
   useStepKeys(open && !!run?.snapshots.length, run?.snapshots.length ?? 0, setStep)
   const snap = run?.snapshots[step]
@@ -54,7 +57,7 @@ export default function Overview({ module, focus, start }: { module: ModuleId; f
       <div id="overview-body" hidden={!open} className="border-t border-line px-5 pb-8 pt-8 lg:px-8">
 
         {/* the idea: the main paragraph, then key ideas as a plain list with a light rule */}
-        <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,34rem)_minmax(0,34rem)]">
+        <div className={`${ROW} gap-y-10`}>
           <div>
             <h3 className={H3}>What it is</h3>
             <p className="mt-3 max-w-[34rem] text-base leading-[1.6]"><Rich text={o.what} /></p>
@@ -63,14 +66,14 @@ export default function Overview({ module, focus, start }: { module: ModuleId; f
           </div>
           <div>
             <h3 className={H3}>Key ideas</h3>
-            <ul className="cf-overview-tint mt-3 max-w-[34rem] space-y-3 px-5 py-4">
+            <ul className="cf-overview-tint mt-3 space-y-3 px-5 py-4">
               {o.keyIdeas.map((k) => <li key={k} className="text-[15px] leading-[1.6]"><Rich text={k} /></li>)}
             </ul>
           </div>
         </div>
 
         {/* before you practise: rows with thin dividers, no boxes */}
-        <div className="mt-12 grid gap-x-12 gap-y-10 lg:grid-cols-2">
+        <div className={`mt-12 ${ROW} gap-y-10`}>
           <div>
             <h3 className={H3}>Common mistakes</h3>
             <ul className="mt-3 divide-y divide-line border-y border-line">
@@ -96,7 +99,7 @@ export default function Overview({ module, focus, start }: { module: ModuleId; f
         </div>
 
         {/* the sample, last before Start practice: two panels with their tops aligned; stacked below 1024px */}
-        <div className="mt-12 grid gap-6 lg:grid-cols-2 lg:items-start">
+        <div className={`mt-12 ${ROW} gap-y-6`}>
           <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line" aria-labelledby="overview-sample">
             <div className={PANEL_HEAD}>
               <h3 id="overview-sample" className={H3}>Sample program</h3>
@@ -104,14 +107,15 @@ export default function Overview({ module, focus, start }: { module: ModuleId; f
               {snap && <span className={`${META} ml-auto`} data-testid="overview-line">Line {snap.line}</span>}
             </div>
             {/* the activity page's dark editor, as tall as the sample */}
-            <div className="cf-lab-code cf-overview-code dark bg-canvas" role="region" aria-label="Sample program, main.c" data-testid="overview-code">
+            <div className="cf-lab-code cf-overview-code dark flex-1 bg-canvas" role="region" aria-label="Sample program, main.c" data-testid="overview-code">
               <Editor value={o.sample} readOnly focusable follow={false} wrap height="auto" hlLine={snap?.line} />
             </div>
           </section>
-          <section className="cf-lab cf-overview-run flex min-w-0 flex-col overflow-hidden rounded-lg border border-line" aria-labelledby="overview-run">
+          <section ref={runRef} className="cf-lab cf-overview-run flex min-w-0 flex-col overflow-hidden rounded-lg border border-line" aria-labelledby="overview-run">
             <div className={PANEL_HEAD}>
               <h3 id="overview-run" className={H3}>Watch it run</h3>
-              <button type="button" className={`btn ${run ? 'btn-outline' : 'btn-primary'} ml-auto min-h-[44px]`} onClick={() => { setRun(runC(o.sample)); setStep(0) }}>Step through the sample</button>
+              {/* once stepping has started the step controls take over; focus moves to Next step so it is not lost */}
+              {!run && <button type="button" className="btn btn-primary ml-auto min-h-[44px]" onClick={() => { setRun(runC(o.sample)); setStep(0); requestAnimationFrame(() => runRef.current?.querySelector<HTMLButtonElement>('[aria-label="Next step"]')?.focus()) }}>Step through the sample</button>}
             </div>
             <div className="flex-1 space-y-4 p-4">
               <p className="max-w-[34rem] text-[15px] leading-[1.6] text-ink-muted"><Rich text={o.watch} /></p>

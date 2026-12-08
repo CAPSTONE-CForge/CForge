@@ -50,6 +50,9 @@ test('Watch it run steps the sample through the memory view, read-only', async (
   await registerNewStudent(page)
   await page.goto('/#/module/params')
   await overview(page).getByRole('button', { name: 'Step through the sample' }).click()
+  // once stepping starts the button goes away and focus moves to Next step
+  await expect(overview(page).getByRole('button', { name: 'Step through the sample' })).toHaveCount(0)
+  await expect(overview(page).getByRole('button', { name: 'Next step' }).first()).toBeFocused()
   const count = overview(page).getByTestId('step-count')
   await expect(count).toHaveText('Step 1 of 11')
   await expect(overview(page).getByTestId('overview-line')).toHaveText('Line 15')
@@ -112,21 +115,21 @@ test('phone width: no sideways scroll, 44px targets, dark and light; screenshots
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
         expect(overflow, `${m} ${w}px ${theme}: sideways scroll`).toBeLessThanOrEqual(0)
         for (const t of [toggle(page), overview(page).getByTestId('overview-start')]) expect((await t.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-        // the code never scrolls sideways (long comments wrap); the code card is as tall as its code; on desktop the two cards' tops line up
+        // the code never scrolls sideways (long comments wrap); the dark editor fills the code card; on desktop the two cards share their edges
         const layout = await page.evaluate(() => {
           const sc = document.querySelector('[data-testid=overview] .cm-scroller')!
           const [a, b] = ['overview-sample', 'overview-run'].map((id) => document.getElementById(id)!.closest('section')!.getBoundingClientRect())
           const code = document.querySelector('[data-testid=overview-code]')!.getBoundingClientRect()
-          return { sideways: sc.scrollWidth - sc.clientWidth, top: Math.abs(a.top - b.top), under: a.bottom - code.bottom }
+          return { sideways: sc.scrollWidth - sc.clientWidth, top: Math.abs(a.top - b.top), bottom: Math.abs(a.bottom - b.bottom), under: a.bottom - code.bottom }
         })
         expect(layout.sideways, `${m} ${w}px: code scrolls sideways`).toBeLessThanOrEqual(0)
-        expect(layout.under, `${m} ${w}px: space under the code`).toBeLessThanOrEqual(2)
-        if (w === 1440) expect(layout.top, `${m}: card tops`).toBe(0)
+        expect(layout.under, `${m} ${w}px: the dark editor fills the code card`).toBeLessThanOrEqual(2)
+        if (w === 1440) expect([layout.top, layout.bottom], `${m}: card tops and bottoms`).toEqual([0, 0])
         // no Voice button or speed on the overview
         await expect(overview(page).getByRole('button', { name: 'Voiceover' })).toHaveCount(0)
         await expect(overview(page).getByRole('combobox', { name: 'Playback speed' })).toHaveCount(0)
         // the five stepping buttons and Show why and how are 44px targets
-        for (const name of ['First step', 'Previous step', 'Play', 'Next step', 'Last step', 'Show why and how']) {
+        for (const name of ['First step', 'Previous step', 'Play', 'Next step', 'Last step', 'Replay', 'Show why and how']) {
           const box = (await overview(page).getByRole('button', { name, exact: true }).first().boundingBox())!
           expect(box.height, `${m} ${w}px: ${name}`).toBeGreaterThanOrEqual(44)
         }
