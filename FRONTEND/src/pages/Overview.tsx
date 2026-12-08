@@ -69,7 +69,33 @@ export default function Overview({ module, focus, start }: { module: ModuleId; f
           </div>
         </div>
 
-        {/* the sample: two equal panels with the same top and bottom edges; stacked below 1024px */}
+        {/* before you practise: rows with thin dividers, no boxes */}
+        <div className="mt-12 grid gap-x-12 gap-y-10 lg:grid-cols-2">
+          <div>
+            <h3 className={H3}>Common mistakes</h3>
+            <ul className="mt-3 divide-y divide-line border-y border-line">
+              {o.mistakes.map((m) => (
+                <li key={m.mistake} className="space-y-1.5 py-3 text-[15px] leading-[1.6]">
+                  <p className="flex gap-2.5"><Icon name="close" size={14} className="mt-[0.3em] shrink-0 text-error" /><span><span className="sr-only">Mistake: </span><Rich text={m.mistake} /></span></p>
+                  <p className="flex gap-2.5 text-ink-muted"><Icon name="check" size={14} className="mt-[0.3em] shrink-0 text-ok" /><span><b className="font-medium text-ink">Instead:</b> <Rich text={m.instead} /></span></p>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h3 className={H3}>Key terms</h3>
+            <dl className="mt-3 divide-y divide-line border-y border-line">
+              {o.terms.map((t) => (
+                <div key={t.term} className="grid gap-x-6 gap-y-0.5 py-3 text-[15px] leading-[1.6] sm:grid-cols-[30%_minmax(0,1fr)]">
+                  <dt className="font-semibold"><Rich text={t.term} /></dt>
+                  <dd className="text-ink-muted"><Rich text={t.meaning.charAt(0).toUpperCase() + t.meaning.slice(1)} /></dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+
+        {/* the sample, last before Start practice: two panels with their tops aligned; stacked below 1024px */}
         <div className="mt-12 grid gap-6 lg:grid-cols-2 lg:items-start">
           <section className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line" aria-labelledby="overview-sample">
             <div className={PANEL_HEAD}>
@@ -108,32 +134,6 @@ export default function Overview({ module, focus, start }: { module: ModuleId; f
               )}
             </div>
           </section>
-        </div>
-
-        {/* before you practise: rows with thin dividers, no boxes */}
-        <div className="mt-12 grid gap-x-12 gap-y-10 lg:grid-cols-2">
-          <div>
-            <h3 className={H3}>Common mistakes</h3>
-            <ul className="mt-3 divide-y divide-line border-y border-line">
-              {o.mistakes.map((m) => (
-                <li key={m.mistake} className="space-y-1.5 py-3 text-[15px] leading-[1.6]">
-                  <p className="flex gap-2.5"><Icon name="close" size={14} className="mt-[0.3em] shrink-0 text-error" /><span><span className="sr-only">Mistake: </span><Rich text={m.mistake} /></span></p>
-                  <p className="flex gap-2.5 text-ink-muted"><Icon name="check" size={14} className="mt-[0.3em] shrink-0 text-ok" /><span><b className="font-medium text-ink">Instead:</b> <Rich text={m.instead} /></span></p>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <h3 className={H3}>Key terms</h3>
-            <dl className="mt-3 divide-y divide-line border-y border-line">
-              {o.terms.map((t) => (
-                <div key={t.term} className="grid gap-x-6 gap-y-0.5 py-3 text-[15px] leading-[1.6] sm:grid-cols-[30%_minmax(0,1fr)]">
-                  <dt className="font-semibold"><Rich text={t.term} /></dt>
-                  <dd className="text-ink-muted"><Rich text={t.meaning.charAt(0).toUpperCase() + t.meaning.slice(1)} /></dd>
-                </div>
-              ))}
-            </dl>
-          </div>
         </div>
 
         <div className="mt-12 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line pt-6">
