@@ -120,11 +120,14 @@ test('phone width: no sideways scroll, 44px targets, dark and light; screenshots
           const sc = document.querySelector('[data-testid=overview] .cm-scroller')!
           const [a, b] = ['overview-sample', 'overview-run'].map((id) => document.getElementById(id)!.closest('section')!.getBoundingClientRect())
           const code = document.querySelector('[data-testid=overview-code]')!.getBoundingClientRect()
-          return { sideways: sc.scrollWidth - sc.clientWidth, top: Math.abs(a.top - b.top), bottom: Math.abs(a.bottom - b.bottom), under: a.bottom - code.bottom }
+          const card = (id: string) => document.getElementById(id)!.closest('section')!.getBoundingClientRect()
+          const rows = [['overview-what', 'overview-ideas'], ['overview-mistakes', 'overview-terms'], ['overview-sample', 'overview-run']].map(([l, r]) => [card(l), card(r)])
+          return { sideways: sc.scrollWidth - sc.clientWidth, edges: rows.map(([l, r]) => Math.round(Math.abs(l.top - r.top) + Math.abs(l.bottom - r.bottom))), lefts: [...new Set(rows.map(([l]) => Math.round(l.left)))].length, rights: [...new Set(rows.map(([, r]) => Math.round(r.right)))].length, under: a.bottom - code.bottom }
         })
         expect(layout.sideways, `${m} ${w}px: code scrolls sideways`).toBeLessThanOrEqual(0)
         expect(layout.under, `${m} ${w}px: the dark editor fills the code card`).toBeLessThanOrEqual(2)
-        if (w === 1440) expect([layout.top, layout.bottom], `${m}: card tops and bottoms`).toEqual([0, 0])
+        // every row: both cards share their top and bottom edges, and the rows share their outer edges
+        if (w === 1440) expect([layout.edges, layout.lefts, layout.rights], `${m}: card edges`).toEqual([[0, 0, 0], 1, 1])
         // no Voice button or speed on the overview
         await expect(overview(page).getByRole('button', { name: 'Voiceover' })).toHaveCount(0)
         await expect(overview(page).getByRole('combobox', { name: 'Playback speed' })).toHaveCount(0)

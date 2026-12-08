@@ -140,8 +140,6 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font-san
 .cf-overview-code .cm-gutters { border-right: 1px solid var(--line) !important; }
 .cf-overview-code .cm-lineNumbers .cm-gutterElement { padding: 0 12px 0 16px; }
 .cf-overview-code .cm-lineWrapping .cm-line { padding: 0 16px 0 calc(14px + 4ch); text-indent: -4ch; }
-/* the overview's light tint: key ideas and the step explanation */
-.cf-overview-tint { background: color-mix(in srgb, var(--ink) 4%, transparent); border-left: 2px solid var(--line-strong); border-radius: 0 6px 6px 0; }
 /* Watch it run in the overview: the five stepping buttons at 44px, replay, speed and voice as a second group */
 .cf-overview-run :is([aria-label="First step"], [aria-label="Previous step"], [aria-label="Play"], [aria-label="Pause"], [aria-label="Next step"], [aria-label="Last step"], [aria-label="Replay"]) { width: 44px; min-height: 44px; }
 .cf-overview-run :is([aria-label="Play"], [aria-label="Pause"]) { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
