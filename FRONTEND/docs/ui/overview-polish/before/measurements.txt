@@ -1,0 +1,15 @@
+functions 1920: {"pageOverflow":0,"overviewWidth":1152,"codeSideways":100,"codeVertical":0,"codeFont":"14px","paraChars":86}
+functions 1440: {"pageOverflow":0,"overviewWidth":1152,"codeSideways":100,"codeVertical":0,"codeFont":"14px","paraChars":86}
+functions 1280: {"pageOverflow":0,"overviewWidth":992,"codeSideways":189,"codeVertical":0,"codeFont":"14px","paraChars":68}
+functions 390: {"pageOverflow":0,"overviewWidth":358,"codeSideways":383,"codeVertical":0,"codeFont":"14px","paraChars":42}
+pointers 1920: {"pageOverflow":0,"overviewWidth":1152,"codeSideways":3,"codeVertical":0,"codeFont":"14px","paraChars":86}
+pointers 1440: {"pageOverflow":0,"overviewWidth":1152,"codeSideways":3,"codeVertical":0,"codeFont":"14px","paraChars":86}
+pointers 1280: {"pageOverflow":0,"overviewWidth":992,"codeSideways":92,"codeVertical":0,"codeFont":"14px","paraChars":68}
+pointers 390: {"pageOverflow":0,"overviewWidth":358,"codeSideways":286,"codeVertical":0,"codeFont":"14px","paraChars":42}
+params 1920: {"pageOverflow":0,"overviewWidth":1152,"codeSideways":16,"codeVertical":0,"codeFont":"14px","paraChars":86}
+params 1920 running: sample column 498-914, run column 498-1233
+params 1440: {"pageOverflow":0,"overviewWidth":1152,"codeSideways":16,"codeVertical":0,"codeFont":"14px","paraChars":86}
+params 1440 running: sample column 498-914, run column 498-1233
+params 1280: {"pageOverflow":0,"overviewWidth":992,"codeSideways":105,"codeVertical":0,"codeFont":"14px","paraChars":68}
+params 1280 running: sample column 88-504, run column 88-823
+params 390: {"pageOverflow":0,"overviewWidth":358,"codeSideways":299,"codeVertical":0,"codeFont":"14px","paraChars":42}

@@ -52,7 +52,7 @@ test('Watch it run steps the sample through the memory view, read-only', async (
   await overview(page).getByRole('button', { name: 'Step through the sample' }).click()
   const count = overview(page).getByTestId('step-count')
   await expect(count).toHaveText('Step 1 of 11')
-  await expect(overview(page).getByTestId('overview-line')).toHaveText('Line 11')
+  await expect(overview(page).getByTestId('overview-line')).toHaveText('Line 15')
   const said = overview(page).getByTestId('step-explanation')
   await overview(page).getByRole('button', { name: 'Next step' }).first().click()
   await expect(count).toHaveText('Step 2 of 11')
@@ -112,6 +112,28 @@ test('phone width: no sideways scroll, 44px targets, dark and light; screenshots
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
         expect(overflow, `${m} ${w}px ${theme}: sideways scroll`).toBeLessThanOrEqual(0)
         for (const t of [toggle(page), overview(page).getByTestId('overview-start')]) expect((await t.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+        // the code never scrolls sideways (long comments wrap), and on desktop the two panels share their top and bottom edges
+        const layout = await page.evaluate(() => {
+          const sc = document.querySelector('[data-testid=overview] .cm-scroller')!
+          const [a, b] = ['overview-sample', 'overview-run'].map((id) => document.getElementById(id)!.closest('section')!.getBoundingClientRect())
+          return { sideways: sc.scrollWidth - sc.clientWidth, top: Math.abs(a.top - b.top), bottom: Math.abs(a.bottom - b.bottom) }
+        })
+        expect(layout.sideways, `${m} ${w}px: code scrolls sideways`).toBeLessThanOrEqual(0)
+        if (w === 1440) expect([layout.top, layout.bottom], `${m}: panel edges`).toEqual([0, 0])
+        // the five stepping buttons and Show why and how are 44px targets
+        for (const name of ['First step', 'Previous step', 'Play', 'Next step', 'Last step', 'Show why and how']) {
+          const box = (await overview(page).getByRole('button', { name, exact: true }).first().boundingBox())!
+          expect(box.height, `${m} ${w}px: ${name}`).toBeGreaterThanOrEqual(44)
+        }
+        if (w === 1440) {
+          // with the step buttons, then the console, at the bottom of the screen, the current line is still on screen
+          for (const id of ['overview-playback', 'overview-console']) {
+            await overview(page).getByTestId(id).evaluate((e) => e.scrollIntoView({ block: 'end' }))
+            const cur = (await overview(page).locator('.cf-line-hl').boundingBox())!
+            expect(cur.y, `${m} ${id}: current line in view`).toBeGreaterThanOrEqual(64)
+            expect(cur.y + cur.height, `${m} ${id}: current line in view`).toBeLessThanOrEqual(h)
+          }
+        }
         if (process.env.SHOTS) {
           await page.waitForTimeout(400)
           await overview(page).screenshot({ path: `${dir}/${m}-${w}-${theme}.png`, animations: 'disabled', style: 'body > div header.sticky { visibility: hidden }' })

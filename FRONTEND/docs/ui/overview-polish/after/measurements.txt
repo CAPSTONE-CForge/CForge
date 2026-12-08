@@ -1,0 +1,15 @@
+functions 1920: {"pageOverflow":0,"overviewWidth":1312,"codeSideways":0,"codeVertical":0,"codeFont":"14px"}
+functions 1440: {"pageOverflow":0,"overviewWidth":1152,"codeSideways":0,"codeVertical":0,"codeFont":"14px"}
+functions 1280: {"pageOverflow":0,"overviewWidth":992,"codeSideways":0,"codeVertical":0,"codeFont":"14px"}
+functions 390: {"pageOverflow":0,"overviewWidth":358,"codeSideways":0,"codeVertical":0,"codeFont":"14px"}
+pointers 1920: {"pageOverflow":0,"overviewWidth":1312,"codeSideways":0,"codeVertical":0,"codeFont":"14px"}
+pointers 1440: {"pageOverflow":0,"overviewWidth":1152,"codeSideways":0,"codeVertical":0,"codeFont":"14px"}
+pointers 1280: {"pageOverflow":0,"overviewWidth":992,"codeSideways":0,"codeVertical":0,"codeFont":"14px"}
+pointers 390: {"pageOverflow":0,"overviewWidth":358,"codeSideways":0,"codeVertical":0,"codeFont":"14px"}
+params 1920: {"pageOverflow":0,"overviewWidth":1312,"codeSideways":0,"codeVertical":0,"codeFont":"14px"}
+params 1920 running: sample panel 440-1242, run panel 440-1242
+params 1440: {"pageOverflow":0,"overviewWidth":1152,"codeSideways":0,"codeVertical":0,"codeFont":"14px"}
+params 1440 running: sample panel 260-1088, run panel 260-1088
+params 1280: {"pageOverflow":0,"overviewWidth":992,"codeSideways":0,"codeVertical":0,"codeFont":"14px"}
+params 1280 running: sample panel 82-921, run panel 82-921
+params 390: {"pageOverflow":0,"overviewWidth":358,"codeSideways":0,"codeVertical":0,"codeFont":"14px"}

@@ -33,16 +33,21 @@ export const OVERVIEWS: Record<ModuleId, TopicOverview> = {
     ],
     sample: String.raw`#include <stdio.h>
 
-int twice(int n);              /* prototype: tells the compiler twice exists */
+/* prototype: tells the compiler twice exists */
+int twice(int n);
 
 int main(void) {
-    int result = twice(4);     /* call: sends 4 into twice */
-    printf("%d\n", result);    /* prints 8 */
+    /* call: sends 4 into twice */
+    int result = twice(4);
+    /* prints 8 */
+    printf("%d\n", result);
     return 0;
 }
 
-int twice(int n) {             /* definition: the function's body */
-    return n * 2;              /* sends the answer back to main */
+/* definition: the function's body */
+int twice(int n) {
+    /* sends the answer back to main */
+    return n * 2;
 }`,
     prints: '8\n',
     watch: 'A frame for `twice` appears when `main` calls it and holds `n = 4`. It disappears when `twice` returns 8, and `result` becomes 8.',
@@ -73,9 +78,12 @@ int twice(int n) {             /* definition: the function's body */
 
 int main(void) {
     int x = 5;
-    int *p = &x;               /* p holds the address of x */
-    *p = 9;                    /* follow p to x and store 9 there */
-    printf("%d\n", x);         /* prints 9 */
+    /* p holds the address of x */
+    int *p = &x;
+    /* follow p to x and store 9 there */
+    *p = 9;
+    /* prints 9 */
+    printf("%d\n", x);
     return 0;
 }`,
     prints: '9\n',
@@ -103,19 +111,26 @@ int main(void) {
     ],
     sample: String.raw`#include <stdio.h>
 
-void addOneCopy(int n) {       /* gets a copy of the value */
-    n = n + 1;                 /* changes only the copy */
+/* gets a copy of the value */
+void addOneCopy(int n) {
+    /* changes only the copy */
+    n = n + 1;
 }
 
-void addOneAddress(int *n) {   /* gets the address of the variable */
-    *n = *n + 1;               /* changes the original */
+/* gets the address of the variable */
+void addOneAddress(int *n) {
+    /* changes the original */
+    *n = *n + 1;
 }
 
 int main(void) {
     int a = 5, b = 5;
-    addOneCopy(a);             /* a stays 5 */
-    addOneAddress(&b);         /* b becomes 6 */
-    printf("%d %d\n", a, b);   /* prints 5 6 */
+    /* a stays 5 */
+    addOneCopy(a);
+    /* b becomes 6 */
+    addOneAddress(&b);
+    /* prints 5 6 */
+    printf("%d %d\n", a, b);
     return 0;
 }`,
     prints: '5 6\n',

@@ -28,8 +28,8 @@ export function ModulePage({ id }: { id: ModuleId }) {
   // objective's page, which says what it needs
   const target = open.find((o) => statusOf(model, o) !== 'demonstrated') ?? open[0]
   const start = target
-    ? { to: `/so/${target}`, label: 'Start practice', next: `Next: SO ${target}, ${content.objectives[target].title}` }
-    : { to: `/so/${objs[0]}`, label: 'See what this module needs', next: 'Nothing in this module is open yet. It opens after the skills it builds on.' }
+    ? { to: `/so/${target}`, label: 'Start practice', upNext: `SO ${target} · ${content.objectives[target].title}` }
+    : { to: `/so/${objs[0]}`, label: 'See what this module needs', note: 'Nothing in this module is open yet. It opens after the skills it builds on.' }
   const focus = /[?&]overview(=|&|$)/.test(route)
   const card = (o: ObjectiveId) => {
     const obj = catalog.objectives.find((x) => x.id === o)!

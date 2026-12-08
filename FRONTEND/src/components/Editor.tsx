@@ -62,7 +62,7 @@ const lineField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 })
 
-export default function Editor({ value, onChange, readOnly, hlLine, errLine, jump, height = '100%', focusable, follow = true }: { value: string; onChange?: (v: string) => void; readOnly?: boolean; /** ignored: the theme follows the CSS variables */ dark?: boolean; hlLine?: number; errLine?: number; /** scroll to this line; a new object scrolls again */ jump?: { line: number }; height?: string; /** a read-only view that can still be reached with Tab and scrolled by keyboard */ focusable?: boolean; /** scroll to the highlighted line */ follow?: boolean }) {
+export default function Editor({ value, onChange, readOnly, hlLine, errLine, jump, height = '100%', focusable, follow = true, wrap = false }: { value: string; onChange?: (v: string) => void; readOnly?: boolean; /** ignored: the theme follows the CSS variables */ dark?: boolean; hlLine?: number; errLine?: number; /** scroll to this line; a new object scrolls again */ jump?: { line: number }; height?: string; /** a read-only view that can still be reached with Tab and scrolled by keyboard */ focusable?: boolean; /** scroll to the highlighted line */ follow?: boolean; /** wrap long lines instead of scrolling sideways (off by default) */ wrap?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const cb = useRef(onChange)
@@ -87,6 +87,7 @@ export default function Editor({ value, onChange, readOnly, hlLine, errLine, jum
           EditorView.updateListener.of((u) => { if (u.docChanged) cb.current?.(u.state.doc.toString()) }),
           syntaxHighlighting(highlight),
           EditorView.theme({ '&': { height } }),
+          ...(wrap ? [EditorView.lineWrapping] : []),
         ],
       }),
     })

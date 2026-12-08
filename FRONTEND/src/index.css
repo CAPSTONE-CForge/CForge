@@ -134,3 +134,18 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font-san
 .cf-lab-code .cm-editor { background: var(--canvas); font-size: 14px; }
 .cf-lab-code .cm-gutters { background: var(--surface) !important; }
 .cf-lab-code .cm-foldGutter { display: none !important; } /* folding would hide the line being executed */
+/* the overview's sample: a padded gutter with a divider; a line too long for a phone wraps with a hanging indent */
+.cf-overview-code .cm-scroller { line-height: 1.65; }
+.cf-overview-code .cm-content { padding: 12px 0; }
+.cf-overview-code .cm-gutters { border-right: 1px solid var(--line) !important; }
+.cf-overview-code .cm-lineNumbers .cm-gutterElement { padding: 0 12px 0 16px; }
+.cf-overview-code .cm-lineWrapping .cm-line { padding: 0 16px 0 calc(14px + 4ch); text-indent: -4ch; }
+/* the overview's light tint: key ideas and the step explanation */
+.cf-overview-tint { background: color-mix(in srgb, var(--ink) 4%, transparent); border-left: 2px solid var(--line-strong); border-radius: 0 6px 6px 0; }
+/* Watch it run in the overview: the five stepping buttons at 44px, replay, speed and voice as a second group */
+.cf-overview-run :is([aria-label="First step"], [aria-label="Previous step"], [aria-label="Play"], [aria-label="Pause"], [aria-label="Next step"], [aria-label="Last step"]) { width: 44px; min-height: 44px; }
+.cf-overview-run [aria-label="Replay"] { margin-left: 12px; }
+.cf-overview-run.cf-lab .cf-notice { background: color-mix(in srgb, var(--ink) 4%, transparent); border-left: 2px solid var(--line-strong); border-radius: 0 6px 6px 0; padding: 12px 16px; }
+.cf-overview-run.cf-lab .cf-notice dl + button { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; color: var(--accent); text-decoration: none; }
+.cf-overview-run.cf-lab .cf-notice dl + button:hover { text-decoration: underline; }
+.cf-overview-run .text-ink-faint { color: var(--ink-muted); }
