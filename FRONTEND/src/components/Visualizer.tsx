@@ -7,11 +7,12 @@ import { hex } from '../engine/c/interpreter'
 import { saveSettings, useApp } from '../state/store'
 import { Icon, type IconName } from './icons'
 import { Tip } from './primitives'
-import { pauseSpeech, resumeSpeech, speak, stopSpeech } from './speech'
+import { pauseSpeech, resumeSpeech, speak, stopSpeech, speechProgress } from './speech'
 import { notePlayback, noteRun, noteStep } from '../state/visitStats'
 
 /** The longest a narration may take before playback moves on anyway (some browsers never report the end). */
-const narrationLimitMs = (text: string, rate: number) => 4000 + (text.length * 110) / Math.max(rate, 0.1)
+const SPEECH_STALL_LIMIT_MS = 60_000
+const SPEECH_CHECK_INTERVAL_MS = 1000
 /** Without voice-over, a step stays long enough to read its explanation (about 25 characters a second). */
 const readingMs = (text: string) => Math.max(1100, 1200 + text.length * 40)
 
@@ -365,6 +366,7 @@ function IconButton({ label, icon, onClick, disabled }: { label: string; icon: I
 export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render, activityId, statsKey, narration = 'detailed', callMarks, voiceAndSpeed = true }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode; activityId?: string; statsKey?: string; narration?: 'detailed' | 'short'; callMarks?: boolean; /** false: no Voice button, speed or voice rate, and nothing is spoken (playback at the default speed) */ voiceAndSpeed?: boolean }) {
   const stats = statsKey ?? activityId
   const [playing, setPlaying] = useState(false)
+  const [playbackEpoch, setPlaybackEpoch] = useState(0)
   const [speed, setSpeed] = useState(1)
   const [narrOpen, setNarrOpen] = useState(false)
   /** Workspace: the why and how of each step are shown on request (the voice-over always reads all four parts). */
@@ -397,30 +399,97 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
     setSpokenStep(-1)
   }
   /** The step whose explanation is being read (started, not finished): Pause holds it, Play continues it. */
-  const reading = useRef<number | null>(null)
-  const stepNow = useRef(cur)
-  useEffect(() => { stepNow.current = cur }, [cur])
-  // another step, a new run, or voice-over switched off: what was being read stops
-  useEffect(() => { if (reading.current !== null && (reading.current !== cur || !voice)) { stopSpeech(); reading.current = null } }, [cur, voice])
-  useEffect(() => { if (reading.current !== null) { stopSpeech(); reading.current = null } }, [snaps])
-  // Play reads this step's explanation (or continues it); Pause holds it where it is
-  useEffect(() => {
-    if (!playing) { if (reading.current !== null) pauseSpeech(); return }
-    if (!voice || !snap || spokenStep === cur) return
-    if (reading.current === cur && resumeSpeech()) return
-    reading.current = cur
-    const at = cur
-    speak(narrationText, activityId, () => {
-      if (reading.current === at) reading.current = null
-      if (stepNow.current === at) setSpokenStep(at)
-      if (stats) notePlayback(stats, 'narratedStep')
-    }, () => {
-      if (reading.current === at) reading.current = null
+  type NarrationAttempt = {
+  step: number
+  paused: boolean
+}
+
+const reading = useRef<NarrationAttempt | null>(null)
+
+// Invalidate old narration when the step, run,
+// voice setting or replay generation changes.
+useLayoutEffect(() => {
+  return () => {
+    reading.current = null
+    stopSpeech()
+  }
+}, [snaps, cur, voice, playbackEpoch])
+
+// Control narration for the current execution step.
+useEffect(() => {
+  if (!playing) {
+    if (reading.current && !reading.current.paused) {
+      reading.current.paused = true
+      pauseSpeech()
+    }
+    return
+  }
+
+  if (!voice || !snap || spokenStep === cur) return
+
+  const active = reading.current
+
+  if (active && active.step === cur) {
+    // Already speaking: do not restart narration.
+    if (!active.paused) return
+
+    active.paused = false
+
+    if (resumeSpeech()) return
+
+    reading.current = null
+  }
+
+  const attempt: NarrationAttempt = {
+    step: cur,
+    paused: false
+  }
+
+  reading.current = attempt
+
+  speak(
+    narrationText,
+    activityId,
+
+    // Only the active narration can finish this step.
+    () => {
+      if (reading.current !== attempt) return
+
+      reading.current = null
+      setSpokenStep(attempt.step)
+
+      if (stats) {
+        notePlayback(stats, 'narratedStep')
+      }
+    },
+
+    // Ignore errors from canceled or outdated narration.
+    () => {
+      if (reading.current !== attempt) return
+
+      reading.current = null
+      stopSpeech()
       setPlaying(false)
       setVoiceFailed(true)
-      if (stats) notePlayback(stats, 'speechError')
-    })
-  }, [playing, voice, cur, spokenStep, snap, narrationText, activityId, stats])
+
+      if (stats) {
+        notePlayback(stats, 'speechError')
+      }
+    }
+  )
+  
+}, [
+  playing,
+  voice,
+  cur,
+  spokenStep,
+  snap,
+  narrationText,
+  activityId,
+  stats,
+  playbackEpoch
+])
+
   /** Without voice: what is left of the current step's reading time when Pause was pressed. */
   const clock = useRef<{ step: number; left: number } | null>(null)
   // moving on: after the explanation (and a short pause), or after the reading time without voice
@@ -429,19 +498,75 @@ export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = tru
     const atEnd = cur >= last
     const moveOn = () => (atEnd ? setPlaying(false) : setStep(cur + 1))
     if (voice) {
-      // safety net: a speech engine that never reports the end does not hold playback for good
-      const t = setTimeout(moveOn, spokenStep === cur ? 400 / speed : narrationLimitMs(narrationText, rate))
-      return () => clearTimeout(t)
+  // Advance only after confirmed narration completion.
+  if (spokenStep === cur) {
+    const t = setTimeout(moveOn, 400 / speed)
+    return () => clearTimeout(t)
+  }
+
+  let lastProgress = speechProgress()
+  let lastProgressAt = performance.now()
+
+  // Monitor narration progress instead of estimated duration.
+  const watchdog = setInterval(() => {
+    if (!reading.current) return
+  
+    const progress = speechProgress()
+    const now = performance.now()
+
+    if (progress !== lastProgress) {
+      lastProgress = progress
+      lastProgressAt = now
+      return
     }
+
+    if (now - lastProgressAt < SPEECH_STALL_LIMIT_MS) {
+      return
+    }
+
+    // Narration appears stalled. Never skip the step.
+    clearInterval(watchdog)
+    reading.current = null
+    stopSpeech()
+    setPlaying(false)
+    setVoiceFailed(true)
+
+    if (stats) {
+      notePlayback(stats, 'speechError')
+    }
+  }, SPEECH_CHECK_INTERVAL_MS)
+
+  return () => clearInterval(watchdog)
+}
     // without voice the student reads the written (detailed) explanation, so its reading time decides
     const left = clock.current?.step === cur ? clock.current.left : readingMs(writtenText) / speed
     const started = performance.now()
     const t = setTimeout(() => { clock.current = null; moveOn() }, left)
     return () => { clearTimeout(t); clock.current = { step: cur, left: Math.max(0, left - (performance.now() - started)) } }
-  }, [playing, cur, last, speed, voice, spokenStep, narrationText, writtenText, rate, setStep])
-  useEffect(() => () => stopSpeech(), [])
+  }, [
+  playing, cur, last, speed, voice, spokenStep,
+  narrationText, writtenText, rate, setStep,
+  stats, playbackEpoch
+])
   /** Play from the start: forget what was read, then read step 1. */
-  const replay = () => { stopSpeech(); reading.current = null; clock.current = null; setSpokenStep(-1); setVoiceFailed(false); setStep(0); setPlaying(true); if (stats) notePlayback(stats, 'replay') }
+  const replay = () => {
+  reading.current = null
+  stopSpeech()
+
+  clock.current = null
+
+  setSpokenStep(-1)
+  setVoiceFailed(false)
+
+  setPlaybackEpoch((previous) => previous + 1)
+
+  setStep(0)
+  setPlaying(true)
+
+  if (stats) {
+    notePlayback(stats, 'replay')
+  }
+}
   const play = () => { setVoiceFailed(false); setPlaying(true); if (stats) notePlayback(stats, 'play') }
   const pause = () => { setPlaying(false); if (stats) notePlayback(stats, 'pause') }
   if (!snap) return <div className="text-sm text-ink-muted">Run your code to see the execution.</div>

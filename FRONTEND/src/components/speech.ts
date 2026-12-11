@@ -77,8 +77,27 @@ export function speak(text: string, activityId?: string, onDone?: () => void, on
 }
 
 // ---- the server's voice: one audio element per narration, fetched once per text and speed (services/features.ts)
-type Player = { audio?: HTMLAudioElement; url?: string; paused: boolean }
+type Player = {
+  audio?: HTMLAudioElement
+  url?: string
+  paused: boolean
+  fail?: (error: unknown) => void
+}
 let player: Player | null = null
+/** Returns the current progress of the active narration. */
+export function speechProgress(): string {
+  if (player) {
+    return player.audio
+      ? `audio:${player.audio.currentTime}`
+      : 'audio:loading'
+  }
+
+  if (session) {
+    return `browser:${session.id}:${session.i}:${session.from}`
+  }
+
+  return 'idle'
+}
 function release(p: Player) { p.audio?.pause(); if (p.url) URL.revokeObjectURL(p.url) }
 
 function serverSpeak(text: string, rate: number, activityId?: string, onDone?: () => void, onError?: () => void) {
@@ -91,6 +110,9 @@ function serverSpeak(text: string, rate: number, activityId?: string, onDone?: (
     noteVoice(`Voice unavailable: ${featureMessage(e, 'The server voice')}${synth() ? ' Using the browser voice instead.' : ''}`)
     browserSpeak(text, activityId, onDone, onError)
   }
+
+  me.fail = fallback
+
   narrationAudio(svc().features, text, rate).then((src) => {
     if (player !== me) return
     const url = typeof src === 'string' ? src : URL.createObjectURL(src)
@@ -110,13 +132,26 @@ function browserSpeak(text: string, activityId?: string, onDone?: () => void, on
   const v = getState().settings.voice
   const s = synth()
   const parts = sentences(text)
-  if (!s || !parts.length) { onDone?.(); return }
+  // Empty narration does not require speech.
+  if (!parts.length) {
+    onDone?.()
+    return
+  }
+
+  // An unavailable speech engine is a failure.
+  if (!s) {
+    onError?.()
+    return
+  }
   try {
     hush(s)
     session = { id: ++seq, sentences: parts, i: 0, from: 0, state: 'speaking', held: false, rate: v.rate, onDone, onError }
     sayCurrent(session)
     if (activityId) noteAssist(activityId, 'narration')
-  } catch { session = null; onDone?.() /* speech not available */ }
+  } catch {
+    session = null
+    onError?.()
+  }
 }
 
 /** Stops the voice-over; nothing of it continues or reports an end. */
@@ -143,7 +178,18 @@ export function pauseSpeech() {
 
 /** Continues a paused voice-over from where it stopped. False if there is nothing to continue. */
 export function resumeSpeech(): boolean {
-  if (player) { player.paused = false; player.audio?.play().catch(() => {}); return true }
+  if (player) {
+  const current = player
+  current.paused = false
+
+  current.audio?.play().catch((error) => {
+    if (player === current) {
+      current.fail?.(error)
+    }
+  })
+
+  return true
+}
   const se = session, s = synth()
   if (!se || !s || se.state !== 'paused') return false
   se.state = 'speaking'
