@@ -23,7 +23,7 @@ test('identical resubmission and abandonment are recorded and shown in Analytics
 
   // Phase 5: values that cannot be computed are reported as not available, never as 0
   const primary = page.getByTestId('primary-indicators')
-  await expect(primary.locator('div', { hasText: 'Retry transfer accuracy' }).first()).toContainText('Not available')
+  await expect(primary.locator('div', { hasText: 'Reinforcement transfer accuracy' }).first()).toContainText('Not available')
   await expect(primary.locator('div', { hasText: 'Average retry count' }).first()).toContainText('Not available') // nothing completed
   const supplementary = page.getByTestId('supplementary-indicators')
   await expect(supplementary.locator('div', { hasText: 'Abandonment rate' }).first()).toContainText('100%')
