@@ -14,6 +14,7 @@ import { Icon, Mark } from '../components/icons'
 import { CodeBlock, DiffBadge, Link, Notice, Pill, Tip, navigate } from '../components/primitives'
 import { useStepKeys, Visualizer } from '../components/Visualizer'
 import { HeaderActions } from '../components/HeaderActions'
+import { GENERAL_RULES, shortCall } from '../components/taskRules'
 import { ToolRail, type Tool } from '../components/ToolRail'
 import { Tutor } from '../components/Tutor'
 import { MemoryBoxes, TokenBuilder } from '../components/DiagItems'
@@ -75,37 +76,77 @@ export default function Workspace({ aid }: { aid: string }) {
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="mt-4 first:mt-0"><h3 className="label mb-1">{title}</h3>{children}</div>
+  return <div className="mt-3 first:mt-0"><h3 className="label mb-1">{title}</h3>{children}</div>
+}
+
+/** A section of the task panel that starts closed. Its state is remembered per student on this device, only as a convenience. */
+function Fold({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  const key = `cforge.task.${id}.${useApp((s) => s.student?.id ?? '')}`
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(key) === 'open' } catch { return false } })
+  const toggle = () => { const n = !open; setOpen(n); try { localStorage.setItem(key, n ? 'open' : 'closed') } catch { /* storage unavailable */ } }
+  return (
+    <div className="border-t border-line">
+      <h3>
+        <button type="button" className="label flex min-h-[44px] w-full items-center gap-2 text-left hover:text-ink" aria-expanded={open} aria-controls={`task-${id}`} onClick={toggle}>
+          <Icon name="chevronRight" size={16} className={`shrink-0 transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />{title}
+        </button>
+      </h3>
+      <div id={`task-${id}`} hidden={!open} className="pb-3">{children}</div>
+    </div>
+  )
+}
+
+const LIST = 'list-disc pl-5'
+const SAMPLE = 'code whitespace-pre-wrap break-words text-[13px] text-ink'
+
+/** "Input: 6 3 → Prints: 18" on one line; a value of several lines gets a block of its own. */
+function Sample({ sample }: { sample: NonNullable<ActivityDTO['sample']> }) {
+  const call = sample.call && shortCall(sample.call)
+  const given = call || sample.input?.trim()
+  const prints = sample.output.trimEnd()
+  const block = (t: string) => t.includes('\n')
+  const show = (t: string) => block(t) ? <pre className={`${SAMPLE} my-1 rounded-md border border-line bg-sunken p-2`}>{t}</pre> : <span className={SAMPLE}>{t}</span>
+  return (
+    <div className="text-ink-muted" data-testid="task-sample">
+      {given && <>{!call && 'Input: '}{show(given)}{!block(given) && ' → '}</>}Prints: {show(prints)}
+    </div>
+  )
 }
 
 function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string; label: string }[] }) {
   const isCode = a.kind === 'code' || a.kind === 'fix'
+  const checks = a.checks.filter((c) => c.basis !== 'response')
+  const lines = [...new Set([...a.requirements, ...a.constraints, ...checks.filter((c) => c.level !== 'supplementary').map((c) => c.description)])]
+  const own = lines.filter((t) => !GENERAL_RULES.has(t))
+  const quality = checks.filter((c) => c.level === 'supplementary')
+  const hidden = a.tests.filter((t) => t.hidden).length
   return (
     <div className="text-sm">
       <Section title="Scenario and task">
         <p>{a.scenario}</p>
-        <p className="mt-2 font-medium">{a.task}</p>
+        <p className="mt-1.5 font-semibold">{a.task}</p>
       </Section>
-      <Section title="Requirements and constraints">
-        <ul className="list-disc space-y-1 pl-5">
-          {a.requirements.map((r, i) => <li key={i}>{r}</li>)}
-          {a.constraints.map((r, i) => <li key={'k' + i}>{r}</li>)}
-          {a.checks.filter((c) => c.basis !== 'response').map((c) => <li key={c.id}>{c.level === 'supplementary' ? `Quality (counted in code accuracy, not required to pass): ${c.description}` : c.description}</li>)}
-        </ul>
-      </Section>
-      {a.sample && (
-        <Section title={`Sample ${a.mode === 'function' ? 'test' : 'output'}`}>
-          {a.sample.call && <CodeBlock code={a.sample.call} />}
-          {a.sample.input && <div className="mt-1 text-ink-muted">Input: <span className="code text-[13px] text-ink">{a.sample.input}</span></div>}
-          <div className="mt-1 text-ink-muted">Prints:</div>
-          <pre className="code rounded-md border border-line bg-sunken p-2 text-[13px]">{a.sample.output}</pre>
+      {a.sample && <Section title="Sample"><Sample sample={a.sample} /></Section>}
+      {own.length + quality.length > 0 && (
+        <Section title="Requirements">
+          {own.length > 0 && <ul className={LIST} data-testid="task-requirements">{own.map((t) => <li key={t}>{t}</li>)}</ul>}
+          {quality.length > 0 && <><p className="mt-1.5 text-ink-muted">Counts for code accuracy, not required to pass:</p><ul className={LIST}>{quality.map((c) => <li key={c.id}>{c.description}</li>)}</ul></>}
         </Section>
       )}
-      {isCode && <p className="mt-1 text-ink-muted">{a.tests.length} test case{a.tests.length === 1 ? '' : 's'}{a.tests.some((t) => t.hidden) ? `, ${a.tests.filter((t) => t.hidden).length} hidden` : ''}.</p>}
-      <Section title="Target competencies"><ul className="list-disc space-y-1 pl-5">{a.competencies.map((c) => <li key={c}>{c}</li>)}</ul></Section>
-      <Section title="Prerequisite skills">
-        <div className="flex flex-wrap gap-1">{prereqs.length ? prereqs.map((p) => (a.difficulty === 'hard' ? <Pill key={p.id} tone="sky">SO {p.id} · {p.label}</Pill> : <Link key={p.id} to={`/so/${p.id}`} onClick={() => noteAssist(a.id, 'reference')}><Pill tone="sky">SO {p.id} · {p.label}</Pill></Link>)) : <span className="text-ink-muted">None — starting skill</span>}</div>
-      </Section>
+      <div className="mt-3">
+        <Fold id="rules" title="Rules">
+          <ul className={LIST}>
+            {lines.filter((t) => GENERAL_RULES.has(t)).map((t) => <li key={t}>{t}</li>)}
+            {isCode && <li>{a.tests.length} test case{a.tests.length === 1 ? '' : 's'}{hidden ? `, ${hidden} hidden` : ''}.</li>}
+          </ul>
+        </Fold>
+        <Fold id="about" title="About this activity">
+          <h4 className="label mb-1">Target competencies</h4>
+          <ul className={LIST}>{a.competencies.map((c) => <li key={c}>{c}</li>)}</ul>
+          <h4 className="label mb-1 mt-3">Prerequisite skills</h4>
+          <div className="flex flex-wrap gap-1">{prereqs.length ? prereqs.map((p) => (a.difficulty === 'hard' ? <Pill key={p.id} tone="sky">SO {p.id} · {p.label}</Pill> : <Link key={p.id} to={`/so/${p.id}`} onClick={() => noteAssist(a.id, 'reference')}><Pill tone="sky">SO {p.id} · {p.label}</Pill></Link>)) : <span className="text-ink-muted">None — starting skill</span>}</div>
+        </Fold>
+      </div>
     </div>
   )
 }
