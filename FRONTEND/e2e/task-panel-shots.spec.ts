@@ -1,10 +1,10 @@
 // Screenshots of the activity page's task panel at three sizes, dark and light, with its scroll height beside them.
-//   SHOTS_DIR=docs/ui/task-panel/after npx playwright test e2e/task-panel-shots.spec.ts
+//   SHOTS_DIR=docs/ui/task-panel/after [SHOTS_IDS=1.1-M3,2.2-M3] npx playwright test e2e/task-panel-shots.spec.ts
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { test, expect } from './fixtures'
 import { registerNewStudent, seedScenario } from './util'
 
-const IDS = ['1.1-E1', '1.1-M3', '1.3-M1', '2.2-M1', '1.3-H1'] // prediction, typed input, one-line call, longer call, hard
+const IDS = process.env.SHOTS_IDS?.split(',') ?? ['1.1-E1', '1.1-M3', '1.3-M1', '2.2-M1', '1.3-H1'] // prediction, typed input, one-line call, longer call, hard
 const SIZES = [[1440, 900], [1280, 720], [390, 844]] as const
 
 test('task panel screenshots', async ({ page }) => {
