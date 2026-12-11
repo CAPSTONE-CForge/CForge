@@ -8,7 +8,8 @@ import { THRESHOLDS } from './services/api/types'
 import { predictionCounts, submissionHash } from './services/submissions'
 import { computeAssistance } from './services/assistance'
 import { hintFor, answerFor } from './services/mock/tutorRules'
-import { allForms, blueprint, findForm, formUsable, publicTask, score, studentView, validateForm } from './content/formal/forms'
+import { allForms, blueprint, findForm, formUsable, publicTask, score, similarItems, studentView, validateForm, type ExistingItem } from './content/formal/forms'
+import { CHALLENGES } from './content/challenges'
 
 /** The deployed build, recorded with every event (set by the launcher; 'dev' otherwise). */
 const SOFTWARE = process.env.CFORGE_SOFTWARE_VERSION || 'dev'
@@ -16,6 +17,9 @@ const SOFTWARE = process.env.CFORGE_SOFTWARE_VERSION || 'dev'
 const ALLOW_FIXTURES = process.env.CFORGE_ALLOW_FIXTURE_FORMS === 'true'
 const catalog = s.buildCatalog()
 const index = indexContent(catalog)
+/** Content a formal form must not reuse besides the bank (FR-FAM-13): challenge solutions, item programs and solutions. */
+let existing: ExistingItem[] | undefined
+const EXISTING = () => (existing ??= [...CHALLENGES.map((c) => ({ id: c.id, texts: [c.ref] })), ...s.ITEMS.map((i) => ({ id: i.id, texts: [i.code ?? '', 'ref' in i ? String(i.ref) : ''] }))])
 
 export class Failure extends Error {
   constructor(public status: number, public code: string, message: string, public details?: object) { super(message) }
@@ -67,7 +71,7 @@ export function dispatch(path: string, body: any): any {
   }
   // ---- Formal Assessment Mode (FR-FAM): forms stay here, with their reference solutions and hidden tests
   if (path === '/formal/forms') {
-    return allForms().map((f) => ({ id: f.id, title: f.title, version: f.version, status: f.status, usable: formUsable(f, ALLOW_FIXTURES).ok, tasks: f.tasks.length, blueprint: blueprint(f), problems: validateForm(f, s.BANK_ACTIVITIES) }))
+    return allForms().map((f) => ({ id: f.id, title: f.title, version: f.version, status: f.status, usable: formUsable(f, ALLOW_FIXTURES).ok, tasks: f.tasks.length, blueprint: blueprint(f), problems: validateForm(f, s.BANK_ACTIVITIES, EXISTING()), review: similarItems(f, [...s.BANK_ACTIVITIES.map((a) => ({ id: a.id, texts: [a.ref] })), ...EXISTING()]) }))
   }
   if (path === '/formal/tasks' || path === '/formal/evaluate') {
     const form = findForm(String(body.formId ?? '')) ?? fail(404, 'NOT_FOUND', 'Unknown formal assessment form.')

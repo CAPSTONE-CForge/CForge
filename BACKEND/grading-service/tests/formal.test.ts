@@ -2,7 +2,9 @@
 // refused, the student sees only compiler and runtime messages, and every submission is scored on its criteria.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ACT, ACTIVITIES } from '../src/content/bank'
-import { allForms, equivalenceProblems, validateForm } from '../src/content/formal/forms'
+import { allForms, equivalenceProblems, similarItems, validateForm } from '../src/content/formal/forms'
+import { CHALLENGES } from '../src/content/challenges'
+import { ITEM } from '../src/content/items'
 import type { FormalForm } from '../src/content/formal/types'
 
 async function service(allowFixtures: boolean) {
@@ -64,5 +66,42 @@ describe('form validation', () => {
     const problems = validateForm(bad, ACTIVITIES)
     expect(problems.some((p) => p.includes('same as activity-bank item 1.2-E1'))).toBe(true)
     expect(problems.some((p) => p.includes('without an approval record'))).toBe(true)
+  })
+})
+
+describe('formal scoring', () => {
+  it('keeps the same maximum when a submission does not compile', async () => {
+    const { dispatch } = await service(true)
+    const broken = dispatch('/formal/evaluate', { formId: 'FIXTURE-A', taskId: 'FX-A-4', submission: { kind: 'code', code: 'int larger(int a, int b) { return a +; }' } })
+    expect(broken.student.compiled).toBe(false)
+    expect(broken.score).toEqual({ satisfied: 0, applicable: 3 })
+    const fix = dispatch('/formal/evaluate', { formId: 'FIXTURE-A', taskId: 'FX-A-3', submission: { kind: 'code', code: 'void doubleIt(int *p) { *p = ; }' } })
+    expect(fix.score).toEqual({ satisfied: 0, applicable: 4 }) // 3 tests + 1 mandatory check, even without a compiled program
+  })
+
+  it('gives tracing tasks one point per correct line plus one for the whole prediction', async () => {
+    const { dispatch } = await service(true)
+    const ev = (lines: string[]) => dispatch('/formal/evaluate', { formId: 'FIXTURE-A', taskId: 'FX-A-1', submission: { kind: 'trace', lines } }).score
+    expect(ev(['start', 'one', 'end'])).toEqual({ satisfied: 4, applicable: 4 })
+    expect(ev(['start', 'two', 'end'])).toEqual({ satisfied: 2, applicable: 4 })
+    expect(ev([])).toEqual({ satisfied: 0, applicable: 4 })
+    expect(ev(['start', 'one', 'end', 'extra'])).toEqual({ satisfied: 3, applicable: 4 })
+  })
+})
+
+describe('overlap with other content (FR-FAM-13)', () => {
+  const task = (id: string, activity: FormalForm['tasks'][number]['activity']): FormalForm => ({ id: 'BAD', title: 'bad', version: '1', status: 'draft', tasks: [{ id, objective: activity.so, taskType: 'construction', integrated: false, transfer: null, activity: { ...activity, id } }] })
+  it('rejects a form that reuses an integrated challenge or a diagnostic item program', () => {
+    const challenge = CHALLENGES[0]
+    expect(validateForm(task('BAD-1', challenge), ACTIVITIES, [{ id: challenge.id, texts: [challenge.ref] }]).some((p) => p.includes(`same as existing item ${challenge.id}`))).toBe(true)
+    const item = ITEM['d1.2b']
+    const fromItem = { ...ACT['1.2-E1'], starter: item.code! }
+    expect(validateForm(task('BAD-2', fromItem), ACTIVITIES, [{ id: item.id, texts: [item.code!] }]).some((p) => p.includes('same as existing item d1.2b'))).toBe(true)
+  })
+  it('reports a renamed copy of existing code for review', () => {
+    const a = ACT['1.2-E1']
+    const renamed = { ...a, ref: a.ref.replace(/\b([a-z]\w*)\s*\(/g, (m, n) => (n === 'main' || n === 'printf' ? m : `${n}X(`)) }
+    expect(similarItems(task('BAD-3', renamed), [{ id: a.id, texts: [a.ref] }])[0]).toMatch(/BAD-3 ~ 1\.2-E1: similarity 1\.00/)
+    expect(similarItems(task('BAD-4', ACT['3.3-E1']), [{ id: a.id, texts: [a.ref] }])).toEqual([])
   })
 })

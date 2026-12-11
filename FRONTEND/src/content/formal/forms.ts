@@ -3,6 +3,7 @@
 import type { Activity } from '../dsl'
 import { toActivityDTO } from '../catalog'
 import { grade, referenceRun } from '../../engine/grading/evaluate'
+import { normalizeOutput } from '../../engine/grading/harness'
 import type { ActivityDTO, EvaluationDTO, FormalTaskDTO, Submission } from '../../services/api/types'
 import { FIXTURE_FORMS } from './fixtures'
 import type { FormalForm, FormalTask } from './types'
@@ -32,11 +33,17 @@ function referenceSubmission(a: Activity): Submission {
   return { kind: 'code', code: a.ref }
 }
 
+/** Other content a form must not reuse (FR-FAM-13): integrated challenges and diagnostic/quick-check items, as the code
+ *  they show or expect. */
+export type ExistingItem = { id: string; texts: string[] }
+
 /** Structural problems of a form: item separation (FR-FAM-13), duplicate ids, validation record, self-grading. */
-export function validateForm(form: FormalForm, bank: Activity[]): string[] {
+export function validateForm(form: FormalForm, bank: Activity[], existing: ExistingItem[] = []): string[] {
   const problems: string[] = []
   const bankIds = new Set(bank.map((a) => a.id))
   const bankRefs = new Map(bank.map((a) => [norm(a.ref), a.id]))
+  const existingTexts = new Map(existing.flatMap((x) => x.texts.filter((t) => t.trim()).map((t) => [norm(t), x.id] as const)))
+  const existingIds = new Set(existing.map((x) => x.id))
   const ids = new Set<string>()
   if (form.status === 'validated' && !form.validation) problems.push(`${form.id}: marked validated without an approval record.`)
   if (!form.tasks.length) problems.push(`${form.id}: has no tasks.`)
@@ -46,6 +53,11 @@ export function validateForm(form: FormalForm, bank: Activity[]): string[] {
     if (bankIds.has(t.id) || bankIds.has(t.activity.id)) problems.push(`${t.id}: uses an activity-bank id.`)
     const same = bankRefs.get(norm(t.activity.ref))
     if (same) problems.push(`${t.id}: its reference solution is the same as activity-bank item ${same}.`)
+    if (existingIds.has(t.id) || existingIds.has(t.activity.id)) problems.push(`${t.id}: uses the id of an existing challenge or item.`)
+    for (const text of [t.activity.ref, t.activity.starter]) {
+      const other = existingTexts.get(norm(text))
+      if (other) problems.push(`${t.id}: its code is the same as existing item ${other}.`)
+    }
     if (SUBMISSION_FOR[t.activity.kind] === undefined) problems.push(`${t.id}: unsupported task kind ${t.activity.kind}.`)
     const ref = grade({ activity: t.activity, submission: referenceSubmission(t.activity), context: 'verification', submissionNo: 1, id: 'check', now: '' })
     if (!ref.passed) problems.push(`${t.id}: its own reference solution does not pass its tests.`)
@@ -72,14 +84,51 @@ export function equivalenceProblems(a: FormalForm, b: FormalForm): string[] {
   return problems
 }
 
-/** Score of one submission: satisfied ÷ applicable criteria, where the criteria are the task's tests and its mandatory
- *  concept checks (the same reading of the rubric as CAR; the final rubric awaits instructor validation, D10). */
+// Near-copies a byte comparison misses (renamed functions, same scenario and values): code shape as 4-token windows, with
+// names other than C keywords and library functions abstracted. Reported for human review, never refused.
+const KEEP = new Set('int char float double void return if else for while do break continue struct const static sizeof NULL include stdio stdlib string h main printf scanf malloc calloc realloc free strlen strcpy'.split(' '))
+function grams(src: string): Set<string> {
+  const t = (src.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '').match(/[A-Za-z_]\w*|\d+|"(?:\\.|[^"\\])*"|\S/g) ?? []).map((x) => (/^[A-Za-z_]/.test(x) && !KEEP.has(x) ? 'ID' : x))
+  const g = new Set<string>()
+  for (let i = 0; i + 4 <= t.length; i++) g.add(t.slice(i, i + 4).join(' '))
+  return g
+}
+/** Jaccard similarity (0 to 1) of the code shapes of two programs. */
+export function similarity(a: string, b: string): number {
+  const x = grams(a), y = grams(b)
+  let both = 0
+  for (const g of x) if (y.has(g)) both++
+  return both / (x.size + y.size - both || 1)
+}
+/** Tasks whose code (reference or starter) is similar to existing content, most similar first, for instructor review. */
+export function similarItems(form: FormalForm, existing: ExistingItem[], min = 0.5): string[] {
+  const out: [number, string][] = []
+  for (const t of form.tasks)
+    for (const x of existing) {
+      const s = Math.max(...[t.activity.ref, t.activity.starter].flatMap((a) => x.texts.filter((b) => b.trim()).map((b) => similarity(a, b))), 0)
+      if (s >= min) out.push([s, `${t.id} ~ ${x.id}: similarity ${s.toFixed(2)}`])
+    }
+  return out.sort((p, q) => q[0] - p[0]).map(([, m]) => m)
+}
+
+/** The maximum score of a task, fixed by the task itself so every submission of it has the same denominator (a submission
+ *  that does not compile scores 0 of the same maximum). Code tasks: one point per test and per mandatory concept check.
+ *  Tracing tasks: the whole prediction plus one point per output line (analytic partial credit, FORMAL_ASSESSMENT.md §4),
+ *  plus any mandatory check that is not a per-line response (those would count the lines twice). */
+export function maxScore(a: Activity): number {
+  if (a.kind === 'trace') return 1 + normalizeOutput(referenceRun(a).output).split('\n').length + a.checks.filter((c) => c.must && !c.response).length
+  const tests = a.kind === 'build' || a.kind === 'memory' ? 1 : a.tests.length
+  return tests + a.checks.filter((c) => c.must).length
+}
+
+/** Score of one submission: satisfied ÷ maxScore(a) criteria (the same reading of the rubric as CAR; the final rubric
+ *  awaits instructor validation, D10). */
 export function score(ev: EvaluationDTO, a: Activity) {
-  const must = new Set(a.checks.filter((c) => c.must).map((c) => c.id))
-  const mandatory = ev.checks.filter((c) => must.has(c.id))
-  const applicable = ev.tests.length + mandatory.length
-  const satisfied = ev.tests.filter((t) => t.passed).length + mandatory.filter((c) => c.passed).length
-  return { satisfied, applicable }
+  const trace = a.kind === 'trace'
+  const must = new Set(a.checks.filter((c) => c.must && !(trace && c.response)).map((c) => c.id))
+  const checks = ev.checks.filter((c) => must.has(c.id) && c.passed).length
+  const lines = trace ? (ev.trace?.lines.filter((l) => l.status === 'correct').length ?? 0) : 0
+  return { satisfied: ev.tests.filter((t) => t.passed).length + checks + lines, applicable: maxScore(a) }
 }
 
 export type { FormalTaskDTO }
