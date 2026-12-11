@@ -11,8 +11,12 @@ type Log = { spoken: Spoken[]; events: string[] }
 
 /** A speech engine with no real voice: a sentence takes 200 ms + 9 ms a character; pause() and resume() hold and continue it.
  *  With `failAt`, the engine reports a failure (not a cancellation) on that sentence, counted from 1. */
-async function fakeSpeech(page: Page, failAt = 0) {
-  await page.addInitScript((failAt: number) => {
+async function fakeSpeech(
+  page: Page,
+  failAt = 0,
+  manual = false
+) {
+  await page.addInitScript(({ failAt, manual }) => {
     const log: Log = { spoken: [], events: [] }
     ;(window as unknown as { __speech: Log }).__speech = log
     const screen = (): Screen => {
@@ -26,10 +30,54 @@ async function fakeSpeech(page: Page, failAt = 0) {
     type Cur = { u: SpeechSynthesisUtterance; rec: Spoken; left: number; since: number; timer?: ReturnType<typeof setTimeout> }
     let cur: Cur | null = null
     let paused = false
-    const run = (c: Cur) => {
-      c.since = performance.now()
-      c.timer = setTimeout(() => { c.rec.end = performance.now(); c.rec.atEnd = screen(); cur = null; c.u.onend?.(new Event('end') as SpeechSynthesisEvent) }, c.left)
+    let canceled: SpeechSynthesisUtterance | null = null
+    const finish = (c: Cur) => {
+  if (cur !== c) return
+
+  clearTimeout(c.timer)
+  c.rec.end = performance.now()
+  c.rec.atEnd = screen()
+  cur = null
+
+  c.u.onend?.(
+    new Event('end') as SpeechSynthesisEvent
+  )
+}
+
+const run = (c: Cur) => {
+  c.since = performance.now()
+
+  if (manual) return
+
+  c.timer = setTimeout(() => finish(c), c.left)
+}
+Object.assign(window, {
+  __speechControl: {
+    progress() {
+      if (!cur) return
+
+      cur.u.onboundary?.(
+        Object.assign(new Event('boundary'), {
+          charIndex: 1
+        }) as SpeechSynthesisEvent
+      )
+    },
+
+    finishStep() {
+      let count = 0
+
+      while (cur && count++ < 30) {
+        finish(cur)
+      }
+    },
+
+    staleEnd() {
+      canceled?.onend?.(
+        new Event('end') as SpeechSynthesisEvent
+      )
     }
+  }
+})
     const synth = {
       get speaking() { return !!cur },
       get paused() { return paused },
@@ -48,6 +96,7 @@ async function fakeSpeech(page: Page, failAt = 0) {
       cancel() {
         if (!cur) return
         const c = cur
+        canceled = c.u
         clearTimeout(c.timer)
         cur = null
         c.rec.interrupted = true
@@ -72,7 +121,7 @@ async function fakeSpeech(page: Page, failAt = 0) {
       text: string; rate = 1; onend: unknown = null; onerror: unknown = null; onboundary: unknown = null
       constructor(text: string) { this.text = text }
     }
-  }, failAt)
+  }, { failAt, manual })
 }
 const speech = (page: Page) => page.evaluate(() => (window as unknown as { __speech: Log }).__speech)
 const stepText = (page: Page) => page.getByTestId('step-count').first()
@@ -204,3 +253,141 @@ test('Medium activities read a short narration: one or two sentences, at most 30
   // a step that changes memory names the change
   expect(spoken.some((s) => /q now points to x/.test(s.text))).toBe(true)
 })
+
+async function controlSpeech(
+  page: Page,
+  action: 'progress' | 'finishStep' | 'staleEnd'
+) {
+  await page.evaluate((action) => {
+    const controls = (
+      window as unknown as {
+        __speechControl: Record<string, () => void>
+      }
+    ).__speechControl
+
+    controls[action]()
+  }, action)
+}
+
+test('Slow narration does not advance until completion',
+  async ({ page }) => {
+    test.setTimeout(90_000)
+
+    await fakeSpeech(page, 0, true)
+    await openLab(page)
+    await page.clock.install()
+
+    await page.getByRole('button', {
+      name: 'Play'
+    }).first().click()
+
+    await expect.poll(async () =>
+      (await speech(page)).spoken.length
+    ).toBe(1)
+
+    const step = await stepText(page).textContent()
+
+    await page.clock.fastForward(45_000)
+    await expect(stepText(page)).toHaveText(step!)
+
+    await controlSpeech(page, 'progress')
+
+    await page.clock.fastForward(45_000)
+    await expect(stepText(page)).toHaveText(step!)
+
+    await expect(
+      page.getByTestId('voice-failed')
+    ).toHaveCount(0)
+
+    await controlSpeech(page, 'finishStep')
+    await page.clock.runFor(1000)
+
+    await expect(stepText(page)).toHaveText(
+      /^Step 2 of/
+    )
+  }
+)
+
+test('Stalled narration stops without skipping the step',
+  async ({ page }) => {
+    test.setTimeout(90_000)
+
+    await fakeSpeech(page, 0, true)
+    await openLab(page)
+    await page.clock.install()
+
+    await page.getByRole('button', {
+      name: 'Play'
+    }).first().click()
+
+    await expect.poll(async () =>
+      (await speech(page)).spoken.length
+    ).toBe(1)
+
+    const step = await stepText(page).textContent()
+
+    await page.clock.fastForward(65_000)
+
+    await expect(
+      page.getByTestId('voice-failed')
+    ).toBeVisible()
+
+    await expect(stepText(page)).toHaveText(step!)
+
+    await page.getByRole('button', {
+      name: 'Play'
+    }).first().click()
+
+    await expect(
+      page.getByTestId('voice-failed')
+    ).toHaveCount(0)
+
+    await expect.poll(async () =>
+      (await speech(page)).spoken.length
+    ).toBeGreaterThan(1)
+
+    await expect(stepText(page)).toHaveText(step!)
+  }
+)
+
+test('Replay ignores completion from canceled narration',
+  async ({ page }) => {
+    test.setTimeout(90_000)
+
+    await fakeSpeech(page, 0, true)
+    await openLab(page)
+
+    await page.getByRole('button', {
+      name: 'Play'
+    }).first().click()
+
+    await expect.poll(async () =>
+      (await speech(page)).spoken.length
+    ).toBe(1)
+
+    await page.getByRole('button', {
+      name: 'Replay'
+    }).first().click()
+
+    await expect.poll(async () =>
+      (await speech(page)).spoken.length
+    ).toBe(2)
+
+    await controlSpeech(page, 'staleEnd')
+    await page.waitForTimeout(1000)
+
+    await expect(stepText(page)).toHaveText(
+      /^Step 1 of/
+    )
+
+    expect(
+      (await speech(page)).spoken
+    ).toHaveLength(2)
+
+    await controlSpeech(page, 'finishStep')
+
+    await expect(stepText(page)).toHaveText(
+      /^Step 2 of/
+    )
+  }
+)
