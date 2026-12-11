@@ -477,7 +477,7 @@ useEffect(() => {
       }
     }
   )
-  
+
 }, [
   playing,
   voice,
@@ -510,7 +510,7 @@ useEffect(() => {
   // Monitor narration progress instead of estimated duration.
   const watchdog = setInterval(() => {
     if (!reading.current) return
-  
+
     const progress = speechProgress()
     const now = performance.now()
 
