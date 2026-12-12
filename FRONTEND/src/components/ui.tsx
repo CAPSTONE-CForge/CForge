@@ -114,7 +114,7 @@ export function LockNote({ so }: { so: ObjectiveId }) {
   const model = useApp((s) => s.model)!
   const content = useApp((s) => s.content)!
   const missing = missingPrereqs(model, content, so)
-  const short = missing.length ? `Locked · needs ${missing.length} earlier skill${missing.length === 1 ? '' : 's'}` : 'Locked · progress is paused'
+  const short = missing.length ? `Locked, needs ${missing.length} earlier skill${missing.length === 1 ? '' : 's'} first` : 'Locked while progress is paused'
   return (
     <div className="flex items-center gap-1.5 text-sm text-ink-muted">
       <Icon name="lock" size={14} className="shrink-0" />
