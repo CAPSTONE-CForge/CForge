@@ -27,7 +27,7 @@ export const STATUS_DOT: Record<Status, string> = {
   not_assessed: 'bg-line-strong',
   needs_development: 'bg-error',
   developing: 'bg-warn',
-  applying: 'bg-accent',
+  applying: 'bg-applying',
   demonstrated: 'bg-ok',
   needs_reinforcement: 'bg-reinforce',
 }

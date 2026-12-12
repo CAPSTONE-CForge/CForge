@@ -24,6 +24,9 @@
   /* Needs Reinforcement: its own hue, apart from Developing (amber) and Needs Development (red); 6.7:1 on surface */
   --reinforce: #a3218a;
   --reinforce-soft: #fbeaf6;
+  /* Applying Independently: its own teal, never the action accent; 5.6:1 on canvas, 5.2:1 on its tint */
+  --applying: #0a6e7a;
+  --applying-soft: #e7f1f2;
   --shadow-overlay: 0 4px 16px rgba(16, 24, 40, 0.07);
   --edge-light: 0 0 0 0 transparent;
 }
@@ -48,6 +51,8 @@
   --warn-soft: #33290f;
   --reinforce: #ee68cf;
   --reinforce-soft: #3a1b35;
+  --applying: #87d5d8;
+  --applying-soft: #1d2f38;
   --shadow-overlay: none;
   --edge-light: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
@@ -86,7 +91,7 @@
   .cf-status[data-status='not_assessed']::before { background: transparent; border: 1.5px solid currentColor; }
   .cf-status[data-status='needs_development'] { background: var(--error-soft); color: var(--error); }
   .cf-status[data-status='developing'] { background: var(--warn-soft); color: var(--warn); }
-  .cf-status[data-status='applying'] { background: var(--accent-soft); color: var(--accent); }
+  .cf-status[data-status='applying'] { background: var(--applying-soft); color: var(--applying); }
   .cf-status[data-status='demonstrated'] { background: var(--ok-soft); color: var(--ok); }
   .cf-status[data-status='needs_reinforcement'] { background: var(--surface); color: var(--reinforce); border-color: var(--reinforce); }
   .cf-status[data-status='needs_reinforcement']::before { width: 12px; height: 12px; border-radius: 0; background: currentColor; -webkit-mask: var(--icon-refresh) center / contain no-repeat; mask: var(--icon-refresh) center / contain no-repeat; }

@@ -39,7 +39,7 @@ export const STATUS_VAR: Record<CompetencyStatus, string> = {
   not_assessed: 'var(--line-strong)',
   needs_development: 'var(--error)',
   developing: 'var(--warn)',
-  applying: 'var(--accent)',
+  applying: 'var(--applying)',
   demonstrated: 'var(--ok)',
   needs_reinforcement: 'var(--reinforce)',
 }

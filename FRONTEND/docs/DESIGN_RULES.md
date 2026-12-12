@@ -86,7 +86,7 @@ It never marks a status, a difficulty or a category.
 | Not Assessed | `--ink-faint` | Hollow ring |
 | Needs Development | `--error` (red) | Dot |
 | Developing | `--warn` (amber) | Dot |
-| Applying Independently | its own colour (to be decided, not the accent) | Dot |
+| Applying Independently | teal `--applying` (#0a6e7a light, #87d5d8 dark), never the accent | Dot |
 | Demonstrated Competency | `--ok` (green) | Dot |
 | Needs Reinforcement | `--reinforce` (magenta) | Outline with a refresh icon |
 
