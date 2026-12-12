@@ -85,7 +85,7 @@ export function ForgotPasswordPage() {
   const other = () => { forgetPendingReset(); setPending(null); setEmail(''); setTouched(false); setErr(''); setNote(''); setExpired(false); setLeft(0) }
   if (pending) return (
     <AuthFrame>
-      <Card icon="mail" title="Check your email">
+      <Card title="Check your email">
         <p className="text-[15px] text-ink-muted" role="status">
           If an account uses <b className="font-medium text-ink" data-testid="reset-email">{pending.email}</b>, we sent it a link to choose a new password. Open the newest email; each link works once.
           {pending.requestId && !expired && ' You can open it on this device or another one, such as your phone: this page continues by itself once your password is changed.'}
@@ -107,7 +107,7 @@ export function ForgotPasswordPage() {
   )
   return (
     <AuthFrame>
-      <Card icon="mail" title="Reset your password">
+      <Card title="Reset your password">
         <p className="text-[15px] text-ink-muted">Enter the email you use for CForge. We will send you a link to choose a new password.</p>
         <form onSubmit={submit} noValidate className="space-y-4">
           <label className="block"><span className="label">Email</span>
@@ -187,7 +187,7 @@ export function ResetPasswordPage({ token }: { token: string }) {
   }
   return (
     <AuthFrame>
-      <Card icon="mail" title="Choose a new password">
+      <Card title="Choose a new password">
         <form onSubmit={submit} noValidate className="space-y-4">
           <PasswordField id="reset-pw" label="New password" value={pw} onChange={(v) => { setPw(v); setErr('') }} onBlur={() => setTouched((t) => ({ ...t, pw: true }))} error={touched.pw ? problems.pw : ''} show={show} autoComplete="new-password" autoFocus />
           <PasswordField id="reset-confirm" label="Confirm new password" value={confirm} onChange={(v) => { setConfirm(v); setErr('') }} onBlur={() => setTouched((t) => ({ ...t, confirm: true }))} error={touched.confirm ? problems.confirm : ''} show={show} autoComplete="new-password" />

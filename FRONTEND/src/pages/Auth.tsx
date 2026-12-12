@@ -69,7 +69,7 @@ export default function AuthPage() {
   const long = password.length >= 8
   const lines = (
     <ul className="space-y-2 text-[15px] text-ink-muted" aria-label="What CForge does">
-      {POINTS.map((p) => <li key={p} className="flex gap-2"><span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />{p}</li>)}
+      {POINTS.map((p) => <li key={p}>{p}</li>)}
     </ul>
   )
   const err1 = (f: Field) => shown(f) && <p id={`${f}-err`} className="mt-1 text-sm text-error">{shown(f)}</p>
@@ -105,7 +105,7 @@ export default function AuthPage() {
                   <button type="button" className="btn btn-ghost btn-sm absolute right-1 top-1/2 -translate-y-1/2 px-2 text-accent" aria-controls="auth-password" aria-pressed={show} title={show ? 'Hide password' : 'Show password'} onClick={() => setShow((v) => !v)}>{show ? 'Hide' : 'Show'}</button>
                 </span>
                 {err1('password')}
-                {!reg && <button type="button" className="mt-2 text-sm font-medium text-accent hover:underline" onClick={() => navigate('/forgot-password')}>Forgot password?</button>}
+                {!reg && <button type="button" className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline" onClick={() => navigate('/forgot-password')}>Forgot password?</button>}
                 {reg && (
                   <ul id="pw-rule" className="mt-1.5 text-sm text-ink-muted" aria-label="Requirements">
                     <li className={long ? 'text-ok' : ''}><span aria-hidden className="mr-0.5 inline-flex w-4 justify-center align-middle">{long ? <Icon name="check" size={14} /> : <span className="h-2.5 w-2.5 rounded-full border border-current" />}</span> At least 8 characters<span className="sr-only">{long ? ', done' : ', not yet'}</span></li>
@@ -124,7 +124,7 @@ export default function AuthPage() {
             </form>
             <p className="mt-4 text-[15px] text-ink-muted">
               {reg ? 'Already have an account? ' : 'New here? '}
-              <button type="button" className="font-medium text-accent hover:underline" onClick={() => pick(reg ? 'login' : 'register')}>{reg ? 'Sign in' : 'Create an account'}</button>
+              <button type="button" className="inline-flex min-h-11 items-center font-medium text-accent hover:underline" onClick={() => pick(reg ? 'login' : 'register')}>{reg ? 'Sign in' : 'Create an account'}</button>
             </p>
           </div>
           {!desktop && lines}
