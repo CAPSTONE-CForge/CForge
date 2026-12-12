@@ -271,6 +271,50 @@ export function useStepKeys(active: boolean, steps: number, setStep: (next: (n: 
   }, [active, steps, setStep])
 }
 
+/** A control-flow cue derived only from recorded frames, never from guesses about argument expressions.
+ *  Parameter cells below show the actual bound values and simulated addresses. */
+function FunctionTransition({ snap, prev }: { snap: Snapshot; prev?: Snapshot }) {
+  const active = snap.frames.at(-1)
+  const caller = snap.frames.at(-2)
+  const removed = prev?.frames.filter((f) => !snap.frames.some((g) => g.id === f.id)) ?? []
+  let event: string
+  let detail: ReactNode
+  if (snap.kind === 'error') {
+    event = 'Execution stopped'
+    detail = <>See the error at line {snap.line}.</>
+  } else if (snap.kind === 'end') {
+    event = 'Program finished'
+    detail = <>All active function frames have been released. The console shows the output recorded so far.</>
+  } else if (snap.kind === 'enter' && active) {
+    event = caller ? 'Function call' : 'Program entry'
+    const params = active.vars.filter((v) => v.isParam)
+    detail = <><span className="code font-medium">{caller ? caller.fn + '() → ' : ''}{active.fn}()</span>
+      {caller && <span> · new frame; {params.length ? 'parameters receive copies of the argument values' : 'no parameters'}</span>}</>
+  } else if (snap.kind === 'return' && active) {
+    event = 'Return'
+    detail = <><span className="code font-medium">{active.fn}(){caller ? ' → ' + caller.fn + '()' : ''}</span>
+      {active.retVal !== undefined ? <> · value <span className="code font-semibold text-accent" data-testid="function-return-value">{active.retVal}</span></> : <> · no explicit return value recorded</>}</>
+  } else if (removed.length && active) {
+    event = 'Control resumes'
+    detail = <><span className="code">{removed.map((f) => f.fn + '()').join(', ')}</span> left the stack; <span className="code font-medium">{active.fn}()</span> is now running.</>
+  } else if (active) {
+    event = 'Executing'
+    detail = <><span className="code font-medium">{active.fn}()</span> · line {snap.line}</>
+  } else {
+    event = 'No active frame'
+    detail = <>Line {snap.line}</>
+  }
+  return (
+    <div key={snap.step} data-testid="function-transition" className="cf-fade-in mb-3 min-w-0 rounded-md border border-line bg-sunken p-2.5 text-[13px]">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
+        <span className="font-semibold text-accent" data-testid="function-event">{event}</span>
+        <span className="text-xs text-ink-muted">Stack depth: {snap.frames.length}</span>
+      </div>
+      <div className="break-words">{detail}</div>
+    </div>
+  )
+}
+
 /** `prev`: the step before this one, so the view can animate what changed (values, frames that returned, freed blocks). */
 export function MemoryView({ snap, prev, heap = true, callMarks }: { snap: Snapshot; prev?: Snapshot; heap?: boolean; /** say which frame is new and what a waiting frame is calling */ callMarks?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
@@ -281,9 +325,10 @@ export function MemoryView({ snap, prev, heap = true, callMarks }: { snap: Snaps
   const wasAlive = new Set(prev?.heap.filter((h) => h.alive).map((h) => h.addr))
   return (
     <StepCtx.Provider value={{ step: snap.step, prev: prevVals }}>
+    {callMarks && <FunctionTransition snap={snap} prev={prev} />}
     <div ref={root} className="relative grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-5">
       <div>
-        <h3 className="mb-2 text-sm font-medium text-ink-muted">Call stack</h3>
+        <h3 className="mb-2 text-sm font-medium text-ink-muted">Call stack <span className="font-normal text-ink-faint">· simulated addresses</span></h3>
         <div className="space-y-2">
           {snap.globals.length > 0 && (
             <div data-card className="rounded-md border border-line p-2.5">
@@ -293,13 +338,28 @@ export function MemoryView({ snap, prev, heap = true, callMarks }: { snap: Snaps
           )}
           {snap.frames.map((f, i) => {
             const active = i === snap.frames.length - 1
+            const parent = snap.frames[i - 1]
+            const fresh = !!prev && !prev.frames.some((g) => g.id === f.id)
             return (
-              <div key={f.id} data-card className={`cf-frame-in rounded-md border bg-surface p-2.5 ${active ? 'border-line-strong shadow-[-3px_0_0_var(--accent)]' : 'border-line'}`} data-testid={active ? 'active-frame' : undefined}>
+              <div key={f.id} className="min-w-0">
+              {callMarks && parent && (
+                <div data-testid="frame-call-link" data-caller={parent.id} data-callee={f.id} className={`mb-2 flex min-w-0 items-center gap-2 px-2 text-xs text-ink-muted ${fresh ? 'cf-fade-in' : ''}`}>
+                  <svg viewBox="0 0 24 32" width="24" height="32" aria-hidden="true" className="shrink-0 text-accent">
+                    <path d="M4 1 V17 Q4 23 10 23 H21 M15 17 L21 23 L15 29" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  <span className="code min-w-0 break-words">{parent.fn}() calls {f.fn}()</span>
+                </div>
+              )}
+              <div data-card data-frame-id={f.id} className={`cf-frame-in rounded-md border bg-surface p-2.5 ${active ? 'border-line-strong shadow-[-3px_0_0_var(--accent)]' : 'border-line'}`} data-testid={active ? 'active-frame' : undefined}>
                 <div className="mb-2 flex items-baseline justify-between gap-2">
                   <span className="code text-[13px] font-medium">{f.fn}()</span>
                   <span className="text-xs text-ink-faint">{callMarks && prev && !prev.frames.some((g) => g.id === f.id) && <>new frame pushed · </>}{active ? 'running' : callMarks ? `calling ${snap.frames[i + 1].fn}()` : 'waiting'}{f.retVal !== undefined && <> · <span key={f.retVal} className="cf-pop font-medium text-accent">returns {f.retVal}</span></>}</span>
                 </div>
-                {f.vars.length === 0 ? <div className="text-sm italic text-ink-faint">no variables yet</div> : <div className="space-y-2">{f.vars.map((v, k) => <Cell key={v.addr + v.name} v={v} delay={v.isParam ? 120 + k * 140 : 0} />)}</div>}
+                {f.vars.length === 0 ? <div className="text-sm italic text-ink-faint">no variables yet</div> : <div className="space-y-2">
+                  {callMarks && f.vars.some((v) => v.isParam) && <div className="text-xs font-medium text-ink-muted">Bound parameters and local variables</div>}
+                  {f.vars.map((v, k) => <Cell key={v.addr + v.name} v={v} delay={v.isParam ? Math.min(120 + k * 100, 400) : 0} />)}
+                </div>}
+              </div>
               </div>
             )
           })}
