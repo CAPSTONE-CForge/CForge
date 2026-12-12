@@ -29,7 +29,7 @@ export const STATUS_DOT: Record<Status, string> = {
   developing: 'bg-warn',
   applying: 'bg-accent',
   demonstrated: 'bg-ok',
-  needs_reinforcement: 'bg-warn',
+  needs_reinforcement: 'bg-reinforce',
 }
 export function StatusBadge({ st }: { st: Status; small?: boolean }) {
   return <StatusPill status={st} />

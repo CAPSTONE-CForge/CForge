@@ -16,7 +16,7 @@ export default {
         canvas: v('canvas'), surface: v('surface'), sunken: v('sunken'), line: v('line'), 'line-strong': v('line-strong'),
         ink: v('ink'), 'ink-muted': v('ink-muted'), 'ink-faint': v('ink-faint'),
         accent: v('accent'), 'accent-hover': v('accent-hover'), 'accent-soft': v('accent-soft'),
-        error: v('error'), 'error-soft': v('error-soft'), ok: v('ok'), 'ok-soft': v('ok-soft'), warn: v('warn'), 'warn-soft': v('warn-soft'),
+        error: v('error'), 'error-soft': v('error-soft'), ok: v('ok'), 'ok-soft': v('ok-soft'), warn: v('warn'), 'warn-soft': v('warn-soft'), reinforce: v('reinforce'), 'reinforce-soft': v('reinforce-soft'),
         // pages not yet migrated still use `brand-*`: map it onto the accent
         brand: { 50: v('accent-soft'), 100: v('accent-soft'), 200: v('accent'), 300: v('accent'), 400: v('accent'), 500: v('accent'), 600: v('accent'), 700: v('accent-hover'), 800: v('accent-hover'), 900: v('accent-hover'), 950: v('accent-soft') },
       },
