@@ -27,10 +27,15 @@ export function LabsIndex() {
   const matches = !!rec.objective && start.e.so.includes(rec.objective)
   return (
     <div className="space-y-8">
-      <PageHeader title="Interactive Laboratories" summary="Experiment before you code: change values, flip switches, break things on purpose, and watch memory react step by step. Laboratory work is practice only. It never counts toward a competency status." />
+      <PageHeader
+        title="Interactive Laboratories"
+        summary="Experiment before you code. Laboratory work is practice only; it never counts toward a competency status."
+        aboutLabel="About the laboratories"
+        about={<p>Change values, flip switches, break things on purpose, and watch memory react step by step. Each experiment lists the objectives (SO) it helps with.</p>}
+      />
 
-      <section className="cf-panel flex flex-wrap items-center justify-between gap-x-8 gap-y-3 p-5 shadow-[inset_4px_0_0_var(--accent),var(--shadow-rest)]" aria-label="Start here">
-        <div className="min-w-0 max-w-3xl space-y-1">
+      <section className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-[10px] bg-accent-soft p-6" aria-label="Start here">
+        <div className="min-w-0 max-w-3xl space-y-1.5">
           <p className="text-sm font-medium text-accent">Start here</p>
           <h2 className="text-xl font-semibold leading-tight">{start.e.title}</h2>
           <p className="text-[15px] text-ink-muted">{matches ? `It matches your next step, SO ${rec.objective} ${content.objectives[rec.objective!].title}.` : 'A good first experiment.'} {start.e.intro}</p>
@@ -38,25 +43,23 @@ export function LabsIndex() {
         <Link to={`/labs/${start.m}/${start.e.id}`} className="btn btn-primary">Open this experiment</Link>
       </section>
 
-      <div className="grid gap-6 md:grid-cols-3">
+      <div className="grid gap-x-10 gap-y-10 md:grid-cols-3 md:items-start">
         {modules.map((m) => {
           const mod = catalog.modules.find((x) => x.id === m)
           return (
-            <section key={m} className="cf-panel flex flex-col" aria-label={LABS[m].title}>
-              <div className="space-y-1 p-5">
-                {mod && <div className="text-sm text-ink-muted">Stage {mod.stage} · {LABS[m].experiments.length} experiments</div>}
-                <h2 className="text-lg font-semibold">{LABS[m].title}</h2>
-                <p className="text-[15px] text-ink-muted">{LABS[m].intro}</p>
-              </div>
-              <ul className="divide-y divide-line border-t border-line">
+            <section key={m} className="min-w-0" aria-label={LABS[m].title}>
+              {mod && <div className="text-sm text-ink-muted">Stage {mod.stage}, {LABS[m].experiments.length} experiments</div>}
+              <h2 className="text-lg font-semibold leading-tight">{LABS[m].title}</h2>
+              <p className="mt-1 text-[15px] text-ink-muted">{LABS[m].intro}</p>
+              <ul className="mt-3 divide-y divide-line border-y border-line">
                 {LABS[m].experiments.map((e) => (
-                  <li key={e.id} className="px-5 py-3">
-                    <Link to={`/labs/${m}/${e.id}`} className="font-medium hover:underline">{e.title}</Link>
-                    <div className="text-sm text-ink-muted">{e.so.map((so) => `SO ${so}`).join(', ')}</div>
+                  <li key={e.id} className="flex flex-wrap items-center justify-between gap-x-3">
+                    <Link to={`/labs/${m}/${e.id}`} className="inline-flex min-h-11 items-center font-medium hover:underline">{e.title}</Link>
+                    <span className="text-sm text-ink-muted">{e.so.map((so) => `SO ${so}`).join(', ')}</span>
                   </li>
                 ))}
               </ul>
-              <div className="mt-auto border-t border-line p-4"><Link to={`/labs/${m}`} className="btn btn-outline w-full">Open laboratory</Link></div>
+              <Link to={`/labs/${m}`} className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline">Open the whole laboratory<span className="sr-only">: {LABS[m].title}</span></Link>
             </section>
           )
         })}
