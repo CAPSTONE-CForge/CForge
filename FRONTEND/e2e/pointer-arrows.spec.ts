@@ -16,11 +16,22 @@ test('pointer arithmetic: p and q each get an arrow to their own array element',
   await back(page, 2) // q = p + 2 has run; the program has not finished
   await expect(arrows(page)).toHaveCount(2)
   expect((await targets(page)).sort()).toEqual([await addrOf(page, '10'), await addrOf(page, '30')].sort()) // a[0] and a[2]
+  // The prepared arithmetic experiment declares int a[4] = {10, 20, 30, 40}.
   const cells = page.getByTestId('indexed-memory-cell')
-  await expect(cells).toHaveCount(3)
-  for (const cell of await cells.all()) {
-    await expect(cell.getByTestId('memory-cell-address')).toHaveText(/^0x[0-9a-f]+$/i)
+  await expect(cells).toHaveCount(4)
+  const addresses: string[] = []
+  for (const [i, value] of [10, 20, 30, 40].entries()) {
+    const cell = cells.nth(i)
+    await expect(cell).toContainText('[' + i + ']')
+    const box = cell.locator('[data-addr]')
+    await expect(box).toHaveText(String(value))
+    const address = cell.getByTestId('memory-cell-address')
+    await expect(address).toHaveText(/^0x[0-9a-f]+$/i)
+    const label = (await address.textContent())!
+    expect(Number(label)).toBe(Number(await box.getAttribute('data-addr')))
+    addresses.push(label)
   }
+  expect(new Set(addresses).size).toBe(4)
 })
 
 test('a pointer to a freed heap block is drawn dashed in red', async ({ page }) => {
