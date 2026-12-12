@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import * as Popover from '@radix-ui/react-popover'
 import { useApp } from '../state/store'
 import { BENCHMARKS, LEARNING_MODES, STATUS_LABEL, STATUS_RANK, buildModel, isFiltered, notApplicable, periodBounds, primaryIndicators, recommend, scopedAnalytics, statusOf, type LearningMode, type Period, type Scope } from '../adaptive'
@@ -7,7 +7,7 @@ import { THRESHOLDS, type Difficulty, type ModuleId, type ObjectiveId } from '..
 import { Icon } from '../components/icons'
 import { DiffBadge, Link, fmtTime } from '../components/primitives'
 import { EmptyState, Panel, StatusPill } from '../components/ui'
-import { Legend } from './Dashboard'
+import { Legend, STATUS_ORDER } from './Dashboard'
 
 const MC_STATE: Record<MisconceptionState, string> = { suspected: 'Suspected', probable: 'Probable', supported: 'Supported', resolved: 'Resolved' }
 const NO_FILTERS = { module: '', objective: '', difficulty: '', mode: '', period: 'all' as Period, start: '', end: '' }
@@ -19,6 +19,7 @@ const DIFFICULTIES: [Difficulty, string][] = [['easy', 'Easy'], ['medium', 'Medi
 type Row = [string, string, ReactNode, string, ReactNode]
 const TD = 'px-4 py-2'
 const NONE = 'px-4 pb-4 pt-2 text-sm text-ink-muted'
+const QUIET = 'py-2 text-[15px] text-ink-muted'
 const NUM = `${TD} text-right tabular-nums`
 
 export default function Analytics() {
@@ -27,6 +28,19 @@ export default function Analytics() {
   const catalog = useApp((s) => s.catalog)!
   const events = useApp((s) => s.events)
   const [allHistory, setAllHistory] = useState(false)
+  const [rise, setRise] = useState(true)
+  useEffect(() => { const t = setTimeout(() => setRise(false), 600); return () => clearTimeout(t) }, [])
+  // matrix groups: the modules with recorded work start open (the first module when there is none), the others closed
+  const [openGroups, setOpenGroups] = useState(() => {
+    const worked = catalog.modules.filter((m) => model.attempts.some((a) => content.objectives[a.objective]?.module === m.id)).map((m) => m.id)
+    return new Set(worked.length ? worked : catalog.modules.slice(0, 1).map((m) => m.id))
+  })
+  const toggleGroup = (id: ModuleId) => setOpenGroups((open) => {
+    const next = new Set(open)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
   const [f, setF] = useState(NO_FILTERS)
   const [now] = useState(() => Date.now()) // the moment the page opened: Today and the last 7 or 30 days end here
   // FR-LA-03: the scope chosen in the filters; with none chosen the page shows all recorded work, as before
@@ -113,93 +127,117 @@ export default function Analytics() {
     )
   }
   const rows = allHistory ? [...at].reverse() : [...at].reverse().slice(0, 8)
+  // the Hints column only when a listed submission used a hint; then a submission without one shows 0
+  const showHints = rows.some((a) => a.assistance.hintMax > 0)
   const reset = () => setF(NO_FILTERS)
-  const scopeText = [
-    f.module ? modTitle(f.module) : 'All modules',
-    f.objective ? `SO ${f.objective}` : 'All objectives',
-    DIFFICULTIES.find((d) => d[0] === f.difficulty)?.[1] ?? 'All difficulties',
-    LEARNING_MODES.find((m) => m[0] === f.mode)?.[1] ?? 'All learning modes',
-    f.period === 'custom' ? `${f.start || 'the first record'} to ${f.end || 'today'}` : PERIODS.find((p) => p[0] === f.period)![1],
-  ].join(' · ')
-  const scopeNote = filtered ? 'Filtered summary for this scope, recomputed from the matching records; the overall primary values are shown beside the filtered ones.' : 'All your recorded work.'
+  // only the filters that differ from their default, in the order of the filter row
+  const active = [
+    f.module && modTitle(f.module),
+    f.objective && `SO ${f.objective}`,
+    DIFFICULTIES.find((d) => d[0] === f.difficulty)?.[1],
+    LEARNING_MODES.find((m) => m[0] === f.mode)?.[1],
+    f.period === 'custom' ? `${f.start || 'the first record'} to ${f.end || 'today'}` : f.period !== 'all' && PERIODS.find((p) => p[0] === f.period)![1],
+  ].filter(Boolean)
+  const sosOf = (m: string) => content.sequence.filter((so) => content.objectives[so].module === m)
+  const applying = (m: string) => sosOf(m).filter((so) => STATUS_RANK[statusOf(model, so)] >= STATUS_RANK.applying).length
+  const modRows = pri.scr.filter((r) => !f.module || r.module === f.module)
+  // a module with no attempt and no objective at Applying or higher goes on one muted line
+  const idle = modRows.filter((r) => !r.all.d && !applying(r.module))
+  const busy = modRows.filter((r) => !idle.includes(r))
+  // side by side only when the skills list is about as tall as the chart; a short list stacks above it
+  const skillsBeside = topErr.length >= 4
+  const groups = catalog.modules.map((m) => ({ id: m.id, title: m.title, sos: sosOf(m.id) })).filter((g) => g.sos.length)
   return (
     <div className="space-y-8">
-      <Header about={<>
-        <p>Computed only from your recorded work: {model.attempts.length} graded submissions, {model.diagnostic.responses.length} skill-check answers and {model.labRuns} lab runs.</p>
-        <p>Compiling is never counted as competency. Percentages are indicators from real counts, not validated measures of competency.</p>
-      </>} />
+      <div className="space-y-4">
+        <Header about={<>
+          <p>Computed only from your recorded work: {model.attempts.length} graded submissions, {model.diagnostic.responses.length} skill-check answers and {model.labRuns} lab runs.</p>
+          <p>Compiling is never counted as competency. Percentages are indicators from real counts, not validated measures of competency.</p>
+          <p>Filters change the three numbers, Activities completed, Skills to work on, the chart, the history and the research indicators. Up next, competency statuses, the competency matrix and the reinforcement and misconception records always cover your whole record. With a filter on, the overall primary values are shown beside the filtered ones.</p>
+          <div><p className="font-medium text-ink">Competency statuses</p><Legend /></div>
+        </>} />
 
-      <Panel title="Performance scope" aside={<button className="btn btn-outline btn-sm" onClick={reset} disabled={f === NO_FILTERS}>Reset filters</button>} testId="analytics-filters">
-        <FilterBar f={f} set={setF} />
-        <p className="border-t border-line px-4 py-3 text-sm" aria-live="polite" data-testid="analytics-scope"><span className="font-semibold">Showing: {scopeText}.</span> <span className="text-ink-muted">{scopeNote} Up next, competency statuses, the competency matrix and the reinforcement and misconception records cover your whole record and never change with filters.</span></p>
-        {!bounds && <p role="alert" className="px-4 pb-3 text-sm text-error">The start date is after the end date.</p>}
-      </Panel>
+        <div data-testid="analytics-filters" className="space-y-2">
+          <FilterBar f={f} set={setF} reset={reset} clean={active.length === 0} />
+          <p className="text-sm" aria-live="polite" data-testid="analytics-scope">{active.length > 0 && <><span className="text-ink-muted">Showing:</span> <span className="font-medium">{active.join(' · ')}</span></>}</p>
+          {!bounds && <p role="alert" className="text-sm text-error">The start date is after the end date.</p>}
+        </div>
+      </div>
 
-      <section aria-label="Summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
-        <div className="cf-panel flex flex-col items-start gap-2 p-4" data-testid="up-next">
-          <p className="text-sm text-ink-muted">Up next</p>
-          <p className="font-semibold leading-snug">{recSo ? `SO ${recSo} ${content.objectives[recSo].title}` : rec.title}</p>
+      <section aria-label="Summary" className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
+        <div className={`${rise ? 'cf-rise ' : ''}flex flex-col items-start gap-2 rounded-[10px] bg-accent-soft p-6`} data-testid="up-next" style={{ '--i': 0 } as CSSProperties}>
+          <p className="text-sm font-medium text-accent">Up next</p>
+          <p className="text-xl font-semibold leading-snug">{recSo ? `SO ${recSo} ${content.objectives[recSo].title}` : rec.title}</p>
           {recSo && <StatusPill status={statusOf(model, recSo)} />}
-          <Link to={rec.route} className="btn btn-primary mt-auto min-h-11">Continue</Link>
+          <Link to={rec.route} className="btn btn-primary mt-2 min-h-11">Continue</Link>
         </div>
         {empty ? (
-          <div className="cf-panel lg:col-span-3" data-testid="analytics-empty">
-            <EmptyState action={<button className="btn btn-outline" onClick={reset}>Reset filters</button>}>{bounds ? 'No recorded work matches these filters. Try a longer time period, another learning mode or difficulty, or reset the filters to see all your work.' : 'Choose a start date on or before the end date.'}</EmptyState>
+          <div className="cf-panel" data-testid="analytics-empty">
+            <EmptyState action={<button className="btn btn-outline min-h-11" onClick={reset}>Reset filters</button>}>{bounds ? 'No recorded work matches these filters. Try a longer time period, another learning mode or difficulty, or reset the filters to see all your work.' : 'Choose a start date on or before the end date.'}</EmptyState>
           </div>
-        ) : (<>
-          <Stat label="Done on your own" value={sup.independentCompletion.pct === null ? null : `${sup.independentCompletion.pct}%`}>
-            {sup.independentCompletion.d ? `${of(sup.independentCompletion)} activities you tried were completed without any help` : 'Activities you complete without any help'}
-            {sup.independentCompletion.pct === null && <span className="block">{why(na.objectiveLevel)}</span>}
-          </Stat>
-          <Stat label="Average retries" value={pri.arc.value}>
-            Tries that did not pass before each activity you completed
-            {official && <span className="block">Overall, all records: {official.arc.value ?? 'not enough data yet'}</span>}
-          </Stat>
-          <Stat label="Hints per activity" value={sup.hintDependency.meanHints}>
-            Hints you opened for each activity you tried
-            {sup.hintDependency.meanHints === null && <span className="block">{why(na.objectiveLevel)}</span>}
-          </Stat>
-        </>)}
+        ) : (
+          <dl className={`${rise ? 'cf-rise ' : ''}grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0 lg:pt-6`} style={{ '--i': 1 } as CSSProperties}>
+            <Stat label="Done on your own" value={sup.independentCompletion.pct === null ? null : `${sup.independentCompletion.pct}%`}>
+              {sup.independentCompletion.d ? `${of(sup.independentCompletion)} activities you tried were completed without any help` : 'Activities you complete without any help'}
+              {sup.independentCompletion.pct === null && <span className="block">{why(na.objectiveLevel)}</span>}
+            </Stat>
+            <Stat label="Average retries" value={pri.arc.value} goal={`Goal: ${BENCHMARKS.arc} or fewer`}>
+              Tries that did not pass before each activity you completed
+              {official && <span className="block">Overall, all records: {official.arc.value ?? 'not enough data yet'}</span>}
+            </Stat>
+            <Stat label="Hints per activity" value={sup.hintDependency.meanHints}>
+              Hints you opened for each activity you tried
+              {sup.hintDependency.meanHints === null && <span className="block">{why(na.objectiveLevel)}</span>}
+            </Stat>
+          </dl>
+        )}
       </section>
 
       {!empty && <>
-      <Panel title="Activities completed" aside={<span className="text-sm text-ink-muted">By module</span>} testId="modules">
-        {na.objectiveLevel ? <EmptyState>Not available. {na.objectiveLevel}</EmptyState> : <ul className="divide-y divide-line">
-          {pri.scr.filter((r) => !f.module || r.module === f.module).map((r) => {
-            const sos = content.sequence.filter((so) => content.objectives[so].module === r.module)
-            const open = sos.filter((so) => STATUS_RANK[statusOf(model, so)] >= STATUS_RANK.applying).length
-            const tried = r.all.d
-            return (
-              <li key={r.module} className="grid items-center gap-x-8 gap-y-2 p-4 lg:grid-cols-[160px_1fr_240px]">
-                <Link to={`/module/${r.module}`} className="flex min-h-11 items-center justify-self-start font-medium hover:underline">{modTitle(r.module)}</Link>
-                {tried ? (
-                  <div className="space-y-2">
-                    <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-sunken" aria-hidden>
-                      {r.independent.n > 0 && <span className="bg-ok" style={{ width: `${(r.independent.n / tried) * 100}%` }} />}
-                      {r.guided.n > 0 && <span className="bg-warn" style={{ width: `${(r.guided.n / tried) * 100}%` }} />}
+      <Section title="Activities completed" aside={<span className="text-sm text-ink-muted">By module</span>} testId="modules">
+        {na.objectiveLevel ? <p className={QUIET}>Not available. {na.objectiveLevel}</p> : <>
+          {busy.length > 0 && <ul className="divide-y divide-line border-y border-line">
+            {busy.map((r) => {
+              const sos = sosOf(r.module)
+              const open = applying(r.module)
+              const tried = r.all.d
+              return (
+                <li key={r.module} className="grid items-center gap-x-8 gap-y-2 py-4 lg:grid-cols-[160px_1fr_240px]">
+                  <Link to={`/module/${r.module}`} className="flex min-h-11 items-center justify-self-start font-medium hover:underline">{modTitle(r.module)}</Link>
+                  {tried ? (
+                    <div className="space-y-2">
+                      <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-sunken" aria-hidden>
+                        {r.independent.n > 0 && <span className="bg-ok" style={{ width: `${(r.independent.n / tried) * 100}%` }} />}
+                        {r.guided.n > 0 && <span className="bg-warn" style={{ width: `${(r.guided.n / tried) * 100}%` }} />}
+                      </div>
+                      <p className="flex flex-wrap gap-x-4 text-sm text-ink-muted">
+                        <span><Dot className="bg-ok" /><b className="font-semibold text-ink">{r.independent.n}</b> independent</span>
+                        <span><Dot className="bg-warn" /><b className="font-semibold text-ink">{r.guided.n}</b> guided</span>
+                        <span>of {tried} tried</span>
+                      </p>
                     </div>
-                    <p className="flex flex-wrap gap-x-4 text-sm text-ink-muted">
-                      <span><Dot className="bg-ok" /><b className="font-semibold text-ink">{r.independent.n}</b> independent</span>
-                      <span><Dot className="bg-warn" /><b className="font-semibold text-ink">{r.guided.n}</b> guided</span>
-                      <span>of {tried} tried</span>
-                    </p>
-                  </div>
-                ) : <p className="text-sm text-ink-muted">Not started</p>}
-                <p className="text-sm text-ink-muted">{(tried > 0 || open > 0) && <><b className="font-semibold text-ink">{open}</b> of {sos.length} objectives at {STATUS_LABEL.applying} or higher</>}</p>
-              </li>
-            )
-          })}
-        </ul>}
-      </Panel>
+                  ) : <p className="text-sm text-ink-muted">Not started</p>}
+                  <p className="text-sm text-ink-muted"><b className="font-semibold text-ink">{open}</b> of {sos.length} objectives at {STATUS_LABEL.applying} or higher</p>
+                </li>
+              )
+            })}
+          </ul>}
+          {idle.length > 0 && (
+            <p className="text-[15px] text-ink-muted">
+              {idle.map((r, k) => <Fragment key={r.module}>{k === 0 ? '' : k === idle.length - 1 ? ' and ' : ', '}<Link to={`/module/${r.module}`} className="inline-flex min-h-11 items-center underline decoration-line-strong underline-offset-4 hover:text-ink">{modTitle(r.module)}</Link></Fragment>)}: not started yet
+            </p>
+          )}
+        </>}
+      </Section>
 
-      <div className="grid gap-8 lg:grid-cols-2 lg:gap-6">
-        <Panel title="Skills to work on" testId="skills-to-work-on">
+      <div className={skillsBeside ? 'grid items-start gap-8 lg:grid-cols-2' : 'space-y-8'}>
+        <Section title="Skills to work on" testId="skills-to-work-on">
           {topErr.length ? (
-            <ul className="divide-y divide-line">
+            <ul className="divide-y divide-line border-y border-line">
               {topErr.map(([s, n]) => {
                 const skill = content.subSkills[s]
                 return (
-                  <li key={s} className="flex items-center justify-between gap-4 px-4 py-2">
+                  <li key={s} className="flex items-center justify-between gap-4 py-2">
                     <div className="min-w-0">
                       <p className="font-medium leading-snug first-letter:uppercase">{skill?.label ?? s}</p>
                       <p className="text-sm text-ink-muted">{skill && `SO ${skill.objective}, `}found in {n} submission{n === 1 ? '' : 's'}</p>
@@ -209,51 +247,75 @@ export default function Analytics() {
                 )
               })}
             </ul>
-          ) : <EmptyState>{filtered ? 'No diagnosed errors in this scope.' : 'No repeated mistakes so far. Skills that cause errors in your submissions will be listed here.'}</EmptyState>}
-        </Panel>
-        <Panel title="Passing submissions over time" testId="success-chart">
-          {series.some((x) => x.i || x.g) ? <SuccessChart series={series} /> : <EmptyState>{filtered ? 'No passing submissions in this scope.' : 'No passing submissions yet. This chart starts with your first one.'}</EmptyState>}
-        </Panel>
+          ) : <p className={QUIET}>{filtered ? 'No diagnosed errors in this scope.' : 'No repeated mistakes so far. Skills that cause errors in your submissions will be listed here.'}</p>}
+        </Section>
+        <Section title="Passing submissions over time" testId="success-chart">
+          <div className={skillsBeside ? '' : 'max-w-4xl'}>
+            {series.some((x) => x.i || x.g) ? <SuccessChart series={series} /> : <p className={QUIET}>{filtered ? 'No passing submissions in this scope.' : 'No passing submissions yet. This chart starts with your first one.'}</p>}
+          </div>
+        </Section>
       </div>
       </>}
 
-      <Panel title="Competency matrix" aside={<span className="text-sm text-ink-muted">{content.sequence.length} objectives{filtered && ' · whole record, not filtered'}</span>} testId="competency-matrix">
-        <Table label="Competency matrix" head={['Objective', 'Status', '>Easy', '>Medium', '>Hard', '>Independent', '>Guided']} tall className="min-w-[640px]">
-          {content.sequence.map((so) => {
-            const a = model.attempts.filter((x) => x.objective === so)
-            const r = model.objectives[so]
-            const cell = (d: string) => { const l = a.filter((x) => x.difficulty === d); const p = new Set(l.filter((x) => x.passed).map((x) => x.activityId)).size; return l.length ? `${p} of ${l.length}` : '–' }
+      <Section title="Competency matrix" aside={<span className="text-sm text-ink-muted">{content.sequence.length} objectives{filtered && ' · whole record, not filtered'}</span>} testId="competency-matrix">
+        <div className="cf-panel">
+        <Table label="Competency matrix" head={['Objective', 'Status', '>Easy', '>Medium', '>Hard', '>Independent', '>Guided']} groups className="min-w-[640px]">
+          {groups.map((g) => {
+            const open = openGroups.has(g.id)
+            const counts = STATUS_ORDER.map((st) => [st, g.sos.filter((so) => statusOf(model, so) === st).length] as const).filter(([, n]) => n > 0)
             return (
-              <tr key={so}>
-                <th scope="row" className="px-4 text-left font-normal"><Link to={`/so/${so}`} className="relative inline-flex min-h-11 min-w-11 items-center gap-3 hover:underline"><span className="code">{so}</span><span className="text-ink-muted max-sm:sr-only">{content.objectives[so].title}</span></Link></th>
-                <td className={TD}><StatusPill status={statusOf(model, so)} /></td>
-                {[cell('easy'), cell('medium'), cell('hard'), r.independentSuccesses || '–', r.guidedSuccesses || '–'].map((v, k) => <td key={k} className={`${NUM} whitespace-nowrap ${v === '–' ? 'text-ink-muted' : ''}`}>{v}</td>)}
-              </tr>
+              <Fragment key={g.id}>
+                <tbody className="border-t border-line">
+                  <tr>
+                    <td colSpan={7} className="p-0">
+                      <button type="button" aria-expanded={open} aria-controls={`matrix-${g.id}`} onClick={() => toggleGroup(g.id)} className="flex min-h-11 w-full flex-wrap items-center gap-x-3 px-4 py-2 text-left hover:bg-sunken max-sm:sticky max-sm:left-0 max-sm:max-w-[calc(100vw-2rem)]">
+                        <Icon name="chevronRight" size={16} className={`shrink-0 text-ink-muted ${open ? 'rotate-90' : ''}`} />
+                        <span className="font-semibold text-ink">{g.title}</span>
+                        <span className="text-ink-muted">{g.sos.length} objectives · {counts.map(([st, n]) => `${n} ${STATUS_LABEL[st]}`).join(' · ')}</span>
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+                <tbody id={`matrix-${g.id}`} hidden={!open} className="divide-y divide-line border-t border-line">
+                  {g.sos.map((so) => {
+                    const a = model.attempts.filter((x) => x.objective === so)
+                    const r = model.objectives[so]
+                    const cell = (d: string) => { const l = a.filter((x) => x.difficulty === d); const p = new Set(l.filter((x) => x.passed).map((x) => x.activityId)).size; return l.length ? `${p} of ${l.length}` : '–' }
+                    // a row with nothing recorded is dimmed; its status chip still says Not Assessed in words
+                    const blank = !a.length && !r.independentSuccesses && !r.guidedSuccesses
+                    return (
+                      <tr key={so} data-empty={blank || undefined}>
+                        <th scope="row" className="px-4 text-left font-normal"><Link to={`/so/${so}`} className={`relative inline-flex min-h-11 min-w-11 items-center gap-3 hover:underline ${blank ? 'text-ink-faint' : ''}`}><span className="code">{so}</span><span className={`max-sm:sr-only ${blank ? 'text-ink-faint' : 'text-ink-muted'}`}>{content.objectives[so].title}</span></Link></th>
+                        <td className={TD}><StatusPill status={statusOf(model, so)} /></td>
+                        {[cell('easy'), cell('medium'), cell('hard'), r.independentSuccesses || '–', r.guidedSuccesses || '–'].map((v, k) => <td key={k} className={`${NUM} whitespace-nowrap ${v === '–' ? 'text-ink-muted' : ''}`}>{v}</td>)}
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </Fragment>
             )
           })}
         </Table>
-        <div className="space-y-1 border-t border-line px-4 py-3">
-          <p className="text-sm text-ink-muted">Easy, Medium and Hard show activities passed of submissions made. Independent and Guided count passing submissions.</p>
-          <Legend />
+        <p className="border-t border-line px-4 py-3 text-sm text-ink-muted">Easy, Medium and Hard show activities passed of submissions made. Independent and Guided count passing submissions.</p>
         </div>
-      </Panel>
+      </Section>
 
-      {!empty && <Panel title="Detailed performance history" aside={at.length > 8 ? <button className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline" onClick={() => setAllHistory((v) => !v)}>{allHistory ? 'Show fewer' : `View all ${at.length}`}</button> : undefined} testId="history">
-        {at.length ? (
-          <Table label="Detailed performance history" head={['When', 'Activity', 'SO', 'Level', 'Result', '>Hints', 'Diagnosed sub-skill']} className="min-w-[860px]">
+      {!empty && <Section title="Detailed performance history" aside={at.length > 8 ? <button className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline" onClick={() => setAllHistory((v) => !v)}>{allHistory ? 'Show fewer' : `View all ${at.length}`}</button> : undefined} testId="history">
+        <div className="cf-panel">{at.length ? (
+          <Table label="Detailed performance history" head={['When', 'Activity', 'SO', 'Level', 'Result', ...(showHints ? ['>Hints'] : []), 'Diagnosed sub-skill']} className="min-w-[860px]">
             {rows.map((a) => (
               <tr key={a.eventId}>
                 <td className={`${TD} whitespace-nowrap text-ink-muted`}>{fmtTime(a.ts)}</td>
                 <td className="px-4"><Link to={`/activity/${a.activityId}`} className="inline-flex min-h-11 items-center hover:underline">{content.activities[a.activityId]?.title}</Link></td>
                 <td className={`code ${TD}`}>{a.objective}</td><td className={TD}><DiffBadge d={a.difficulty} /></td>
-                <td className={TD}>{a.duplicate ? 'Same as before · counted once' : a.passed ? (a.independent ? 'Passed · independent' : 'Passed · guided') : 'Not yet'}</td>
-                <td className={NUM}>{a.assistance.hintMax || '–'}</td>
+                <td className={TD}>{a.duplicate ? 'Resubmitted, no change' : a.passed ? (a.independent ? 'Passed · independent' : 'Passed · guided') : 'Not yet'}</td>
+                {showHints && <td className={NUM}>{a.assistance.hintMax}</td>}
                 <td className={TD}>{a.diagnosis.subSkill ? content.subSkills[a.diagnosis.subSkill]?.label : a.diagnosis.status === 'unidentified' ? 'not identified' : '–'}</td>
               </tr>
             ))}
           </Table>
-        ) : <EmptyState>{filtered ? 'No submissions in this scope.' : 'No submissions yet.'}</EmptyState>}
-      </Panel>}
+        ) : <EmptyState>{filtered ? 'No submissions in this scope.' : 'No submissions yet.'}</EmptyState>}</div>
+      </Section>}
 
       <details className="group cf-panel" data-testid="research-indicators">
         <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 rounded-[10px] px-4 [&::-webkit-details-marker]:hidden">
@@ -338,15 +400,25 @@ export default function Analytics() {
   )
 }
 
-/** The one table style: headers stay on top while its box scrolls, and it scrolls sideways inside its card. A head starting with ">" is a number column; with `groups` the children are its own tbody elements. */
-function Table({ label, head, tall, groups, className = '', children }: { label: string; head: string[]; tall?: boolean; groups?: boolean; className?: string; children: ReactNode }) {
+/** The one table style: it scrolls sideways inside its card on a narrow screen, never up and down. A head starting with ">" is a number column; with `groups` the children are its own tbody elements. */
+function Table({ label, head, groups, className = '', children }: { label: string; head: string[]; groups?: boolean; className?: string; children: ReactNode }) {
   return (
-    <div className={`overflow-auto rounded-[9px] ${tall ? 'max-h-[30rem]' : ''}`} role="region" aria-label={label} tabIndex={0}>
+    <div className="overflow-x-auto rounded-[9px]" role="region" aria-label={label} tabIndex={0}>
       <table className={`w-full text-sm ${className}`}>
-        <thead><tr>{head.map((h) => <th key={h} scope="col" className={`sticky top-0 bg-surface px-4 py-2 font-medium text-ink-muted shadow-[inset_0_-1px_0_var(--line)] ${h[0] === '>' ? 'text-right' : 'text-left'}`}>{h.replace('>', '')}</th>)}</tr></thead>
+        <thead><tr>{head.map((h) => <th key={h} scope="col" className={`bg-surface px-4 py-2 font-medium text-ink-muted shadow-[inset_0_-1px_0_var(--line)] ${h[0] === '>' ? 'text-right' : 'text-left'}`}>{h.replace('>', '')}</th>)}</tr></thead>
         {groups ? children : <tbody className="divide-y divide-line">{children}</tbody>}
       </table>
     </div>
+  )
+}
+
+/** A titled part of the page that sits on the canvas, without a card; lists inside it draw their own hairlines. */
+function Section({ title, aside, testId, children }: { title: string; aside?: ReactNode; testId?: string; children: ReactNode }) {
+  return (
+    <section className="min-w-0" data-testid={testId}>
+      <div className="mb-2 flex items-baseline justify-between gap-4"><h2 className="text-lg font-semibold leading-tight">{title}</h2>{aside}</div>
+      {children}
+    </section>
   )
 }
 
@@ -366,12 +438,12 @@ function Header({ about }: { about?: ReactNode }) {
   return (
     <header>
       <div className="flex items-center gap-1">
-        <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">Learning Analytics</h1>
+        <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.01em]">Learning Analytics</h1>
         {about && (
           <Popover.Root>
             <Popover.Trigger asChild><button className="btn btn-ghost min-h-11 w-11 px-0" aria-label="About these numbers"><Icon name="info" size={18} /></button></Popover.Trigger>
             <Popover.Portal>
-              <Popover.Content sideOffset={4} collisionPadding={16} aria-label="About these numbers" className="z-[60] w-80 max-w-[calc(100vw-2rem)] space-y-2 rounded-md border border-line-strong bg-surface p-4 text-sm shadow-[var(--shadow-overlay)]">{about}</Popover.Content>
+              <Popover.Content sideOffset={4} collisionPadding={16} aria-label="About these numbers" className="z-[60] w-96 max-w-[calc(100vw-2rem)] space-y-3 rounded-md border border-line-strong bg-surface p-4 text-sm shadow-[var(--shadow-overlay)]">{about}</Popover.Content>
             </Popover.Portal>
           </Popover.Root>
         )}
@@ -381,13 +453,14 @@ function Header({ about }: { about?: ReactNode }) {
   )
 }
 
-/** One summary card: a big number and one plain line. Without data it stays at normal text size. */
-function Stat({ label, value, children }: { label: string; value: string | number | null; children: ReactNode }) {
+/** One number of the summary strip: label, the number in tabular figures, one plain line, and a goal when a benchmark exists. */
+function Stat({ label, value, goal, children }: { label: string; value: string | number | null; goal?: string; children: ReactNode }) {
   return (
-    <div className="cf-panel p-4">
-      <p className="text-sm text-ink-muted">{label}</p>
-      {value === null ? <p className="my-2 text-[15px] text-ink-muted">Not enough data yet</p> : <p className="my-1 text-[1.75rem] font-semibold leading-tight tabular-nums">{value}</p>}
-      <p className="text-sm text-ink-muted">{children}</p>
+    <div className="py-4 first:pt-0 last:pb-0 sm:px-6 sm:py-0 sm:first:pl-0 sm:last:pr-0">
+      <dt className="text-sm text-ink-muted">{label}</dt>
+      {value === null ? <dd className="my-2 text-[15px] text-ink-muted">Not enough data yet</dd> : <dd className="my-1 text-[1.75rem] font-semibold leading-tight tabular-nums">{value}</dd>}
+      <dd className="text-sm text-ink-muted">{children}</dd>
+      {goal && <dd className="mt-1 text-sm text-ink-faint">{goal}</dd>}
     </div>
   )
 }
@@ -430,7 +503,7 @@ function SuccessChart({ series }: { series: { i: number; g: number }[] }) {
   const nudge = (key: 'i' | 'g') => (close ? (last[key] > last[key === 'i' ? 'g' : 'i'] || (last.i === last.g && key === 'i') ? -8 : 8) : 0)
   const end = W - R
   return (
-    <div className="space-y-2 p-4">
+    <div className="space-y-2">
       <p className="flex min-h-6 flex-wrap gap-x-6 text-sm text-ink-muted">
         {last.i > 0 ? <Key className="stroke-ok" label="Independent" /> : <span>{NO_SOLO}</span>}
         {last.g > 0 ? <Key className="stroke-warn" dash label="Guided" /> : <span>{NO_HELP}</span>}
@@ -488,34 +561,31 @@ function DiffTimeline({ at }: { at: AttemptView[] }) {
   )
 }
 
-/** FR-LA-03: the five filters. The objectives offered follow the chosen module, in the instructional sequence. */
-function FilterBar({ f, set }: { f: Filters; set: (f: Filters) => void }) {
+/** FR-LA-03: the five filters in one compact row, with Reset beside them. The objectives offered follow the chosen module, in
+ *  the instructional sequence. */
+function FilterBar({ f, set, reset, clean }: { f: Filters; set: (f: Filters) => void; reset: () => void; clean: boolean }) {
   const catalog = useApp((s) => s.catalog)!
   const content = useApp((s) => s.content)!
   const inModule = (o: string, m: string) => !m || content.objectives[o as ObjectiveId]?.module === m
-  const field = (label: string, value: string, change: (v: string) => void, options: [string, string][]) => (
-    <label className="flex min-w-0 flex-col gap-1 text-sm text-ink-muted">
-      {label}
-      <select className="input" value={value} onChange={(e) => change(e.target.value)}>
-        {options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-      </select>
-    </label>
-  )
+  const uid = useId()
+  // a label linked by id, not wrapped around the control: the accessible name is then the label alone, without the options
+  const box = (label: string, control: (id: string) => ReactNode) => <div className="flex min-w-0 flex-col gap-1"><label htmlFor={`${uid}${label}`} className="text-sm text-ink-muted">{label}</label>{control(`${uid}${label}`)}</div>
+  const field = (label: string, value: string, change: (v: string) => void, options: [string, string][], width = 'sm:max-w-[11rem]') => box(label, (id) =>
+    <select id={id} className={`input min-h-11 sm:w-auto ${width}`} value={value} onChange={(e) => change(e.target.value)}>
+      {options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+    </select>)
   return (
-    <div className="space-y-3 p-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {field('Module', f.module, (v) => set({ ...f, module: v, objective: inModule(f.objective, v) ? f.objective : '' }), [['', 'All Modules'], ...catalog.modules.map((m): [string, string] => [m.id, m.title])])}
-        {field('Specific objective', f.objective, (v) => set({ ...f, objective: v }), [['', 'All Objectives'], ...content.sequence.filter((o) => inModule(o, f.module)).map((o): [string, string] => [o, `SO ${o} · ${content.objectives[o].title}`])])}
-        {field('Difficulty', f.difficulty, (v) => set({ ...f, difficulty: v }), [['', 'All Difficulties'], ...DIFFICULTIES])}
-        {field('Learning mode', f.mode, (v) => set({ ...f, mode: v }), [['', 'All Learning Modes'], ...LEARNING_MODES])}
-        {field('Time period', f.period, (v) => set({ ...f, period: v as Period }), PERIODS)}
-      </div>
-      {f.period === 'custom' && (
-        <div className="flex flex-wrap gap-3">
-          <label className="flex flex-col gap-1 text-sm text-ink-muted">From<input type="date" className="input !w-auto" value={f.start} max={f.end || undefined} onChange={(e) => set({ ...f, start: e.target.value })} /></label>
-          <label className="flex flex-col gap-1 text-sm text-ink-muted">To<input type="date" className="input !w-auto" value={f.end} min={f.start || undefined} onChange={(e) => set({ ...f, end: e.target.value })} /></label>
-        </div>
-      )}
+    <div className="grid grid-cols-2 items-end gap-x-4 gap-y-2 sm:flex sm:flex-wrap">
+      {field('Module', f.module, (v) => set({ ...f, module: v, objective: inModule(f.objective, v) ? f.objective : '' }), [['', 'All Modules'], ...catalog.modules.map((m): [string, string] => [m.id, m.title])])}
+      {field('Objective', f.objective, (v) => set({ ...f, objective: v }), [['', 'All Objectives'], ...content.sequence.filter((o) => inModule(o, f.module)).map((o): [string, string] => [o, `SO ${o} · ${content.objectives[o].title}`])], 'sm:max-w-[15rem]')}
+      {field('Difficulty', f.difficulty, (v) => set({ ...f, difficulty: v }), [['', 'All Difficulties'], ...DIFFICULTIES])}
+      {field('Mode', f.mode, (v) => set({ ...f, mode: v }), [['', 'All Learning Modes'], ...LEARNING_MODES], 'sm:max-w-[15rem]')}
+      {field('Time', f.period, (v) => set({ ...f, period: v as Period }), PERIODS)}
+      {f.period === 'custom' && <>
+        {box('From', (id) => <input id={id} type="date" className="input min-h-11 sm:!w-auto" value={f.start} max={f.end || undefined} onChange={(e) => set({ ...f, start: e.target.value })} />)}
+        {box('To', (id) => <input id={id} type="date" className="input min-h-11 sm:!w-auto" value={f.end} min={f.start || undefined} onChange={(e) => set({ ...f, end: e.target.value })} />)}
+      </>}
+      <button type="button" className="btn btn-ghost min-h-11 justify-self-start" aria-label="Reset filters" onClick={reset} disabled={clean}>Reset</button>
     </div>
   )
 }

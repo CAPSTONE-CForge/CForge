@@ -19,11 +19,20 @@ test('summary, modules, skills and chart show the student’s own numbers', asyn
   await expect(page.getByTestId('up-next')).toContainText('SO 1.4')
   await expect(page.getByTestId('up-next').locator('.cf-status')).toHaveText('Developing')
   await expect(summary).toContainText('73%8 of 11 activities you tried were completed without any help')
+  await expect(summary).toContainText('Goal: 2 or fewer') // ARC's benchmark; the other two numbers have none
+  await expect(summary.getByText(/^Goal:/)).toHaveCount(1)
 
   const modules = page.getByTestId('modules')
   await expect(modules.getByRole('listitem').first()).toContainText('8 independent1 guidedof 11 tried')
   await expect(modules.getByRole('listitem').first()).toContainText('3 of 8 objectives at Applying Independently or higher')
-  await expect(modules.getByText('Not started')).toHaveCount(2)
+  await expect(modules).toContainText('Pointers and Parameter Passing: not started yet')
+  await expect(modules.getByRole('listitem')).toHaveCount(1)
+
+  // one hint was used on a listed submission: the Hints column shows, with 0 for the others
+  const history = page.getByTestId('history')
+  await expect(history.getByRole('columnheader', { name: 'Hints' })).toBeVisible()
+  await expect(history.getByRole('row', { name: /Return or Print\?/ })).toContainText('Passed · guided1')
+  await expect(history.getByRole('row', { name: /Largest of Three/ })).toContainText('Passed · independent0')
 
   const chart = page.getByTestId('success-chart')
   await expect(chart.getByRole('img')).toHaveAccessibleName(/after 11 submissions: 8 independent, 1 guided/)
@@ -67,12 +76,13 @@ test('empty states: no guided success, and only a skill-check answer', async ({ 
   await expect(page.getByTestId('up-next')).toContainText('Interactive skill check')
   await expect(page.getByTestId('up-next').locator('.cf-status')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Summary' }).getByText('Not enough data yet')).toHaveCount(3)
-  await expect(page.getByTestId('modules').getByText('Not started')).toHaveCount(3)
+  await expect(page.getByTestId('modules')).toContainText('Functions, Pointers and Parameter Passing: not started yet')
   await expect(page.getByTestId('skills-to-work-on')).toContainText('No repeated mistakes so far.')
   await expect(page.getByTestId('success-chart')).toContainText('No passing submissions yet.')
 
   await seedScenario(page, 'C')
   await open(page)
+  await expect(page.getByTestId('history').getByRole('columnheader', { name: 'Hints' })).toHaveCount(0) // no hint on any listed row
   await expect(page.getByTestId('success-chart')).toContainText('No passing tries used help yet')
   await expect(page.getByTestId('success-chart').getByRole('img')).toHaveAccessibleName(/14 independent, 0 guided\. No passing tries used help yet\./)
   await expect(page.getByTestId('success-chart').locator('path.stroke-warn')).toHaveCount(0)
@@ -92,22 +102,36 @@ test('chart with only a guided pass says no passing try was without help', async
   await expect(chart.locator('path.stroke-ok')).toHaveCount(0)
 })
 
-test('matrix: aligned numbers, a dash for empty cells and a header that stays on top', async ({ page }) => {
+test('matrix: rows grouped by module, groups open by keyboard, empty rows dimmed, aligned numbers and no scroll box', async ({ page }) => {
   await registerNewStudent(page)
   await seedMixedStudent(page)
   await open(page)
   const matrix = page.getByRole('region', { name: 'Competency matrix' })
+  const functions = matrix.getByRole('button', { name: /^Functions/ })
+  const params = matrix.getByRole('button', { name: /^Parameter Passing/ })
+  // the module with recorded work starts open, the others closed, each with a count of its objectives by status
+  await expect(functions).toHaveAttribute('aria-expanded', 'true')
+  await expect(functions).toContainText('8 objectives · 4 Not Assessed · 1 Developing · 3 Applying Independently')
+  await expect(params).toHaveAttribute('aria-expanded', 'false')
   await expect(matrix.getByRole('row', { name: /^1\.4/ }).getByRole('cell')).toHaveText(['Developing', '3 of 3', '0 of 2', '–', '2', '1'])
-  await expect(matrix.getByRole('row', { name: /^2\.8/ }).getByRole('cell')).toHaveText(['Not Assessed', '–', '–', '–', '–', '–'])
+  await expect(matrix.getByRole('row', { name: /^2\.8/ })).toHaveCount(0)
+  await params.focus()
+  await page.keyboard.press('Enter')
+  await expect(params).toHaveAttribute('aria-expanded', 'true')
+  const empty = matrix.getByRole('row', { name: /^2\.8/ })
+  await expect(empty.getByRole('cell')).toHaveText(['Not Assessed', '–', '–', '–', '–', '–'])
+  await expect(empty).toHaveAttribute('data-empty', 'true')
+  await expect(matrix.getByRole('row', { name: /^1\.4/ })).not.toHaveAttribute('data-empty')
+  await page.keyboard.press('Space')
+  await expect(params).toHaveAttribute('aria-expanded', 'false')
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 })
     const r = await matrix.evaluate((box) => {
-      box.scrollTo(box.scrollWidth, 300)
-      const head = box.querySelector('thead th:last-child')!, cell = box.querySelector('tbody tr:last-child td:last-child')!
+      const head = box.querySelector('thead th:last-child')!, cell = [...box.querySelectorAll('tbody[id]:not([hidden]) td:last-child')].at(-1)!
       const right = (e: Element) => Math.round(e.getBoundingClientRect().right)
-      return { scrolled: box.scrollTop > 0, stuck: Math.round(head.getBoundingClientRect().top - box.getBoundingClientRect().top), aligned: right(head) === right(cell), lastInside: right(cell) <= right(box), nums: getComputedStyle(cell).textAlign }
+      return { innerScroll: box.scrollHeight - box.clientHeight, aligned: right(head) === right(cell), nums: getComputedStyle(cell).textAlign }
     })
-    expect(r, `${width}px`).toEqual({ scrolled: true, stuck: 0, aligned: true, lastInside: true, nums: 'right' })
+    expect(r, `${width}px`).toEqual({ innerScroll: 0, aligned: true, nums: 'right' })
   }
 })
 
@@ -146,8 +170,8 @@ test('headings in order, 44px targets and no sideways scroll at four sizes', asy
       return {
         skipped: levels.filter((l, k) => k > 0 && l > levels[k - 1] + 1),
         sideways: d.scrollWidth - d.clientWidth,
-        small: [...main.querySelectorAll<HTMLElement>('[data-testid="up-next"] a, [data-testid="modules"] a, [data-testid="skills-to-work-on"] a, [data-testid="success-chart"] summary, [data-testid="competency-matrix"] a, [data-testid="history"] a, [data-testid="history"] button, [data-testid="research-indicators"] summary, [data-testid="research-indicators"] a, header button')]
-          .filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.textContent),
+        small: [...main.querySelectorAll<HTMLElement>('[data-testid="up-next"] a, [data-testid="modules"] a, [data-testid="skills-to-work-on"] a, [data-testid="success-chart"] summary, [data-testid="competency-matrix"] a, [data-testid="competency-matrix"] button, [data-testid="analytics-filters"] select, [data-testid="analytics-filters"] button, [data-testid="history"] a, [data-testid="history"] button, [data-testid="research-indicators"] summary, [data-testid="research-indicators"] a, header button')]
+          .filter((e) => e.offsetParent !== null && e.getBoundingClientRect().height < 44).map((e) => e.textContent), // rows of a closed matrix group are not shown
       }
     })
     expect(r, `${width}px`).toEqual({ skipped: [], sideways: 0, small: [] })

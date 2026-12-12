@@ -149,3 +149,8 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font-san
 .cf-overview-run.cf-lab .cf-notice dl + button { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; color: var(--accent); text-decoration: none; }
 .cf-overview-run.cf-lab .cf-notice dl + button:hover { text-decoration: underline; }
 .cf-overview-run .text-ink-faint { color: var(--ink-muted); }
+
+/* One short staggered reveal (Learning Analytics summary) on page load; none with reduced motion. */
+@keyframes cf-rise { from { opacity: 0; transform: translateY(4px); } }
+.cf-rise { animation: cf-rise 200ms ease-out both; animation-delay: calc(var(--i, 0) * 60ms); }
+@media (prefers-reduced-motion: reduce) { .cf-rise { animation: none; } }

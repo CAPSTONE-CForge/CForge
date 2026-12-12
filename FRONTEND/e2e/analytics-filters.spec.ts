@@ -5,7 +5,6 @@ import { mkdirSync } from 'node:fs'
 import { expect, test } from './fixtures'
 import { registerNewStudent } from './util'
 
-const ALL = 'Showing: All modules · All objectives · All difficulties · All learning modes · All Time.'
 
 test('Learning Analytics filters work alone and together, and reset', async ({ page }) => {
   await registerNewStudent(page, 'Fil Student')
@@ -18,13 +17,13 @@ test('Learning Analytics filters work alone and together, and reset', async ({ p
   const scope = page.getByTestId('analytics-scope')
   const primary = page.getByTestId('primary-indicators')
   const reset = filters.getByRole('button', { name: 'Reset filters' })
-  await expect(scope).toContainText(ALL)
+  await expect(scope).toHaveText('') // nothing filtered: no Showing line
   await expect(reset).toBeDisabled()
   await expect(primary).toContainText('Reinforcement transfer accuracy')
   await expect(primary).not.toContainText('Overall, all records')
 
   // the objectives offered follow the module, in the instructional sequence
-  const objective = filters.getByLabel('Specific objective')
+  const objective = filters.getByLabel('Objective')
   await filters.getByLabel('Module').selectOption({ label: 'Pointers' })
   const opts = await objective.locator('option').allTextContents()
   expect(opts[0]).toBe('All Objectives')
@@ -34,15 +33,21 @@ test('Learning Analytics filters work alone and together, and reset', async ({ p
   await expect(page.getByTestId('analytics-empty')).toContainText('No recorded work matches these filters')
   await expect(page.getByTestId('competency-matrix')).toContainText('whole record, not filtered')
   await page.getByTestId('analytics-empty').getByRole('button', { name: 'Reset filters' }).click()
-  await expect(scope).toContainText(ALL)
+  await expect(scope).toHaveText('') // nothing filtered: no Showing line
+  // a filter set back to All by hand: no Showing line and Reset off again
+  await filters.getByLabel('Difficulty').selectOption({ label: 'Easy' })
+  await expect(reset).toBeEnabled()
+  await filters.getByLabel('Difficulty').selectOption({ label: 'All Difficulties' })
+  await expect(scope).toHaveText('')
+  await expect(reset).toBeDisabled()
 
   // all five together: the submission is in scope
   await filters.getByLabel('Module').selectOption({ label: 'Functions' })
   await objective.selectOption('1.1')
   await filters.getByLabel('Difficulty').selectOption({ label: 'Easy' })
-  await filters.getByLabel('Learning mode').selectOption({ label: 'Practice' })
-  await filters.getByLabel('Time period').selectOption({ label: 'Today' })
-  await expect(scope).toContainText('Showing: Functions · SO 1.1 · Easy · Practice · Today.')
+  await filters.getByLabel('Mode').selectOption({ label: 'Practice' })
+  await filters.getByLabel('Time').selectOption({ label: 'Today' })
+  await expect(scope).toContainText('Showing: Functions · SO 1.1 · Easy · Practice · Today')
   await expect(primary).toContainText('Primary indicators · filtered summary')
   await expect(primary).toContainText('Overall, all records')
   await expect(page.getByTestId('supplementary-indicators').locator('tr', { hasText: 'Abandonment rate' })).toContainText('100%')
@@ -52,9 +57,9 @@ test('Learning Analytics filters work alone and together, and reset', async ({ p
   await filters.getByLabel('Difficulty').selectOption({ label: 'Hard' })
   await expect(page.getByTestId('analytics-empty')).toBeVisible()
   await filters.getByLabel('Difficulty').selectOption({ label: 'All Difficulties' })
-  await filters.getByLabel('Learning mode').selectOption({ label: 'Integrated Programming Challenges' })
+  await filters.getByLabel('Mode').selectOption({ label: 'Integrated Programming Challenges' })
   await expect(page.getByTestId('analytics-empty')).toBeVisible()
-  await filters.getByLabel('Learning mode').selectOption({ label: 'All Learning Modes' })
+  await filters.getByLabel('Mode').selectOption({ label: 'All Learning Modes' })
 
   // a module change drops an objective outside it
   await filters.getByLabel('Module').selectOption({ label: 'Parameter Passing' })
@@ -62,7 +67,7 @@ test('Learning Analytics filters work alone and together, and reset', async ({ p
   await filters.getByLabel('Module').selectOption({ label: 'All Modules' })
 
   // custom ranges: a past range is empty; a start after the end is refused
-  await filters.getByLabel('Time period').selectOption({ label: 'Custom Date Range' })
+  await filters.getByLabel('Time').selectOption({ label: 'Custom Date Range' })
   await filters.getByLabel('From', { exact: true }).fill('2020-01-01')
   await filters.getByLabel('To', { exact: true }).fill('2020-01-31')
   await expect(scope).toContainText('2020-01-01 to 2020-01-31')
@@ -74,7 +79,7 @@ test('Learning Analytics filters work alone and together, and reset', async ({ p
   await expect(page.getByTestId('analytics-empty')).toHaveCount(0)
 
   await reset.click()
-  await expect(scope).toContainText(ALL)
+  await expect(scope).toHaveText('') // nothing filtered: no Showing line
   await expect(reset).toBeDisabled()
   await expect(primary).toContainText('Primary indicators')
   await expect(primary).not.toContainText('filtered summary')
@@ -96,11 +101,11 @@ test('Learning Analytics filter screenshots, light and dark', async ({ page }) =
     const filters = page.getByTestId('analytics-filters')
     await page.screenshot({ path: `${dir}/all-${w}-${theme}.png`, fullPage: true, animations: 'disabled' })
     await filters.getByLabel('Module').selectOption({ label: 'Functions' })
-    await filters.getByLabel('Specific objective').selectOption('1.1')
-    await filters.getByLabel('Learning mode').selectOption({ label: 'Practice' })
-    await filters.getByLabel('Time period').selectOption({ label: 'Last 7 Days' })
+    await filters.getByLabel('Objective').selectOption('1.1')
+    await filters.getByLabel('Mode').selectOption({ label: 'Practice' })
+    await filters.getByLabel('Time').selectOption({ label: 'Last 7 Days' })
     await page.screenshot({ path: `${dir}/filtered-${w}-${theme}.png`, fullPage: true, animations: 'disabled' })
-    await filters.getByLabel('Learning mode').selectOption({ label: 'Integrated Programming Challenges' })
+    await filters.getByLabel('Mode').selectOption({ label: 'Integrated Programming Challenges' })
     await page.screenshot({ path: `${dir}/empty-${w}-${theme}.png`, fullPage: true, animations: 'disabled' })
   }
 })

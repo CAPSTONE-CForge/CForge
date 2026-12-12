@@ -14,7 +14,7 @@ test('identical resubmission and abandonment are recorded and shown in Analytics
   await expect(page.getByText('Same as an earlier submission')).toBeVisible()
 
   await page.goto('/#/analytics') // leaving the unfinished activity
-  await expect(page.getByText('Same as before · counted once')).toBeVisible()
+  await expect(page.getByText('Resubmitted, no change')).toBeVisible()
   const panel = page.getByTestId('evidence-records')
   await expect(panel).toBeHidden() // the research section starts collapsed
   await page.getByTestId('research-indicators').locator('summary').click()
