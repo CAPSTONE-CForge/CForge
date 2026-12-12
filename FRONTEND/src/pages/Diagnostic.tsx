@@ -5,7 +5,7 @@ import { STATUS_LABEL, diagnosticWithheld } from '../adaptive'
 import { ITEM_TYPE_LABEL, ItemView } from '../components/DiagItems'
 import { askConfirm } from '../components/confirm'
 import { DiffBadge, Link, Notice, navigate } from '../components/primitives'
-import { Callout, PageHeader, Panel, StatusPill } from '../components/ui'
+import { Callout, PageHeader, Panel, Section, StatusPill } from '../components/ui'
 
 const STAGES: { module: ModuleId; title: string }[] = [
   { module: 'functions', title: 'Functions' },
@@ -67,19 +67,20 @@ export function DiagnosticPage() {
     return (
       <div className="space-y-8">
         <PageHeader title="Interactive skill check" summary={`About ${items.length} short hands-on items in three stages, so CForge can start you where you already are.`} />
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <Panel title="What you will do">
-            <p className="p-5 text-[15px] text-ink-muted">You will build declarations from pieces, put execution in order, type values into memory boxes, connect pointer arrows, match arguments to parameters, fix single lines and write tiny function bodies. There are no multiple-choice questions.</p>
-          </Panel>
-          <Panel title="Good to know">
-            <ul className="list-disc space-y-2 p-5 pl-9 text-[15px] text-ink-muted">
-              <li>Never seen a topic? Press “I haven’t learned this yet”. That is useful information, not a failure.</li>
-              <li>You can skip a whole stage, for example Pointers, if you have not studied it.</li>
-              <li>One answer never decides a skill. The check only sets your starting points.</li>
-            </ul>
-          </Panel>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2"><button className="btn btn-primary" onClick={() => setStarted(true)}>Begin</button><Link to="/" className="text-sm font-medium text-accent hover:underline">Not now</Link></div>
+        <section className="flex flex-col items-start gap-4 rounded-[10px] bg-accent-soft p-6" aria-label="What you will do">
+          <div className="max-w-3xl space-y-1.5">
+            <p className="text-sm font-medium text-accent">What you will do</p>
+            <p className="text-[15px]">You will build declarations from pieces, put execution in order, type values into memory boxes, connect pointer arrows, match arguments to parameters, fix single lines and write tiny function bodies. There are no multiple-choice questions.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2"><button className="btn btn-primary" onClick={() => setStarted(true)}>Begin</button><Link to="/" className="inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline">Not now</Link></div>
+        </section>
+        <Section title="Good to know">
+          <ul className="max-w-3xl divide-y divide-line border-y border-line text-[15px] text-ink-muted">
+            <li className="py-3">Never seen a topic? Press “I haven’t learned this yet”. That is useful information, not a failure.</li>
+            <li className="py-3">You can skip a whole stage, for example Pointers, if you have not studied it.</li>
+            <li className="py-3">One answer never decides a skill. The check only sets your starting points.</li>
+          </ul>
+        </Section>
       </div>
     )
   }
