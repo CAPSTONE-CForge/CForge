@@ -357,6 +357,9 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const skillLabel = (s: string) => content.subSkills[s]?.label ?? s
   const prereqs = o.prereqs.map((p) => ({ id: p, label: STATUS_LABEL[model.objectives[p].status] }))
   const msg = 'rounded-md border border-line px-3 py-2 text-sm code'
+  // a runtime message is shown once, under the visible test it stopped; the diagnostics list keeps the rest
+  const testErrors = (ev?.tests ?? []).filter((t) => !t.passed && !t.hidden && t.error).map((t) => t.error!)
+  const otherDiags = diagnostics.filter((d) => d.severity !== 'runtime' || !testErrors.some((e) => diagFor([d], e)))
 
   const checkBtn = (isCode || isTrace) && <button className="btn btn-primary btn-sm" onClick={doSubmit} disabled={busy || readOnly || (isTrace && !prediction.trim())} data-testid="check-skill" data-check title="Ctrl + Enter">{busy ? 'Checking…' : 'Check my skill'}</button>
   const fileLabel = isTrace ? 'program.c (read-only — predict its output)' : a.kind === 'build' ? 'build the construction' : a.kind === 'memory' ? 'program.c (read-only — predict memory)' : a.mode === 'program' ? 'program.c' : 'solution.c — tests supply main()'
@@ -509,7 +512,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   )
 
   const toolPanel = (tool || tutorSeen) && (
-    <section ref={panelRef} hidden={!tool} className={`cf-panel min-h-0 min-w-0 flex-col overflow-hidden ${tool ? 'flex' : 'hidden'}`} aria-label={tool ? TOOL_TITLE[tool] : 'Tool panel'}>
+    <section ref={panelRef} hidden={!tool} className={`cf-panel min-h-0 min-w-0 scroll-mt-20 flex-col overflow-hidden ${tool ? 'flex' : 'hidden'}`} aria-label={tool ? TOOL_TITLE[tool] : 'Tool panel'}>
       <h2 className="shrink-0 border-b border-line px-3 py-2 text-sm font-semibold">{tool && TOOL_TITLE[tool]}{tool === 'feedback' && ev && <span className="font-normal text-ink-muted"> · Attempt {ev.submissionNo}</span>}</h2>
       <div className="scroll-thin min-h-0 flex-1 overflow-auto p-3 text-sm">
         {err && <Notice tone="rose" title="Could not check your work">{err}</Notice>}
@@ -518,12 +521,12 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
         {tool === 'feedback' && (ev ? (
           <div className="space-y-3">
             <Notice tone={ev.passed ? 'emerald' : 'amber'}><b data-testid="feedback-banner" role="status">{feedbackHead(a, ev)}</b></Notice>
-            <Feedback a={a} ev={ev} decisions={decisions} remOpened={remOpened} skillLabel={skillLabel} onTryAgain={tryAgain} onHint={askHint} />
-            {diagnostics.length > 0 && (
+            <Feedback key={ev.createdAt} a={a} ev={ev} decisions={decisions} remOpened={remOpened} skillLabel={skillLabel} onTryAgain={tryAgain} onHint={askHint} errorLine={(e) => isCode ? diagFor(diagnostics, e)?.line : undefined} onJump={(line) => setJump({ line })} />
+            {otherDiags.length > 0 && (
               <div className="space-y-2" data-testid="feedback-diagnostics">
                 <h3 className="label">Compiler diagnostics</h3>
-                {diagnostics.map((d, i) => (
-                  <div key={i} className={`${msg} ${d.severity === 'warning' ? 'border-warn bg-warn-soft text-warn' : 'border-error bg-error-soft text-error'}`}>
+                {otherDiags.map((d, i) => (
+                  <div key={i} className={`${msg} whitespace-pre-wrap [overflow-wrap:anywhere] ${d.severity === 'warning' ? 'border-warn bg-warn-soft text-warn' : 'border-error bg-error-soft text-error'}`}>
                     {d.severity} ({where(d)}): {d.message}
                     {isCode && d.location === 'student' && d.line && <button className="btn btn-outline btn-sm mt-2 block min-h-[44px] font-sans" onClick={() => setJump({ line: d.line! })}>Jump to line {d.line}</button>}
                   </div>
@@ -635,19 +638,30 @@ function whereToLook(a: ActivityDTO, ev: EvaluationDTO) {
     const bad = ev.trace.lines.find((l) => l.status !== 'correct')
     return bad ? `Check line ${bad.index + 1} of your prediction.` : 'The program prints more lines than your prediction has.'
   }
-  const t = ev.tests.find((x) => !x.passed)
-  if ((a.kind === 'code' || a.kind === 'fix') && t) return `Check the test “${t.name}”.`
   if (ev.cells?.some((c) => !c.correct)) return 'Check the items marked “not yet” below.'
   return undefined
 }
 
-function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint }: { a: ActivityDTO; ev: EvaluationDTO; decisions: Decision[]; remOpened: boolean; skillLabel: (s: string) => string; onTryAgain: () => void; onHint: () => void }) {
+/** The diagnostic a test's runtime message came from (same message), for its line. */
+function diagFor<D extends { severity: string; message: string; line?: number; location: string }>(diags: D[], error: string) {
+  return diags.find((d) => d.severity === 'runtime' && d.location === 'student' && (d.message === error || error.includes(d.message) || d.message.includes(error)))
+}
+
+function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint, errorLine, onJump }: { a: ActivityDTO; ev: EvaluationDTO; decisions: Decision[]; remOpened: boolean; skillLabel: (s: string) => string; onTryAgain: () => void; onHint: () => void; errorLine: (error: string) => number | undefined; onJump: (line: number) => void }) {
   const model = useApp((s) => s.model)!
   const content = useApp((s) => s.content)!
   const last = model.attempts.filter((x) => x.activityId === a.id).at(-1)
   const rec = recommend(model, content)
   // the engine's plain-language note about where this mistake comes from is the diagnosis; it is not repeated below
   const note = !ev.passed && ev.diagnosis.status === 'identified' ? decisions.find((d) => (d.kind === 'continue_practice' || d.kind === 'revisit_prerequisite') && d.subSkill === ev.diagnosis.subSkill) : undefined
+  const codeTests = (a.kind === 'code' || a.kind === 'fix') && ev.tests.length > 0
+  // the tests list already says which tests failed, so an unidentified result on a code task gets no extra box
+  const reason = ev.diagnosis.status === 'identified' ? note?.reason ?? ev.diagnosis.reason : codeTests ? undefined : whereToLook(a, ev) ?? ev.diagnosis.reason
+  // only the first failed visible test starts open
+  const [open, setOpen] = useState<Set<string>>(() => new Set(ev.tests.filter((t) => !t.passed && !t.hidden).slice(0, 1).map((t) => t.testId)))
+  const toggle = (id: string) => setOpen((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const wrap = 'whitespace-pre-wrap [overflow-wrap:anywhere]'
+  const out = `code ${wrap} rounded border border-line bg-sunken p-1.5 text-[13px]`
   return (
     <div className="space-y-3" data-testid="feedback">
       <div className="flex flex-wrap items-center gap-2">
@@ -662,35 +676,54 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint 
           : <div className="flex flex-wrap items-center gap-2"><span className="font-medium">Next step:</span><button className="btn btn-primary btn-sm" onClick={onTryAgain} data-testid="try-again">Try again</button><button className="btn btn-outline btn-sm" onClick={onHint}>Ask the tutor</button></div>
       )}
 
-      {!ev.passed && (
+      {!ev.passed && reason && (
         <Notice tone={ev.diagnosis.status === 'identified' ? 'rose' : 'slate'} title={ev.diagnosis.status === 'identified' && !note ? `Weak sub-skill: ${skillLabel(ev.diagnosis.subSkill!)}` : undefined}>
-          <span data-testid="diagnosis-reason">{ev.diagnosis.status === 'identified' ? note?.reason ?? ev.diagnosis.reason : whereToLook(a, ev) ?? ev.diagnosis.reason}</span>
+          <span data-testid="diagnosis-reason">{reason}</span>
         </Notice>
       )}
       {ev.bySubSkill.length > 0 && (
         <div>
           <div className="label mb-1">Skills this task checks</div>
           <div className="flex flex-wrap gap-1.5" data-testid="by-subskill">
-            {ev.bySubSkill.map((x) => <Pill key={x.subSkill} tone={x.failed ? 'rose' : 'emerald'}>{skillLabel(x.subSkill)} <Mark ok={!x.failed} />{x.failed ? 'not yet' : 'passed'}</Pill>)}
+            {ev.bySubSkill.map((x) => <Pill key={x.subSkill}><span className={x.failed ? 'text-error' : 'text-ok'}><Mark ok={!x.failed} /></span><span className="text-ink">{skillLabel(x.subSkill)}</span><span className="sr-only">{x.failed ? ', not yet' : ', passed'}</span></Pill>)}
           </div>
         </div>
       )}
-      {(a.kind === 'code' || a.kind === 'fix') && ev.tests.length > 0 && (
-        <ul className="space-y-1.5">
-          {ev.tests.map((t) => (
-            <li key={t.testId} className={`rounded-md border p-2 ${t.passed ? 'border-line' : 'border-error'}`}>
-              <div className="flex flex-wrap items-center gap-2 font-medium"><span className={t.passed ? 'text-ok' : 'text-error'}><Mark ok={t.passed} />{t.passed ? 'Passed' : 'Not passed'}</span> {t.name}{t.isSample && <Pill tone="sky">sample</Pill>}{t.hidden && <Pill tone="slate">hidden</Pill>}<span className="font-normal text-ink-muted">checks: {t.skills.map(skillLabel).join(', ') || '—'}</span></div>
-              {!t.passed && t.isSample && t.expectedOutput !== undefined && (
-                <div className="mt-1 grid grid-cols-2 gap-2">
-                  <div><div className="text-xs text-ink-muted">Sample output</div><pre className="code rounded border border-line bg-sunken p-1.5 text-[13px]">{t.expectedOutput}</pre></div>
-                  <div><div className="text-xs text-ink-muted">Your output</div><pre className="code rounded border border-line bg-sunken p-1.5 text-[13px]">{t.actualOutput || '(nothing)'}{t.error ? `\n[${t.error}]` : ''}</pre></div>
-                </div>
-              )}
-              {!t.passed && !t.isSample && t.firstMismatch && <div className="code mt-1 text-[13px]">First difference at output line {t.firstMismatch.line}: expected <b>{t.firstMismatch.expected}</b>, yours <b>{t.firstMismatch.actual}</b></div>}
-              {!t.passed && !t.isSample && !t.hidden && t.error && <div className="mt-1 text-error">{t.error}</div>}
-              {!t.passed && t.hidden && <div className="mt-1 text-ink-muted">Hidden test — only the result and the sub-skill it checks are shown.</div>}
-            </li>
-          ))}
+      {codeTests && (
+        <ul className="divide-y divide-line border-y border-line" aria-label="Tests">
+          {ev.tests.map((t) => {
+            const isOpen = open.has(t.testId)
+            const line = t.error && !t.hidden ? errorLine(t.error) : undefined
+            return (
+              <li key={t.testId} className={`border-l-2 ${t.passed ? 'border-transparent' : 'border-error'}`}>
+                <button type="button" className="flex min-h-11 w-full items-center gap-2 pl-2 text-left hover:bg-sunken" aria-expanded={isOpen} aria-controls={`test-${t.testId}`} onClick={() => toggle(t.testId)}>
+                  <Icon name="chevronRight" size={14} className={`shrink-0 text-ink-muted ${isOpen ? 'rotate-90' : ''}`} />
+                  <span className={t.passed ? 'text-ok' : 'text-error'}><Mark ok={t.passed} /><span className="sr-only">{t.passed ? 'Passed' : 'Not passed'}</span></span>
+                  <span className="font-medium">{t.name}</span>
+                  {t.isSample && <Pill tone="sky">sample</Pill>}{t.hidden && <Pill tone="slate">hidden</Pill>}
+                </button>
+                {isOpen && (
+                  <div id={`test-${t.testId}`} className="space-y-2 pb-3 pl-8 pr-2">
+                    {t.hidden && <p className="text-ink-muted">Hidden test: only the result and the skill it checks are shown.</p>}
+                    {!t.passed && t.isSample && t.expectedOutput !== undefined && (
+                      <>
+                        <div><div className="text-xs text-ink-muted">Expected</div><pre className={out}>{t.expectedOutput}</pre></div>
+                        <div><div className="text-xs text-ink-muted">Your output</div><pre className={out}>{t.actualOutput || '(nothing)'}</pre></div>
+                      </>
+                    )}
+                    {!t.passed && !t.isSample && t.firstMismatch && <div className={`code text-[13px] ${wrap}`}>First difference at output line {t.firstMismatch.line}: expected <b>{t.firstMismatch.expected}</b>, yours <b>{t.firstMismatch.actual}</b></div>}
+                    {!t.passed && !t.hidden && t.error && (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className={`code text-[13px] text-error ${wrap}`}>{t.error}</span>
+                        {line && <button type="button" className="btn btn-outline btn-sm font-sans" onClick={() => onJump(line)}>Jump to line {line}</button>}
+                      </div>
+                    )}
+                    <p className="text-ink-muted">Checks: {t.skills.map(skillLabel).join(', ') || '—'}</p>
+                  </div>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
       {ev.cells && <ul className="flex flex-wrap gap-2">{ev.cells.map((c) => <li key={c.name}><Pill tone={c.correct ? 'emerald' : 'rose'}>{c.name} <Mark ok={c.correct} />{c.correct ? 'correct' : 'not yet'}</Pill></li>)}</ul>}
