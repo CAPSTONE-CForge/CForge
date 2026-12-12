@@ -14,12 +14,15 @@ import { AuthFrame } from './Auth'
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
+// result colours, never the accent: done is ok, failed is error, expired is neutral
+const ICON_TONE = { check: 'text-ok', close: 'text-error', info: 'text-ink-muted' } as const
+
 /** `icon` only for a result (done, expired, failed); the waiting pages carry no decorative icon. */
 export function Card({ icon, title, children }: { icon?: 'check' | 'info' | 'close'; title: string; children: ReactNode }) {
   return (
     <main id="main" className="mx-auto max-w-md px-4 pb-12 pt-6 sm:pt-12">
       <section className="auth-enter cf-panel space-y-5 p-6 sm:p-8">
-        {icon && <span className="flex h-10 w-10 items-center justify-center rounded-md border border-line-strong text-accent"><Icon name={icon} size={20} /></span>}
+        {icon && <span className={`flex h-10 w-10 items-center justify-center rounded-md border border-line-strong ${ICON_TONE[icon]}`}><Icon name={icon} size={20} /></span>}
         <h1 className="text-[1.6rem] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
         {children}
       </section>
