@@ -1,0 +1,9 @@
+mixed 1920x1080 dark: page 4331px tall, 0px sideways
+mixed 1440x900 dark: page 4331px tall, 0px sideways
+mixed 1280x720 dark: page 4413px tall, 0px sideways
+mixed 390x844 dark: page 8043px tall, 0px sideways
+mixed 1920x1080 light: page 4331px tall, 0px sideways
+mixed 1440x900 light: page 4331px tall, 0px sideways
+mixed 1280x720 light: page 4413px tall, 0px sideways
+mixed 390x844 light: page 8043px tall, 0px sideways
+console errors: []
