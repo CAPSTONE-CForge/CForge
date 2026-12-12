@@ -50,6 +50,17 @@ function measure() {
       return hit(x, y, w, h) && !hit(r.left, r.top, r.width, r.height)
     }).map((o) => `${label(b)} reaches ${label(o)}`)
   })
+  // Learning Path map: points along each connector line that fall inside a skill card (the lines must stay in the gutter)
+  const nodes = [...document.querySelectorAll('[data-node]')].filter(shown).map((n) => n.getBoundingClientRect())
+  const lineHits = [...document.querySelectorAll('svg path')].filter((pa) => (pa as SVGPathElement).getTotalLength && pa.closest('svg')?.parentElement?.querySelector('[data-node]')).flatMap((pa) => {
+    const el = pa as SVGPathElement, m = el.getScreenCTM(), len = el.getTotalLength(), out: string[] = []
+    if (!m) return out
+    for (let t = 0; t <= len; t += 4) {
+      const pt = el.getPointAtLength(t), x = m.a * pt.x + m.c * pt.y + m.e, y = m.b * pt.x + m.d * pt.y + m.f
+      if (nodes.some((r) => x > r.left + 1 && x < r.right - 1 && y > r.top + 1 && y < r.bottom - 1)) out.push(`${Math.round(x)},${Math.round(y)}`)
+    }
+    return out
+  })
   const heads = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(shown).map((h) => ({ l: +h.tagName[1], t: label(h) }))
   const skips = heads.flatMap((h, i) => (i && h.l > heads[i - 1].l + 1 ? [`h${heads[i - 1].l} -> h${h.l} "${h.t}"`] : []))
   const low: string[] = [], tiny: string[] = []
@@ -69,7 +80,7 @@ function measure() {
   return {
     sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     h1: heads.filter((h) => h.l === 1).length, headings: heads.map((h) => `h${h.l} ${h.t}`), skips,
-    small: [...new Set(small)], tapOverlaps: [...new Set(overlaps)],
+    small: [...new Set(small)], lineHits: lineHits.length, tapOverlaps: [...new Set(overlaps)],
     // a point 4px above a short small button still lands on it (the invisible tap layer works); each is scrolled into view first
     tapMisses: [...document.querySelectorAll('.btn-sm')].filter((b) => shown(b) && b.getBoundingClientRect().height < 44 && getComputedStyle(b, '::after').display !== 'none').filter((b) => { b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top - 4); return !(hit && b.contains(hit)) }).map(label), lowContrast: [...new Set(low)], under12px: [...new Set(tiny)],
     panels: main.querySelectorAll('.cf-panel').length,
