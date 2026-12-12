@@ -45,12 +45,23 @@ export const STATUS_VAR: Record<CompetencyStatus, string> = {
 }
 
 /** Page title block: optional small context line above, one-sentence summary below, actions on the right. */
-export function PageHeader({ eyebrow, title, summary, actions }: { eyebrow?: ReactNode; title: ReactNode; summary?: ReactNode; actions?: ReactNode }) {
+/** The page title (2rem, as Learning Analytics), one short summary line, and an optional info popover (`about`) for the longer explanation. */
+export function PageHeader({ eyebrow, title, summary, about, aboutLabel = 'About this page', actions }: { eyebrow?: ReactNode; title: ReactNode; summary?: ReactNode; about?: ReactNode; aboutLabel?: string; actions?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0 max-w-3xl">
         {eyebrow && <div className="mb-1 text-sm text-ink-muted">{eyebrow}</div>}
-        <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
+        <div className="flex items-center gap-1">
+          <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
+          {about && (
+            <Popover.Root>
+              <Popover.Trigger asChild><button className="btn btn-ghost min-h-11 w-11 shrink-0 px-0" aria-label={aboutLabel}><Icon name="info" size={18} /></button></Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content sideOffset={4} collisionPadding={16} aria-label={aboutLabel} className="z-[60] w-96 max-w-[calc(100vw-2rem)] space-y-3 rounded-md border border-line-strong bg-surface p-4 text-sm shadow-[var(--shadow-overlay)]">{about}</Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          )}
+        </div>
         {summary && <p className="mt-1.5 text-[15px] text-ink-muted">{summary}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
