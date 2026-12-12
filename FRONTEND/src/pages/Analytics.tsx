@@ -257,7 +257,7 @@ export default function Analytics() {
       </div>
       </>}
 
-      <Section title="Competency matrix" aside={<span className="text-sm text-ink-muted">{content.sequence.length} objectives{filtered && ' · whole record, not filtered'}</span>} testId="competency-matrix">
+      <Section title="Competency matrix" aside={<span className="text-sm text-ink-muted">{content.sequence.length} objectives{filtered && ', whole record, not filtered'}</span>} testId="competency-matrix">
         <div className="cf-panel">
         <Table label="Competency matrix" head={['Objective', 'Status', '>Easy', '>Medium', '>Hard', '>Independent', '>Guided']} groups className="min-w-[640px]">
           {groups.map((g) => {
@@ -365,13 +365,13 @@ export default function Analytics() {
             <Sub title="Difficulty progression" note="Each dot is one submission. Filled: passed. Hollow: not yet. Amber ring: guided.">
               {at.length ? <div className="px-4 pb-4"><DiffTimeline at={at} /></div> : <p className={NONE}>{filtered ? 'No submissions in this scope.' : 'No submissions yet.'}</p>}
             </Sub>
-            <Sub title={filtered ? 'Reinforcement and integration · whole record' : 'Reinforcement and integration'} aside={<Link to="/path" className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline">Path adjustments</Link>}>
+            <Sub title={filtered ? 'Reinforcement and integration (whole record)' : 'Reinforcement and integration'} aside={<Link to="/path" className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline">Path adjustments</Link>}>
               {model.remediations.length ? (
                 <ul className="divide-y divide-line">
                   {[...model.remediations].reverse().slice(0, 4).map((r) => (
                     <li key={r.id} className="space-y-1 px-4 py-3 text-[15px]">
-                      <div>“{content.subSkills[r.subSkill]?.label}” <span className="text-sm text-ink-muted">from SO {r.objective}, found in SO {r.originObjective} · {fmtTime(r.startedAt)}</span></div>
-                      <div className="text-sm text-ink-muted">Quick check: {r.stage === 'confirm' ? 'pending' : r.stage === 'slip' ? 'passed (a slip)' : 'not passed (confirmed)'} · reinforcement {r.achieved} of {r.needed}{r.resumeAttempts ? ` · resumed ${r.resumeAttempts}×` : ''}{r.outcome ? ` · ${r.outcome}` : ''}</div>
+                      <div>“{content.subSkills[r.subSkill]?.label}” <span className="text-sm text-ink-muted">from SO {r.objective}, found in SO {r.originObjective}, started {fmtTime(r.startedAt)}</span></div>
+                      <div className="text-sm text-ink-muted">Quick check: {r.stage === 'confirm' ? 'pending' : r.stage === 'slip' ? 'passed (a slip)' : 'not passed (confirmed)'}, reinforcement {r.achieved} of {r.needed}{r.resumeAttempts ? `, resumed ${r.resumeAttempts}×` : ''}{r.outcome ? `, ${r.outcome}` : ''}</div>
                     </li>
                   ))}
                 </ul>
@@ -386,7 +386,7 @@ export default function Analytics() {
                 {EVIDENCE.map(([name, value, meaning]) => <tr key={name}><th scope="row" className="px-4 py-2 text-left font-normal">{name}</th><td className={`${NUM} font-semibold`}>{value}</td><td className={`${TD} text-ink-muted`}>{meaning}</td></tr>)}
               </Table>
             </Sub>
-            <Sub title={filtered ? 'Misconception records · whole record' : 'Misconception records'} note="Suspected after a first sign, probable when it recurs in the same objective, supported when a quick check confirms it, resolved after reinforcement and a success on an activity you had not seen. These rules are proposed by the team and still to be confirmed.">
+            <Sub title={filtered ? 'Misconception records (whole record)' : 'Misconception records'} note="Suspected after a first sign, probable when it recurs in the same objective, supported when a quick check confirms it, resolved after reinforcement and a success on an activity you had not seen. These rules are proposed by the team and still to be confirmed.">
               {ev.misconceptions.length ? (
                 <Table label="Misconception records" head={['Signature', 'SO', 'State', '>Times seen', 'Last seen']} className="min-w-[640px]">
                   {ev.misconceptions.map((r) => <tr key={`${r.objective}|${r.signature}`}><th scope="row" className="px-4 py-2 text-left font-normal">{signatureLabel(r.signature)}</th><td className={`code ${TD}`}>{r.objective}</td><td className={TD}>{MC_STATE[r.state]}</td><td className={NUM}>{r.occurrences}</td><td className={`${TD} whitespace-nowrap text-ink-muted`}>{fmtTime(r.lastAt)}</td></tr>)}
