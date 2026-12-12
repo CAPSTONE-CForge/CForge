@@ -546,7 +546,7 @@ function DiffTimeline({ at }: { at: AttemptView[] }) {
     <div ref={box}><svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} role="img" aria-label="Difficulty of each submission over time. The performance history table lists every submission with its level.">
       {['hard', 'medium', 'easy'].map((d) => <g key={d}><line x1={L - 8} x2={W} y1={Y(d)} y2={Y(d)} className="stroke-line" /><text x={0} y={Y(d) + 4} className="fill-ink-muted text-xs capitalize">{d}</text></g>)}
       <path d={at.map((a, k) => `${k ? 'L' : 'M'}${X(k)},${Y(a.difficulty)}`).join(' ')} fill="none" className="stroke-line-strong" />
-      {at.map((a, k) => <circle key={a.eventId} cx={X(k)} cy={Y(a.difficulty)} r={4.5} className={a.passed ? 'fill-ok' : 'fill-surface stroke-error'} strokeWidth={a.passed || a.guided ? 2.5 : 2} stroke={a.guided ? 'var(--warn)' : undefined}><title>{`${content.activities[a.activityId]?.title} (SO ${a.objective}) ${a.passed ? (a.independent ? 'passed independently' : 'passed with guidance') : 'not yet'}`}</title></circle>)}
+      {at.map((a, k) => <circle key={a.eventId} cx={X(k)} cy={Y(a.difficulty)} r={4.5} className={a.passed ? 'fill-ok' : 'fill-surface stroke-error'} strokeWidth={a.passed || a.guided ? 2.5 : 2} stroke={a.guided ? 'var(--warn)' : undefined}><title>{`${content.activities[a.activityId]?.title} (SO ${a.objective}) ${a.passed ? (a.independent ? 'passed independently' : 'passed with help') : 'not yet'}`}</title></circle>)}
     </svg></div>
   )
 }

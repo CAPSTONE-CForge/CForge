@@ -665,7 +665,7 @@ function Feedback({ a, ev, decisions, remOpened, skillLabel, onTryAgain, onHint,
   return (
     <div className="space-y-3" data-testid="feedback">
       <div className="flex flex-wrap items-center gap-2">
-        {ev.passed ? <span className="cf-try" data-try={last?.independent ? 'independent' : 'guided'}><Mark ok />{last?.independent ? 'Skill shown independently' : 'Passed with guidance — counts as guided'}</span> : <span className="cf-status" data-status="needs_development">Not yet</span>}
+        {ev.passed ? <span className="cf-try" data-try={last?.independent ? 'independent' : 'guided'}><Mark ok />{last?.independent ? 'Skill shown independently' : 'Passed with help — counts as guided'}</span> : <span className="cf-status" data-status="needs_development">Not yet</span>}
         {ev.submissionNo > 1 && <span className="text-ink-muted">Submission {ev.submissionNo} on this activity (recorded for attempts-to-correctness).</span>}
       </div>
       {remOpened ? (

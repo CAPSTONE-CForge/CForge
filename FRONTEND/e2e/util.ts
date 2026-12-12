@@ -45,7 +45,7 @@ export async function solveCurrent(page: Page) {
     for (const tok of sub.tokens) await pieces.getByRole('button', { name: tok, exact: true, disabled: false }).first().click()
     await page.getByRole('button', { name: 'Check My Skill' }).click()
   }
-  await expect(page.getByTestId('feedback')).toContainText(/Skill shown independently|Passed with guidance/)
+  await expect(page.getByTestId('feedback')).toContainText(/Skill shown independently|Passed with help/)
 }
 
 /** A student with independent and guided passes and repeated mistakes: scenario B, then 1.4-E1 passed with a hint. */

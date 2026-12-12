@@ -54,7 +54,7 @@ test('a tutor question makes the try guided (proposal: independent means no AI e
   await page.getByRole('button', { name: 'What is happening now?' }).click()
   await expect(page.getByText('Rule-based').or(page.getByText('AI-generated. It can be wrong')).first()).toBeVisible()
   await solveCurrent(page)
-  await expect(page.getByTestId('feedback')).toContainText('Passed with guidance')
+  await expect(page.getByTestId('feedback')).toContainText('Passed with help')
 })
 
 test('building view: Ctrl+Enter checks without editing the code, Reset confirms, the hint button opens the tutor', async ({ page }) => {

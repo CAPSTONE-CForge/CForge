@@ -158,7 +158,7 @@ export function ActivityRow({ title, to, lockedReason, kind, state, recommended,
   title: string; to?: string; lockedReason?: string; kind: string
   state: 'independent' | 'guided' | 'tried' | 'new'; recommended?: boolean; submissions: number
 }) {
-  const stateText = { independent: 'Passed · independent', guided: 'Passed · with guidance', tried: 'Tried, not passed yet', new: 'Not started' }[state]
+  const stateText = { independent: 'Passed · independent', guided: 'Passed · with help', tried: 'Tried, not passed yet', new: 'Not started' }[state]
   return (
     <li className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5">
       <div className="min-w-0 flex-1">
