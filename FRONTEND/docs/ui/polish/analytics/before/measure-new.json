@@ -1,0 +1,95 @@
+{
+ "new-analytics-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learning Analytics"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Collapse sidebar (215x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (127x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-analytics-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learning Analytics"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-analytics-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learning Analytics"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Collapse sidebar (215x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (127x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-analytics-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learning Analytics"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "consoleErrors": []
+}

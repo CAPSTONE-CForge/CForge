@@ -521,7 +521,7 @@ function SuccessChart({ series }: { series: { i: number; g: number }[] }) {
       <p id="chart-note" className="text-sm text-ink-muted">Each passing try counts on its own. An activity counts as guided if you used help on any try, so these numbers can differ from Activities completed.</p>
       <details className="group">
         <summary className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-accent hover:underline"><Icon name="chevronRight" size={16} className="group-open:rotate-90" />Show the numbers</summary>
-        <div className="max-h-64 overflow-auto" tabIndex={0} role="region" aria-label="Passing submissions, as a table" aria-describedby="chart-note">
+        <div role="region" aria-label="Passing submissions, as a table" aria-describedby="chart-note">
           <table className="w-full text-right text-sm tabular-nums">
             <thead className="text-ink-muted"><tr className="border-b border-line"><th scope="col" className="py-2 pr-4 font-medium">After submission</th><th scope="col" className="py-2 pr-4 font-medium">Independent</th><th scope="col" className="py-2 pr-4 font-medium">Guided</th></tr></thead>
             <tbody className="divide-y divide-line">{series.map((p, k) => <tr key={k}><th scope="row" className="py-1 pr-4 font-normal">{k + 1}</th><td className="py-1 pr-4">{p.i}</td><td className="py-1 pr-4">{p.g}</td></tr>)}</tbody>
