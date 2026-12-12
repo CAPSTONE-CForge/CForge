@@ -41,7 +41,7 @@ function valuesOf(snap: Snapshot) {
 }
 
 /** One memory box. When its value changes, the old value is struck through and slides out while the new one rises in,
- *  and the box pulses. (A pointer shown as • has no old value to show.) */
+ *  and the box pulses. Pointer cells show their recorded address values too. */
 function Box({ v, text, className, attrs = {} }: { v: VarView; text: string; className: string; attrs?: Record<string, unknown> }) {
   const { step, prev } = useContext(StepCtx)
   const old = v.changed && text === v.display ? prev?.get(v.addr) : undefined
@@ -56,16 +56,42 @@ function Box({ v, text, className, attrs = {} }: { v: VarView; text: string; cla
   )
 }
 
+function invalidPointer(v: VarView) {
+  return v.ptrState === 'dangling' || v.ptrState === 'freed' || v.ptrState === 'invalid' || (v.kind === 'ptr' && v.uninit)
+}
+
+/** Pointer state and target are recorded by the interpreter, not inferred from the visible diagram. */
+function PointerState({ v }: { v: VarView }) {
+  if (!v.ptrState) return null
+  const detail = v.ptrState === 'ok'
+    ? v.ptrLabel ? 'Points to ' + v.ptrLabel : v.kind === 'fnptr' ? 'Function pointer' : 'Address recorded'
+    : PTR_WORD[v.ptrState]
+  return <span data-testid="pointer-state" data-pointer-state={v.ptrState} className={`block max-w-full break-words text-xs ${invalidPointer(v) ? 'text-error' : 'text-ink-muted'}`}>{detail}</span>
+}
+
 function Value({ v }: { v: VarView }) {
-  const bad = v.ptrState === 'dangling' || v.ptrState === 'freed' || v.ptrState === 'invalid' || (v.kind === 'ptr' && v.uninit)
-  const text = v.kind === 'ptr' ? (v.display === 'NULL' ? 'NULL' : v.uninit ? '?' : v.display) : v.display
+  const bad = invalidPointer(v)
+  const text = v.display
   return (
     <div className="min-w-0">
       <Box v={v} text={text} className={`code relative inline-block min-w-[4.5rem] rounded border px-2 py-1 text-[13px] ${v.uninit ? 'border-dashed border-line-strong text-ink-faint' : bad ? 'border-error bg-error-soft text-error' : 'border-line-strong bg-sunken text-ink'}`} />
       <div data-extent className={`code mt-0.5 w-fit text-xs ${bad ? 'text-error' : 'text-ink-faint'}`}>
         {hex(v.addr)}
-        {v.ptrLabel && v.ptrState === 'ok' ? ` → ${v.ptrLabel}` : v.ptrState && PTR_WORD[v.ptrState] ? ` · ${PTR_WORD[v.ptrState]}` : ''}
       </div>
+      <div data-extent className="max-w-full"><PointerState v={v} /></div>
+    </div>
+  )
+}
+
+/** One indexed array/heap cell or struct field. Its own address is distinct from a pointer value stored inside it. */
+function IndexedCell({ v, row }: { v: VarView; row?: boolean }) {
+  return (
+    <div className="flex min-w-0 max-w-full flex-col items-center" data-testid="indexed-memory-cell">
+      <Box v={v} text={v.display} attrs={row ? { 'data-row': '' } : {}}
+        className={`code block min-w-[2.6rem] max-w-full break-all rounded border px-1.5 py-1 text-center text-[13px] ${v.uninit ? 'border-dashed border-line-strong text-ink-faint' : invalidPointer(v) ? 'border-error bg-error-soft text-error' : 'border-line-strong bg-sunken'}`} />
+      <span className="code max-w-full break-words text-center text-xs text-ink-muted">{v.name}</span>
+      <span data-extent data-testid="memory-cell-address" className="code text-xs text-ink-faint" title="Simulated cell address">{hex(v.addr)}</span>
+      <div data-extent className="max-w-[8rem] text-center"><PointerState v={v} /></div>
     </div>
   )
 }
@@ -86,19 +112,12 @@ function Cell({ v, delay = 0 }: { v: VarView; delay?: number }) {
             c.kind === 'arr' || c.kind === 'struct' ? (
               <div key={i} className="rounded border border-line p-1"><Cell v={c} /></div>
             ) : (
-              <div key={i} className="flex flex-col items-center">
-                <Box
-                  v={c}
-                  text={c.kind === 'ptr' ? (c.display === 'NULL' ? 'NULL' : c.uninit ? '?' : '•') : c.display}
-                  attrs={v.kind === 'arr' ? { 'data-row': '' } : {}}
-                  className={`code block min-w-[2.6rem] rounded border px-1.5 py-1 text-center text-[13px] ${c.uninit ? 'border-dashed border-line-strong text-ink-faint' : 'border-line-strong bg-sunken'}`}
-                />
-                <span className="code text-xs text-ink-faint">{c.name}</span>
-              </div>
+              <IndexedCell key={i} v={c} row={v.kind === 'arr'} />
             ),
           )}
         </div>
         <div data-extent className="code w-fit text-xs text-ink-faint">{hex(v.addr)}</div>
+        {v.kind === 'arr' && v.children!.length >= 32 && <div className="text-xs text-ink-muted">Trace displays up to the first 32 array elements.</div>}
       </div>
     )
   }
@@ -160,9 +179,11 @@ function Arrows({ root, dep }: { root: React.RefObject<HTMLDivElement | null>; d
     const calc = (newStep = false) => {
       const base = el.getBoundingClientRect()
       const width = el.clientWidth
+      // DOMRects are in screen pixels; the SVG uses local CSS pixels (including in the zoomed workspace).
+      const scale = el.offsetWidth > 0 && base.width > 0 ? base.width / el.offsetWidth : 1
       const box = (n: Element) => {
         const r = n.getBoundingClientRect()
-        return { l: r.left - base.left, t: r.top - base.top, r: r.right - base.left, b: r.bottom - base.top, cx: r.left + r.width / 2 - base.left, cy: r.top + r.height / 2 - base.top }
+        return { l: (r.left - base.left) / scale, t: (r.top - base.top) / scale, r: (r.right - base.left) / scale, b: (r.bottom - base.top) / scale, cx: (r.left + r.width / 2 - base.left) / scale, cy: (r.top + r.height / 2 - base.top) / scale }
       }
       /** The right edge of everything drawn in a card (values, cells, address lines). */
       const contentRight = (card: Element | null) => card ? Math.max(0, ...[...card.querySelectorAll('[data-addr]:not([data-agg]),[data-extent]')].map((n) => box(n).r)) : 0
@@ -372,26 +393,29 @@ export function MemoryView({ snap, prev, heap = true, callMarks }: { snap: Snaps
       </div>
       {heap && (
       <div>
-        <h3 className="mb-2 text-sm font-medium text-ink-muted">Heap (malloc)</h3>
+        <h3 className="mb-2 text-sm font-medium text-ink-muted">Heap (dynamic memory)</h3>
+        <div data-testid="heap-summary" className="mb-2 flex flex-wrap gap-x-3 gap-y-1 rounded-md border border-line bg-sunken p-2 text-xs text-ink-muted">
+          <span>Live blocks: <b>{snap.heap.filter((h) => h.alive).length}</b></span>
+          <span>Live bytes: <b>{snap.heap.reduce((n, h) => n + (h.alive ? h.size : 0), 0)}</b></span>
+          <span>Freed blocks shown: <b>{snap.heap.filter((h) => !h.alive).length}</b></span>
+        </div>
         {snap.heap.length === 0 ? (
           <div className="rounded-md border border-dashed border-line-strong p-3 text-sm text-ink-faint">No heap blocks</div>
         ) : (
           <div className="space-y-2">
             {snap.heap.map((h) => (
-              <div key={h.addr} data-card className={`cf-heap-in rounded-md border p-2.5 ${h.alive ? 'border-line-strong bg-surface' : `border-dashed border-line-strong text-ink-muted ${wasAlive.has(h.addr) ? 'cf-freed' : ''}`}`}>
-                <div className="mb-5 flex justify-between gap-2 text-[13px]"><span className="code font-medium">block {h.label}</span><span className="text-xs text-ink-faint">{h.size} B{h.alive ? '' : ' · freed'}</span></div>
+              <div key={h.addr} data-card data-heap-state={h.alive ? 'allocated' : 'freed'} className={`cf-heap-in rounded-md border p-2.5 ${h.alive ? 'border-line-strong bg-surface' : `border-dashed border-line-strong text-ink-muted ${wasAlive.has(h.addr) ? 'cf-freed' : ''}`}`}>
+                <div className="mb-5 flex flex-wrap justify-between gap-2 text-[13px]"><span className="code font-medium">block {h.label}</span><span className={`text-xs font-medium ${h.alive ? 'text-ok' : 'text-error'}`}>{h.size} B · {h.alive ? 'allocated' : 'freed'}</span></div>
                 <div className="flex flex-wrap gap-1">
                   {h.cells.map((c, i) => c.kind === 'struct' || c.kind === 'arr' ? (
                     // a struct (or array) element shows its members, so a pointer member (e.g. next) gets its own arrow
                     <div key={i} className="rounded border border-line p-1"><Cell v={c} /></div>
                   ) : (
-                    <div key={i} className="flex flex-col items-center">
-                      <Box v={c} text={c.kind === 'ptr' ? '•' : c.display} attrs={{ 'data-row': '' }} className={`code block min-w-[2.4rem] rounded border px-1 py-0.5 text-center text-[13px] ${c.uninit ? 'border-dashed border-line-strong text-ink-faint' : 'border-line-strong bg-sunken'}`} />
-                      <span className="code text-xs text-ink-faint">{c.name}</span>
-                    </div>
+                    <IndexedCell key={i} v={c} row />
                   ))}
                 </div>
                 <div data-extent className="code mt-0.5 w-fit text-xs text-ink-faint">{hex(h.addr)}{h.elemType ? ` · ${h.elemType}[]` : ''}</div>
+                {h.cells.length >= 24 && <div className="text-xs text-ink-muted">Trace displays up to the first 24 heap cells.</div>}
               </div>
             ))}
           </div>
