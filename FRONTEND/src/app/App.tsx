@@ -223,8 +223,9 @@ function Shell() {
   const isActive = (to: string) => (to === '/' ? path === '/' || path === '' : path.startsWith(to))
 
   const sidebar = (wideNav: boolean) => (
-    <nav className="flex h-full flex-col gap-1 p-3" aria-label="Main navigation">
-      <Link to="/" className={`mb-3 flex items-center gap-2 ${wideNav ? 'px-2' : 'justify-center'}`}>
+    // the icon rail uses 8px side padding, so its 64px leaves 47px wide targets
+    <nav className={`flex h-full flex-col gap-1 ${wideNav ? 'p-3' : 'px-2 py-3'}`} aria-label="Main navigation">
+      <Link to="/" className={`mb-3 flex min-h-11 items-center gap-2 ${wideNav ? 'px-2' : 'justify-center'}`}>
         <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" aria-hidden width={32} height={32} className="h-8 w-8 max-w-none shrink-0 object-contain" />
         {wideNav ? <span className="leading-tight"><span className="block text-base font-semibold">CForge</span><span className="block text-xs text-ink-muted">Adaptive C skill development</span></span> : <span className="sr-only">CForge home</span>}
       </Link>

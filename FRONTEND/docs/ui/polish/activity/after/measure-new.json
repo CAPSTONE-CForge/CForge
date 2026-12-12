@@ -1,0 +1,111 @@
+{
+ "new-activity-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Promise, Body, Call",
+   "h2 Scenario and task",
+   "h2 Requirements and constraints",
+   "h2 Target competencies",
+   "h2 Prerequisite skills"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Expand sidebar (47x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Check my skill"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-activity-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Promise, Body, Call",
+   "h2 Scenario and task",
+   "h2 Requirements and constraints",
+   "h2 Target competencies",
+   "h2 Prerequisite skills"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Check my skill"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-activity-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Promise, Body, Call",
+   "h2 Scenario and task",
+   "h2 Requirements and constraints",
+   "h2 Target competencies",
+   "h2 Prerequisite skills"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Expand sidebar (47x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Check my skill"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-activity-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Promise, Body, Call",
+   "h2 Scenario and task",
+   "h2 Requirements and constraints",
+   "h2 Target competencies",
+   "h2 Prerequisite skills"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Check my skill"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "consoleErrors": []
+}

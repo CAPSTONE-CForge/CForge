@@ -74,8 +74,9 @@ export default function Workspace({ aid }: { aid: string }) {
   return <WorkspaceInner a={a} />
 }
 
+// h2: the task's sections sit right under the activity title (h1)
 function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="mt-4 first:mt-0"><h3 className="label mb-1">{title}</h3>{children}</div>
+  return <div className="mt-4 first:mt-0"><h2 className="label mb-1">{title}</h2>{children}</div>
 }
 
 function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string; label: string }[] }) {

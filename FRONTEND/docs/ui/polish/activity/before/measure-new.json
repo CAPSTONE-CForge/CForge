@@ -1,0 +1,139 @@
+{
+ "new-activity-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Promise, Body, Call",
+   "h3 Scenario and task",
+   "h3 Requirements and constraints",
+   "h3 Target competencies",
+   "h3 Prerequisite skills"
+  ],
+  "skips": [
+   "h1 -> h3 \"Scenario and task\""
+  ],
+  "small": [
+   "Skip to content (1x1)",
+   "CForge home (39x32)",
+   "Dashboard (39x44)",
+   "My Learning Path (39x44)",
+   "Functions (39x44)",
+   "Pointers (39x44)",
+   "Parameter Passing (39x44)",
+   "Interactive Laboratories (39x44)",
+   "Integrated Challenges (39x44)",
+   "Learning Analytics (39x44)",
+   "Profile and Settings (39x44)",
+   "Expand sidebar (39x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Check my skill"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-activity-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Promise, Body, Call",
+   "h3 Scenario and task",
+   "h3 Requirements and constraints",
+   "h3 Target competencies",
+   "h3 Prerequisite skills"
+  ],
+  "skips": [
+   "h1 -> h3 \"Scenario and task\""
+  ],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Check my skill"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-activity-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Promise, Body, Call",
+   "h3 Scenario and task",
+   "h3 Requirements and constraints",
+   "h3 Target competencies",
+   "h3 Prerequisite skills"
+  ],
+  "skips": [
+   "h1 -> h3 \"Scenario and task\""
+  ],
+  "small": [
+   "Skip to content (1x1)",
+   "CForge home (39x32)",
+   "Dashboard (39x44)",
+   "My Learning Path (39x44)",
+   "Functions (39x44)",
+   "Pointers (39x44)",
+   "Parameter Passing (39x44)",
+   "Interactive Laboratories (39x44)",
+   "Integrated Challenges (39x44)",
+   "Learning Analytics (39x44)",
+   "Profile and Settings (39x44)",
+   "Expand sidebar (39x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Check my skill"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-activity-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Promise, Body, Call",
+   "h3 Scenario and task",
+   "h3 Requirements and constraints",
+   "h3 Target competencies",
+   "h3 Prerequisite skills"
+  ],
+  "skips": [
+   "h1 -> h3 \"Scenario and task\""
+  ],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Check my skill"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "consoleErrors": []
+}
