@@ -73,6 +73,16 @@ export function Panel({ title, aside, children, className = '', testId }: { titl
   )
 }
 
+/** A plain titled section for pages read top to bottom: no box; rows inside use ruled lists (divide-y, border-y). Panel stays for tables and forms. */
+export function Section({ title, aside, testId, children }: { title: ReactNode; aside?: ReactNode; testId?: string; children: ReactNode }) {
+  return (
+    <section className="min-w-0" data-testid={testId}>
+      <div className="mb-2 flex items-baseline justify-between gap-4"><h2 className="text-lg font-semibold leading-tight">{title}</h2>{aside}</div>
+      {children}
+    </section>
+  )
+}
+
 /** Empty state: one sentence of what will appear, and at most one action. */
 export function EmptyState({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (

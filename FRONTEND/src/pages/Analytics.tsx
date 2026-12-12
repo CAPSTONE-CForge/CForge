@@ -6,7 +6,7 @@ import type { AttemptView, MisconceptionState } from '../adaptive/types'
 import { THRESHOLDS, type Difficulty, type ModuleId, type ObjectiveId } from '../services/api/types'
 import { Icon } from '../components/icons'
 import { DiffBadge, Link, fmtTime } from '../components/primitives'
-import { EmptyState, Panel, StatusPill } from '../components/ui'
+import { EmptyState, Panel, Section, StatusPill } from '../components/ui'
 import { Legend, STATUS_ORDER } from './Dashboard'
 
 const MC_STATE: Record<MisconceptionState, string> = { suspected: 'Suspected', probable: 'Probable', supported: 'Supported', resolved: 'Resolved' }
@@ -409,16 +409,6 @@ function Table({ label, head, groups, className = '', children }: { label: strin
         {groups ? children : <tbody className="divide-y divide-line">{children}</tbody>}
       </table>
     </div>
-  )
-}
-
-/** A titled part of the page that sits on the canvas, without a card; lists inside it draw their own hairlines. */
-function Section({ title, aside, testId, children }: { title: string; aside?: ReactNode; testId?: string; children: ReactNode }) {
-  return (
-    <section className="min-w-0" data-testid={testId}>
-      <div className="mb-2 flex items-baseline justify-between gap-4"><h2 className="text-lg font-semibold leading-tight">{title}</h2>{aside}</div>
-      {children}
-    </section>
   )
 }
 
