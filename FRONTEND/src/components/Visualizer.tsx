@@ -10,7 +10,7 @@ import { Tip } from './primitives'
 import { pauseSpeech, resumeSpeech, speak, stopSpeech, speechProgress } from './speech'
 import { notePlayback, noteRun, noteStep } from '../state/visitStats'
 
-/** The longest a narration may take before playback moves on anyway (some browsers never report the end). */
+/** Stop a stalled narration; only a completed narration can advance the step. */
 const SPEECH_STALL_LIMIT_MS = 60_000
 const SPEECH_CHECK_INTERVAL_MS = 1000
 /** Without voice-over, a step stays long enough to read its explanation (about 25 characters a second). */
@@ -363,7 +363,7 @@ function IconButton({ label, icon, onClick, disabled }: { label: string; icon: I
  *  steps viewed and playback are counted (defaults to the activity; laboratories pass their own, D29). `narration`: the
  *  voice-over reads the detailed explanation (Easy, laboratories) or the short one (Medium, D8); the written explanation
  *  on screen is always the detailed one. */
-export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render, activityId, statsKey, narration = 'detailed', callMarks, voiceAndSpeed = true }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode; activityId?: string; statsKey?: string; narration?: 'detailed' | 'short'; callMarks?: boolean; /** false: no Voice button, speed or voice rate, and nothing is spoken (playback at the default speed) */ voiceAndSpeed?: boolean }) {
+export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render, activityId, statsKey, narration = 'detailed', callMarks, voiceAndSpeed = true, silentStepMs }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode; activityId?: string; statsKey?: string; narration?: 'detailed' | 'short'; callMarks?: boolean; /** false: no Voice button, speed or voice rate, and nothing is spoken (playback at the default speed) */ voiceAndSpeed?: boolean; /** Optional fixed silent playback interval; defaults to the explanation reading time. */ silentStepMs?: number }) {
   const stats = statsKey ?? activityId
   const [playing, setPlaying] = useState(false)
   const [playbackEpoch, setPlaybackEpoch] = useState(0)
@@ -491,13 +491,14 @@ useEffect(() => {
 ])
 
   /** Without voice: what is left of the current step's reading time when Pause was pressed. */
-  const clock = useRef<{ step: number; left: number } | null>(null)
+  const clock = useRef<{ snaps: Snapshot[]; step: number; epoch: number; delay: number; left: number } | null>(null)
   // moving on: after the explanation (and a short pause), or after the reading time without voice
   useEffect(() => {
-    if (!playing) return
+    if (!playing || cur < 0) return
     const atEnd = cur >= last
     const moveOn = () => (atEnd ? setPlaying(false) : setStep(cur + 1))
     if (voice) {
+  clock.current = null
   // Advance only after confirmed narration completion.
   if (spokenStep === cur) {
     const t = setTimeout(moveOn, 400 / speed)
@@ -538,15 +539,26 @@ useEffect(() => {
 
   return () => clearInterval(watchdog)
 }
-    // without voice the student reads the written (detailed) explanation, so its reading time decides
-    const left = clock.current?.step === cur ? clock.current.left : readingMs(writtenText) / speed
+    // Overview samples use a short, fixed silent interval; other modes retain the reading time.
+    const delay = (silentStepMs ?? readingMs(writtenText)) / speed
+    const saved = clock.current
+    const left = saved && saved.snaps === snaps && saved.step === cur &&
+      saved.epoch === playbackEpoch && saved.delay === delay ? saved.left : delay
     const started = performance.now()
-    const t = setTimeout(() => { clock.current = null; moveOn() }, left)
-    return () => { clearTimeout(t); clock.current = { step: cur, left: Math.max(0, left - (performance.now() - started)) } }
+    let finished = false
+    const t = setTimeout(() => {
+      finished = true
+      clock.current = null
+      moveOn()
+    }, left)
+    return () => {
+      clearTimeout(t)
+      if (!finished) clock.current = { snaps, step: cur, epoch: playbackEpoch, delay, left: Math.max(0, left - (performance.now() - started)) }
+    }
   }, [
   playing, cur, last, speed, voice, spokenStep,
   narrationText, writtenText, rate, setStep,
-  stats, playbackEpoch
+  stats, playbackEpoch, silentStepMs, snaps
 ])
   /** Play from the start: forget what was read, then read step 1. */
   const replay = () => {
@@ -670,8 +682,8 @@ useEffect(() => {
   const memoryEl = (
     <>
       {truncated && <div className="text-sm text-warn">Only the first {snaps.length} steps are recorded for display.</div>}
-      {voiceNote && <p role="status" data-testid="voice-note" className="text-sm text-ink-muted">{voiceNote}</p>}
-      {voiceFailed && <div role="status" data-testid="voice-failed" className="text-sm text-warn">The voice-over stopped because the browser could not read this step aloud. The explanation is on screen; press Play to try again.</div>}
+      {voice && voiceNote && <p role="status" data-testid="voice-note" className="text-sm text-ink-muted">{voiceNote}</p>}
+      {voice && voiceFailed && <div role="status" data-testid="voice-failed" className="text-sm text-warn">The voice-over stopped because the browser could not read this step aloud. The explanation is on screen; press Play to try again.</div>}
       <div className={flow || callMarks ? '' : 'scroll-thin min-h-[15rem] flex-1 overflow-auto pr-1'}><MemoryView snap={snap} prev={step > 0 ? snaps[Math.min(step, snaps.length - 1) - 1] : undefined} heap={heap} callMarks={callMarks} /></div>
       {!callMarks && <div>
         <div className="mb-1 text-sm font-medium text-ink-muted">Console output</div>

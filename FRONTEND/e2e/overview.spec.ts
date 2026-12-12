@@ -152,3 +152,30 @@ test('phone width: no sideways scroll, 44px targets, dark and light; screenshots
     }
   }
 })
+
+// Module samples play silently at a fixed interval and expose only output produced so far.
+test('all module overviews use fast silent playback and step-specific output', async ({ page }) => {
+  await registerNewStudent(page)
+  for (const [module, expected] of [['functions', '8'], ['pointers', '9'], ['params', '5 6']] as const) {
+    await page.goto(`/#/module/${module}`)
+    const panel = overview(page)
+    await panel.getByRole('button', { name: 'Step through the sample' }).click()
+    const count = panel.getByTestId('step-count')
+    const output = panel.getByTestId('overview-console')
+    await expect(count).toHaveText(/^Step 1 of/)
+    await expect(output).toHaveText('(nothing printed yet)')
+    await expect(panel.getByRole('button', { name: 'Voiceover' })).toHaveCount(0)
+    await expect(panel.getByRole('combobox', { name: 'Playback speed' })).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect(count).not.toHaveText(/^Step 1 of/, { timeout: 3000 })
+    await panel.getByRole('button', { name: 'Pause', exact: true }).click()
+    const paused = await count.textContent()
+    await page.waitForTimeout(1100)
+    await expect(count).toHaveText(paused!)
+    await panel.getByRole('button', { name: 'Last step', exact: true }).click()
+    await expect(output).toHaveText(expected)
+    await panel.getByRole('button', { name: 'First step', exact: true }).click()
+    await expect(output).toHaveText('(nothing printed yet)')
+    await expect(panel.getByTestId('voice-failed')).toHaveCount(0)
+  }
+})

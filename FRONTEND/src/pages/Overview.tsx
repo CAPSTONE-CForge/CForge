@@ -117,7 +117,7 @@ export default function Overview({ module, focus, start }: { module: ModuleId; f
             <div className="flex flex-1 flex-col gap-4">
               <p className="text-[15px] leading-[1.6] text-ink-muted"><Rich text={o.watch} /></p>
               {run ? (
-                <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} heap={false} callMarks voiceAndSpeed={false}
+                <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} heap={false} callMarks voiceAndSpeed={false} silentStepMs={900}
                   render={({ controls, slider, narration, memory }) => (
                     // the activity page's order: memory first, the step controls under it, then the explanation
                     <>
