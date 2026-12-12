@@ -41,7 +41,7 @@ export default function Settings() {
         <nav aria-label="Settings sections" className="lg:sticky lg:top-20 lg:self-start">
           <ul className="flex flex-wrap gap-2 lg:flex-col lg:gap-1">
             {SECTIONS.map((s) => (
-              <li key={s.id}><button className={`btn btn-ghost btn-sm w-full justify-start text-ink-muted hover:text-ink ${s.id === 'danger' ? 'text-error' : ''}`} onClick={() => go(s.id)}>{s.label}</button></li>
+              <li key={s.id}><button className={`btn btn-ghost btn-sm w-full justify-start after:hidden text-ink-muted hover:text-ink ${s.id === 'danger' ? 'text-error' : ''}`} onClick={() => go(s.id)}>{s.label}</button></li>
             ))}
           </ul>
         </nav>

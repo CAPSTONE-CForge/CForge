@@ -20,7 +20,9 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--font-san
   .btn-ghost:hover:not(:disabled) { background: var(--sunken); color: var(--ink); }
   .btn-danger { background: var(--surface); color: var(--error); border-color: var(--error); }
   .btn-danger:hover:not(:disabled) { background: var(--error-soft); }
-  .btn-sm { min-height: 32px; padding: 0 10px; }
+  .btn-sm { min-height: 32px; padding: 0 10px; position: relative; }
+  /* the small button keeps its 32px look; an invisible layer around it makes the tap area at least 44 by 44 */
+  .btn-sm::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
   .input { width: 100%; min-height: 44px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 6px; padding: 6px 10px; font-size: 0.875rem; }
   .input::placeholder { color: var(--ink-faint); }
   .label { font-size: 0.875rem; font-weight: 500; color: var(--ink-muted); }
