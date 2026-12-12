@@ -117,14 +117,21 @@ test('visualizer displays output for the current step', async ({ page }) => {
 
   const output = page.getByTestId('visualizer-console')
   const count = page.getByTestId('step-count')
+  await expect(page.getByTestId('workspace-playback').getByRole('slider')).toHaveAttribute('aria-valuetext', /^Step 1 of \d+, line \d+$/)
   await expect(output).toHaveText('(nothing printed yet)')
   await expect(count).toHaveText(/^Step 1 of \d+$/)
   const total = Number((await count.textContent())!.split(' of ')[1])
   const observed = []
+  let before = ''
   for (let i = 1; i < total; i++) {
     await page.getByRole('button', { name: 'Next step', exact: true }).click()
     await expect(count).toHaveText('Step ' + (i + 1) + ' of ' + total)
-    observed.push((await output.textContent())?.trim())
+    const text = (await output.textContent())?.trim() ?? ''
+    observed.push(text)
+    if (text !== '(nothing printed yet)' && text !== before) {
+      await expect(output.locator('.cf-out-new')).toBeVisible()
+      before = text
+    }
   }
   expect(observed).toContain('5')
   await expect(output).toHaveText('5\n10')

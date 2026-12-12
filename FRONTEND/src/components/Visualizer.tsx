@@ -430,8 +430,33 @@ export function MemoryView({ snap, prev, heap = true, callMarks }: { snap: Snaps
 
 /** Console output; what this step printed flashes as it appears. */
 function ConsoleText({ out, before, step }: { out: string; before: string; step: number }) {
-  if (!before || !out.startsWith(before) || out === before) return <>{out}</>
+  if (!out.startsWith(before) || out === before) return <>{out}</>
   return <>{before}<span key={step} className="cf-out-new">{out.slice(before.length)}</span></>
+}
+
+/** Shared output panel: only the selected snapshot's output is visible, even when seeking backward. */
+export function SnapshotConsole({ snap, prev, testId, headingLevel = 3 }: { snap?: Snapshot; prev?: Snapshot; testId: string; headingLevel?: 3 | 4 }) {
+  const Heading = headingLevel === 4 ? 'h4' : 'h3'
+  return (
+    <div data-testid="execution-console-panel" className="min-w-0 rounded-md border border-line bg-surface">
+      <div className="flex flex-wrap items-center justify-between gap-1 border-b border-line px-3 py-2">
+        <Heading className="text-[13px] font-semibold">Console output</Heading>
+        <span className="text-xs text-ink-muted">Current step only</span>
+      </div>
+      <pre data-testid={testId} className="code scroll-thin max-h-32 min-h-12 overflow-auto whitespace-pre-wrap break-words rounded-b-md bg-sunken p-3 text-[13px]">{snap?.out ? <ConsoleText out={snap.out} before={prev?.out ?? ''} step={snap.step} /> : <span className="text-ink-muted">(nothing printed yet)</span>}</pre>
+    </div>
+  )
+}
+
+/** Same toolbar and reading order in overviews, laboratories and activity workspaces. */
+export function ExecutionToolbar({ controls, slider, testId }: { controls: ReactNode; slider: ReactNode; testId: string }) {
+  return (
+    <div data-testid={testId} role="group" aria-label="Execution playback controls" className="min-w-0 space-y-2 rounded-md border border-line bg-surface p-2.5">
+      {controls}
+      {slider}
+      <p className="text-xs text-ink-muted">Use the left and right arrow keys or drag the slider to inspect a step.</p>
+    </div>
+  )
 }
 
 function IconButton({ label, icon, onClick, disabled }: { label: string; icon: IconName; onClick: () => void; disabled?: boolean }) {
@@ -709,8 +734,8 @@ useEffect(() => {
         <Popover.Trigger asChild><button className="btn btn-outline btn-sm">More</button></Popover.Trigger>
         <Popover.Portal>
           <Popover.Content align="end" sideOffset={6} className="z-[60] w-64 space-y-3 rounded-md border border-line-strong bg-surface p-3 text-sm text-ink shadow-[var(--shadow-overlay)]">
-            <div className="flex items-center justify-between gap-3"><span>Speed</span>{speedSel}</div>
-            <div className="flex items-center justify-between gap-3"><span>Voiceover</span>{voiceBtn}</div>
+            {voiceAndSpeed && <div className="flex items-center justify-between gap-3"><span>Speed</span>{speedSel}</div>}
+            {voiceAndSpeed && <div className="flex items-center justify-between gap-3"><span>Voiceover</span>{voiceBtn}</div>}
             {rateSel && <div className="flex items-center justify-between gap-3"><span>Voice rate</span>{rateSel}</div>}
             <div className="flex items-center justify-between gap-3"><span>Jump</span><span className="flex gap-1.5"><IconButton label="First step" icon="first" onClick={() => setStep(0)} /><IconButton label="Last step" icon="last" onClick={() => setStep(snaps.length - 1)} /></span></div>
             <Popover.Arrow style={{ fill: 'var(--surface)' }} />
@@ -733,7 +758,7 @@ useEffect(() => {
     </div>
   )
   const sliderEl = (
-    <input type="range" min={0} max={snaps.length - 1} value={step} onChange={(e) => setStep(+e.target.value)} aria-label="Execution step" className="w-full accent-[var(--accent)]" />
+    <input type="range" min={0} max={snaps.length - 1} value={step} onChange={(e) => setStep(+e.target.value)} aria-label="Execution step" aria-valuetext={`Step ${cur + 1} of ${snaps.length}, line ${snap.line}`} className="w-full accent-[var(--accent)]" />
   )
   const narrText = `Line ${snap.line} · in ${snap.fn}(): ${snap.explain?.what ?? (snap.narration.length ? snap.narration.join(' ') : `Executed line ${snap.line}.`)}`
   /** The four parts of the step explanation, as labelled rows (scrolls inside when long, so the memory view stays in sight). */

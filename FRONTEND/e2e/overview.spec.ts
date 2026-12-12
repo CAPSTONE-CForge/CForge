@@ -164,6 +164,16 @@ test('all module overviews use fast silent playback and step-specific output', a
     const output = panel.getByTestId('overview-console')
     await expect(count).toHaveText(/^Step 1 of/)
     await expect(output).toHaveText('(nothing printed yet)')
+    const toolbar = panel.getByTestId('overview-playback')
+    await expect(toolbar.getByRole('slider', { name: 'Execution step' })).toHaveAttribute('aria-valuetext', /^Step 1 of \d+, line \d+$/)
+    const order = await panel.evaluate((el) => {
+      const controls = el.querySelector('[data-testid="overview-playback"]')!
+      const console = el.querySelector('[data-testid="execution-console-panel"]')!
+      const memory = el.querySelector('[data-testid="function-transition"]')!
+      return !!(controls.compareDocumentPosition(console) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        !!(console.compareDocumentPosition(memory) & Node.DOCUMENT_POSITION_FOLLOWING)
+    })
+    expect(order).toBe(true)
     await expect(panel.getByRole('button', { name: 'Voiceover' })).toHaveCount(0)
     await expect(panel.getByRole('combobox', { name: 'Playback speed' })).toHaveCount(0)
     await panel.getByRole('button', { name: 'Play', exact: true }).click()

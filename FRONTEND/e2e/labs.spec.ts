@@ -27,3 +27,24 @@ test('a laboratory runs only its prepared program and records the prediction mad
   await page.getByRole('button', { name: 'Last step' }).first().click()
   await expect(page.getByText(/control reaches the end of non-void function 'bigger'/)).toBeVisible()
 })
+
+test('laboratory playback and console precede the memory view', async ({ page }) => {
+  await registerNewStudent(page)
+  await page.goto('/#/labs/pointers/arith')
+  await page.getByRole('button', { name: 'Run experiment' }).click()
+  const toolbar = page.getByTestId('lab-playback')
+  await expect(toolbar.getByRole('slider')).toHaveAttribute('aria-valuetext', /^Step 1 of \d+, line \d+$/)
+  await expect(page.getByTestId('lab-console')).toHaveText('(nothing printed yet)')
+  const order = await page.locator('section[aria-label="Execution and memory"]').evaluate((el) => {
+    const controls = el.querySelector('[data-testid="lab-playback"]')!
+    const console = el.querySelector('[data-testid="execution-console-panel"]')!
+    const memory = el.querySelector('[data-testid="function-transition"]')!
+    return !!(controls.compareDocumentPosition(console) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+      !!(console.compareDocumentPosition(memory) & Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+  expect(order).toBe(true)
+  await toolbar.getByRole('button', { name: 'Last step' }).click()
+  await expect(page.getByTestId('lab-console')).toContainText('a[2] via pointer = 30')
+  await toolbar.getByRole('button', { name: 'First step' }).click()
+  await expect(page.getByTestId('lab-console')).toHaveText('(nothing printed yet)')
+})
