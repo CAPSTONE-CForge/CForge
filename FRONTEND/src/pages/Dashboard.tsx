@@ -1,9 +1,10 @@
+import type { ReactNode } from 'react'
 import { Mark } from '../components/icons'
 import { useApp } from '../state/store'
 import { STATUS_LABEL, STATUS_RANK, isUnlocked, overall, recommend, statusOf } from '../adaptive'
 import type { CompetencyStatus, ObjectiveId } from '../services/api/types'
 import { DiffBadge, Link, Notice, STATUS_DOT, fmtTime } from '../components/primitives'
-import { EmptyState, LockNote, PageHeader, Panel, RemediationSteps, STATUS_VAR, StatusPill, TryPill } from '../components/ui'
+import { LockNote, PageHeader, RemediationSteps, STATUS_VAR, Section, StatusPill } from '../components/ui'
 
 export const STATUS_ORDER: CompetencyStatus[] = ['not_assessed', 'needs_development', 'developing', 'applying', 'demonstrated', 'needs_reinforcement']
 const OPEN = 'Applying Independently or higher'
@@ -68,47 +69,46 @@ export default function Dashboard() {
   const recent = allRecent.slice(0, both ? Math.min(4, attention.length) : 4)
 
   const attentionPanel = (
-    <Panel title="Needs attention" aside={<ViewAll to="/path" what="skills that need attention" />}>
-      <ul className="divide-y divide-line">
+    <Section title="Needs attention" aside={<ViewAll to="/path" what="skills that need attention" />}>
+      <ul className="divide-y divide-line border-y border-line">
         {attention.slice(0, 4).map((so) => {
           const st = statusOf(model, so)
           const sharp = st === 'demonstrated' // engine data is unchanged; only the wording is softer
           const weak = weakBy(so)
           return (
-            <li key={so} className="space-y-1 px-5 py-3" style={{ boxShadow: `inset 3px 0 0 ${sharp ? 'var(--line-strong)' : STATUS_VAR[st]}` }}>
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <Link to={`/so/${so}`} className="min-w-0 font-medium hover:underline">SO {so} {content.objectives[so].title}</Link>
-                {sharp ? <span className="text-sm text-ink-muted">Demonstrated · {weak.length} sub-skill{weak.length === 1 ? '' : 's'} to keep sharp</span> : <StatusPill status={st} />}
+            <li key={so} className="py-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-3">
+                <Link to={`/so/${so}`} className="inline-flex min-h-11 min-w-0 items-center font-medium hover:underline">SO {so} {content.objectives[so].title}</Link>
+                {sharp ? <span className="text-sm text-ink-muted">{STATUS_LABEL.demonstrated}, {weak.length} sub-skill{weak.length === 1 ? '' : 's'} to keep sharp</span> : <StatusPill status={st} />}
               </div>
               <p className="text-sm text-ink-muted">
                 {weak.length
-                  ? <>{sharp ? 'To keep sharp' : 'Weak sub-skill'}: <span className="text-ink">{weak.map((s) => skillLabel(s.id)).join(', ')}</span>{weak.some((s) => s.status === 'reinforcing') ? ' · being reinforced' : ''}</>
+                  ? <>{sharp ? 'To keep sharp' : 'Weak sub-skill'}: <span className="text-ink">{weak.map((s) => skillLabel(s.id)).join(', ')}</span>{weak.some((s) => s.status === 'reinforcing') ? ' (being reinforced)' : ''}</>
                   : `Not yet at ${OPEN}`}
               </p>
             </li>
           )
         })}
       </ul>
-    </Panel>
+    </Section>
   )
   const recentPanel = (
-    <Panel title="Recent activity" aside={<ViewAll to="/analytics" what="recent activity" />}>
-      <ul className="divide-y divide-line">
+    <Section title="Recent activity" aside={<ViewAll to="/analytics" what="recent activity" />}>
+      <ul className="divide-y divide-line border-y border-line">
         {recent.map((a) => (
-          <li key={a.eventId} className="space-y-1 px-5 py-3">
-            <div className="flex items-baseline justify-between gap-3">
-              <Link to={`/activity/${a.activityId}`} className="min-w-0 truncate font-medium hover:underline">{content.activities[a.activityId]?.title}</Link>
+          <li key={a.eventId} className="py-2">
+            <div className="flex items-center justify-between gap-3">
+              <Link to={`/activity/${a.activityId}`} className="flex min-h-11 min-w-0 items-center font-medium hover:underline"><span className="truncate">{content.activities[a.activityId]?.title}</span></Link>
               <span className="shrink-0 whitespace-nowrap text-sm text-ink-muted">{fmtTime(a.ts)}</span>
             </div>
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
-              <span className={a.passed ? 'text-ok' : 'text-error'}><Mark ok={a.passed} />{a.passed ? 'Passed' : 'Not yet'}</span>
+            <p className="flex flex-wrap items-center gap-x-3 text-sm text-ink-muted">
+              <span className={a.passed ? 'text-ok' : 'text-error'}><Mark ok={a.passed} />{a.passed ? (a.independent ? 'Passed on your own' : 'Passed with help') : 'Not yet'}</span>
               <span>SO {a.objective}</span>
-              {a.passed && <TryPill kind={a.independent ? 'independent' : 'guided'} />}
             </p>
           </li>
         ))}
       </ul>
-    </Panel>
+    </Section>
   )
 
   return (
@@ -116,8 +116,8 @@ export default function Dashboard() {
       <PageHeader
         title={`Welcome${isNew ? '' : ' back'}, ${student.displayName}`}
         summary={isNew
-          ? 'You have not taken the skill check yet. It shows what you already know, so you start in the right place.'
-          : `${stage ? `Stage ${stage} of ${catalog.modules.length} · ${catalog.modules[stage - 1].title}. ` : ''}${atOpen} of ${o.objectives} objectives at ${OPEN}.`}
+          ? 'You are starting with a brand-new profile. The skill check shows what you already know, so you start in the right place.'
+          : `${stage ? `You are in stage ${stage} of ${catalog.modules.length}, ${catalog.modules[stage - 1].title}. ` : ''}${atOpen} of ${o.objectives} objectives at ${OPEN}.`}
       />
       {formal && formal.status !== 'expired' && (
         <div data-testid="formal-notice">
@@ -129,11 +129,9 @@ export default function Dashboard() {
       )}
 
       {/* the one next-step block, with the one main action */}
-      <section className="cf-panel flex flex-wrap items-center justify-between gap-x-8 gap-y-4 p-5 shadow-[inset_4px_0_0_var(--accent),var(--shadow-rest)]" aria-label="Your next step">
+      <section className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-[10px] bg-accent-soft p-6" aria-label="Your next step">
         <div className="min-w-0 max-w-3xl space-y-1.5">
-          <p className="text-sm font-medium text-accent">
-            Your next step{isNew && <span className="font-normal text-ink-muted"> · You are starting with a brand-new profile</span>}
-          </p>
+          <p className="text-sm font-medium text-accent">Your next step</p>
           <h2 className="text-xl font-semibold leading-tight" data-testid="rec-title">{rec.title}</h2>
           {recSo && rec.activityId && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
@@ -153,44 +151,35 @@ export default function Dashboard() {
         </div>
         <div className="flex flex-col items-start gap-2 sm:items-end">
           <Link to={rec.route} className="btn btn-primary">{rec.action}</Link>
-          {isNew && <Link to="/so/1.1" className="text-sm font-medium text-accent hover:underline">Skip and start SO 1.1</Link>}
+          {isNew && <Link to="/so/1.1" className="inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline">Skip and start SO 1.1</Link>}
         </div>
       </section>
 
       {/* overview: counts only, never one overall score */}
-      <section aria-label="Overview" className="cf-panel">
-        <div className="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
-          <div className="p-5">
-            <div className="text-2xl font-semibold" data-testid="stat-objectives">{o.demonstrated} / {o.objectives}</div>
-            <div className="mt-1 text-sm text-ink-muted">Objectives at Demonstrated Competency</div>
-          </div>
-          <div className="p-5">
-            <div className="text-2xl font-semibold" data-testid="stat-activities">{o.completed} / {o.total}</div>
-            <div className="mt-1 text-sm text-ink-muted">Activities passed</div>
-          </div>
-          <div className="p-5">
-            <div className="text-2xl font-semibold">{inProgress}</div>
-            <div className="mt-1 text-sm text-ink-muted">Objectives in progress</div>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line px-5 py-3">
+      <section aria-label="Overview" className="space-y-4">
+        <dl className="grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <Count label="Objectives at Demonstrated Competency" testId="stat-objectives">{o.demonstrated} / {o.objectives}</Count>
+          <Count label="Activities passed" testId="stat-activities">{o.completed} / {o.total}</Count>
+          <Count label="Objectives in progress">{inProgress}</Count>
+        </dl>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line pt-3">
           <span className="text-sm text-ink-muted">Your {o.objectives} objectives</span>
           <StatusCounts counts={countStatuses(statuses)} testId="status-summary" />
         </div>
       </section>
 
-      <Panel title="Your skills by module" aside={<ViewAll to="/path" what="skills by module" />}>
-        <ul className="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
+      <Section title="Your skills by module" aside={<ViewAll to="/path" what="skills by module" />}>
+        <ul className="grid divide-y divide-line border-y border-line md:grid-cols-3 md:divide-x md:divide-y-0">
           {catalog.modules.map((m, i) => {
             const objs = content.sequence.filter((x) => content.objectives[x].module === m.id)
             const sts = objs.map((x) => statusOf(model, x))
             const done = sts.filter((st) => STATUS_RANK[st] >= 3).length
             const open = objs.some((x) => isUnlocked(model, content, x))
             return (
-              <li key={m.id} className="flex flex-col gap-3 p-5">
-                <div>
+              <li key={m.id} className="flex flex-col gap-3 py-5 md:px-6 md:first:pl-0 md:last:pr-0">
+                <div className="flex flex-col items-start">
                   <div className="text-sm text-ink-muted">Stage {i + 1}</div>
-                  <Link to={`/module/${m.id}`} className="text-lg font-semibold hover:underline">{m.title}</Link>
+                  <Link to={`/module/${m.id}`} className="-my-2 inline-flex min-h-11 items-center text-lg font-semibold hover:underline">{m.title}</Link>
                 </div>
                 <StatusBar counts={countStatuses(sts)} total={objs.length} />
                 <StatusCounts counts={countStatuses(sts)} column />
@@ -201,16 +190,26 @@ export default function Dashboard() {
             )
           })}
         </ul>
-      </Panel>
+      </Section>
 
       {attention.length === 0 && recent.length === 0 ? (
-        <Panel><EmptyState>Your checked work, and any skill that needs attention, will appear here once you start.</EmptyState></Panel>
+        <p className="text-[15px] text-ink-muted">Your checked work, and any skill that needs attention, will appear here once you start.</p>
       ) : (
-        <div className={both ? 'grid gap-6 lg:grid-cols-2' : 'space-y-8'}>
-          {attention.length > 0 ? attentionPanel : <p className="px-1 text-[15px] text-ink-muted">Nothing needs attention right now. Weak sub-skills found in your work will be listed here.</p>}
-          {recent.length > 0 ? recentPanel : <p className="px-1 text-[15px] text-ink-muted">Your checked work will appear here.</p>}
+        <div className={both ? 'grid gap-8 lg:grid-cols-2' : 'space-y-8'}>
+          {attention.length > 0 ? attentionPanel : <p className="text-[15px] text-ink-muted">Nothing needs attention right now. Weak sub-skills found in your work will be listed here.</p>}
+          {recent.length > 0 ? recentPanel : <p className="text-[15px] text-ink-muted">Your checked work will appear here.</p>}
         </div>
       )}
+    </div>
+  )
+}
+
+/** One number in the overview strip, as Learning Analytics shows its numbers: label, then the number, no box. */
+function Count({ label, testId, children }: { label: string; testId?: string; children: ReactNode }) {
+  return (
+    <div className="py-4 first:pt-0 last:pb-0 sm:px-6 sm:py-0 sm:first:pl-0 sm:last:pr-0">
+      <dt className="text-sm text-ink-muted">{label}</dt>
+      <dd className="mt-1 text-[1.75rem] font-semibold leading-tight tabular-nums" data-testid={testId}>{children}</dd>
     </div>
   )
 }
