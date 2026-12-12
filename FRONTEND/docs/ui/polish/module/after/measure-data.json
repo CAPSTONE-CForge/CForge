@@ -1,0 +1,153 @@
+{
+ "data-module-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Functions",
+   "h2 What you develop",
+   "h2 Why it matters",
+   "h2 How it connects",
+   "h2 Overview About 3 minutes",
+   "h3 What it is",
+   "h4 Why it matters",
+   "h3 Key ideas",
+   "h3 Common mistakes",
+   "h3 Key terms",
+   "h3 Sample program",
+   "h3 Watch it run",
+   "h2 Available now"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "CForge Adaptive C skill development (215x40)",
+   "Collapse sidebar (215x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (127x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 9,
+  "primaryButtons": [
+   "Start practice"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-module-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Functions",
+   "h2 What you develop",
+   "h2 Why it matters",
+   "h2 How it connects",
+   "h2 Overview About 3 minutes",
+   "h3 What it is",
+   "h4 Why it matters",
+   "h3 Key ideas",
+   "h3 Common mistakes",
+   "h3 Key terms",
+   "h3 Sample program",
+   "h3 Watch it run",
+   "h2 Available now"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 9,
+  "primaryButtons": [
+   "Start practice"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-module-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Functions",
+   "h2 What you develop",
+   "h2 Why it matters",
+   "h2 How it connects",
+   "h2 Overview About 3 minutes",
+   "h3 What it is",
+   "h4 Why it matters",
+   "h3 Key ideas",
+   "h3 Common mistakes",
+   "h3 Key terms",
+   "h3 Sample program",
+   "h3 Watch it run",
+   "h2 Available now"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "CForge Adaptive C skill development (215x40)",
+   "Collapse sidebar (215x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (127x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 9,
+  "primaryButtons": [
+   "Start practice"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-module-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Functions",
+   "h2 What you develop",
+   "h2 Why it matters",
+   "h2 How it connects",
+   "h2 Overview About 3 minutes",
+   "h3 What it is",
+   "h4 Why it matters",
+   "h3 Key ideas",
+   "h3 Common mistakes",
+   "h3 Key terms",
+   "h3 Sample program",
+   "h3 Watch it run",
+   "h2 Available now"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 9,
+  "primaryButtons": [
+   "Start practice"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "consoleErrors": []
+}

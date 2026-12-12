@@ -112,7 +112,7 @@ export default function Overview({ module, focus, start }: { module: ModuleId; f
             </div>
           </Card>
           <Card id="overview-run" title="Watch it run" sectionRef={runRef} className="cf-lab cf-overview-run"
-            head={!run && <button type="button" className="btn btn-primary ml-auto min-h-[44px]" onClick={() => { setRun(runC(o.sample)); setStep(0); requestAnimationFrame(() => runRef.current?.querySelector<HTMLButtonElement>('[aria-label="Next step"]')?.focus()) }}>Step through the sample</button>}>
+            head={!run && <button type="button" className="btn btn-outline ml-auto min-h-[44px]" onClick={() => { setRun(runC(o.sample)); setStep(0); requestAnimationFrame(() => runRef.current?.querySelector<HTMLButtonElement>('[aria-label="Next step"]')?.focus()) }}>Step through the sample</button>}>
             {/* once stepping has started the step controls take over; focus moves to Next step so it is not lost */}
             <div className="flex flex-1 flex-col gap-4">
               <p className="text-[15px] leading-[1.6] text-ink-muted"><Rich text={o.watch} /></p>
