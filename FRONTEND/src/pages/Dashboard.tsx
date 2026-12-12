@@ -33,7 +33,8 @@ function StatusCounts({ counts, testId, column }: { counts: { st: CompetencyStat
     </ul>
   )
 }
-const ViewAll = ({ to }: { to: string }) => <Link to={to} className="text-sm font-medium text-accent hover:underline">View all →</Link>
+// 44px tall link; -my-3 keeps the heading row's height
+const ViewAll = ({ to, what }: { to: string; what: string }) => <Link to={to} className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline">View all<span className="sr-only"> {what}</span></Link>
 
 export default function Dashboard() {
   const model = useApp((s) => s.model)!
@@ -67,7 +68,7 @@ export default function Dashboard() {
   const recent = allRecent.slice(0, both ? Math.min(4, attention.length) : 4)
 
   const attentionPanel = (
-    <Panel title="Needs attention" aside={<ViewAll to="/path" />}>
+    <Panel title="Needs attention" aside={<ViewAll to="/path" what="skills that need attention" />}>
       <ul className="divide-y divide-line">
         {attention.slice(0, 4).map((so) => {
           const st = statusOf(model, so)
@@ -91,7 +92,7 @@ export default function Dashboard() {
     </Panel>
   )
   const recentPanel = (
-    <Panel title="Recent activity" aside={<ViewAll to="/analytics" />}>
+    <Panel title="Recent activity" aside={<ViewAll to="/analytics" what="recent activity" />}>
       <ul className="divide-y divide-line">
         {recent.map((a) => (
           <li key={a.eventId} className="space-y-1 px-5 py-3">
@@ -178,7 +179,7 @@ export default function Dashboard() {
         </div>
       </section>
 
-      <Panel title="Your skills by module" aside={<ViewAll to="/path" />}>
+      <Panel title="Your skills by module" aside={<ViewAll to="/path" what="skills by module" />}>
         <ul className="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
           {catalog.modules.map((m, i) => {
             const objs = content.sequence.filter((x) => content.objectives[x].module === m.id)

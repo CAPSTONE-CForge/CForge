@@ -119,11 +119,12 @@ function Crumbs({ parts }: { parts: string[] }) {
   else trail.push({ label: CRUMB_LABEL[kind] ?? kind })
   return (
     <nav aria-label="Breadcrumb" className="mb-4 text-sm text-ink-muted">
-      <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      {/* links are 44px tall; -my-3 keeps the trail's line height */}
+      <ol className="-my-3 flex flex-wrap items-center gap-x-2">
         {trail.map((t, i) => (
           <li key={i} className="flex items-center gap-2">
             {i > 0 && <span aria-hidden className="text-ink-faint">/</span>}
-            {t.to ? <Link to={t.to} className="hover:text-ink hover:underline">{t.label}</Link> : <span aria-current="page" className="text-ink">{t.label}</span>}
+            {t.to ? <Link to={t.to} className="inline-flex min-h-11 items-center hover:text-ink hover:underline">{t.label}</Link> : <span aria-current="page" className="text-ink">{t.label}</span>}
           </li>
         ))}
       </ol>

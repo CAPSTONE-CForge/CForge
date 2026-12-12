@@ -174,7 +174,7 @@ export default function LearningPathPage() {
         ))}
       </div>
 
-      <Panel title="Path adjustments" aside={decisions.length > 5 ? <button className="text-sm font-medium text-accent hover:underline" onClick={() => setAllDecisions((v) => !v)}>{allDecisions ? 'Show fewer' : `View all ${decisions.length} →`}</button> : undefined}>
+      <Panel title="Path adjustments" aside={decisions.length > 5 ? <button className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline" onClick={() => setAllDecisions((v) => !v)}>{allDecisions ? 'Show fewer' : `View all ${decisions.length}`}</button> : undefined}>
         {shown.length ? (
           <ul className="divide-y divide-line" data-testid="path-adjustments">
             {shown.map((d, i) => (
