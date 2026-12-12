@@ -1,0 +1,9 @@
+new 1920x1080 dark: page 1080px tall, 0px sideways
+new 1440x900 dark: page 900px tall, 0px sideways
+new 1280x720 dark: page 720px tall, 0px sideways
+new 390x844 dark: page 844px tall, 0px sideways
+new 1920x1080 light: page 1080px tall, 0px sideways
+new 1440x900 light: page 900px tall, 0px sideways
+new 1280x720 light: page 720px tall, 0px sideways
+new 390x844 light: page 844px tall, 0px sideways
+console errors: []
