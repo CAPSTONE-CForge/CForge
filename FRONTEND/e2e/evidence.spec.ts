@@ -14,18 +14,20 @@ test('identical resubmission and abandonment are recorded and shown in Analytics
   await expect(page.getByText('Same as an earlier submission')).toBeVisible()
 
   await page.goto('/#/analytics') // leaving the unfinished activity
-  const panel = page.getByTestId('evidence-records')
-  await expect(panel).toContainText('Abandoned activities')
-  await expect(panel.locator('dd').first()).toHaveText('1 of 1')
-  await expect(panel).toContainText('Identical resubmissions')
-  await expect(panel).toContainText('counted once, not as new evidence')
   await expect(page.getByText('Same as before · counted once')).toBeVisible()
+  const panel = page.getByTestId('evidence-records')
+  await expect(panel).toBeHidden() // the research section starts collapsed
+  await page.getByTestId('research-indicators').locator('summary').click()
+  await expect(panel).toContainText('Abandoned activities')
+  await expect(panel.getByRole('row', { name: /^Abandoned activities/ })).toContainText('1 of 1')
+  await expect(panel).toContainText('Identical resubmissions')
+  await expect(panel).toContainText('Counted once, not as new evidence')
 
-  // Phase 5: values that cannot be computed are reported as not available, never as 0
+  // Phase 5: values that cannot be computed are reported as missing, never as 0
   const primary = page.getByTestId('primary-indicators')
-  await expect(primary.locator('div', { hasText: 'Reinforcement transfer accuracy' }).first()).toContainText('Not available')
-  await expect(primary.locator('div', { hasText: 'Average retry count' }).first()).toContainText('Not available') // nothing completed
+  await expect(primary.getByRole('row', { name: /^Reinforcement transfer accuracy/ })).toContainText('Not enough data yet')
+  await expect(primary.getByRole('row', { name: /^Average retry count/ })).toContainText('Not enough data yet') // nothing completed
   const supplementary = page.getByTestId('supplementary-indicators')
-  await expect(supplementary.locator('div', { hasText: 'Abandonment rate' }).first()).toContainText('100%')
-  await expect(supplementary.locator('div', { hasText: 'Skill integration' }).first()).toContainText('Not available')
+  await expect(supplementary.getByRole('row', { name: /^Abandonment rate/ })).toContainText('100%')
+  await expect(supplementary.getByRole('row', { name: /^Skill integration/ })).toContainText('Not enough data yet')
 })

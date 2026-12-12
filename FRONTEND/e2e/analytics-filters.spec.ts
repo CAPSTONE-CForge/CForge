@@ -45,7 +45,7 @@ test('Learning Analytics filters work alone and together, and reset', async ({ p
   await expect(scope).toContainText('Showing: Functions · SO 1.1 · Easy · Practice · Today.')
   await expect(primary).toContainText('Primary indicators · filtered summary')
   await expect(primary).toContainText('Overall, all records')
-  await expect(page.getByTestId('supplementary-indicators').locator('div', { hasText: 'Abandonment rate' }).first()).toContainText('100%')
+  await expect(page.getByTestId('supplementary-indicators').locator('tr', { hasText: 'Abandonment rate' })).toContainText('100%')
   await expect(page.locator('table').filter({ hasText: 'Diagnosed sub-skill' })).toContainText('Not yet') // the history keeps the submission
 
   // one filter that excludes it

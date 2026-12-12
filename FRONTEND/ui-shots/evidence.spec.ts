@@ -13,6 +13,7 @@ test('evidence records', async ({ browser }) => {
   await page.getByTestId('check-skill').click()
   await expect(page.getByTestId('remediation-banner')).toBeVisible()
   await page.goto('/#/analytics')
+  await page.getByTestId('research-indicators').locator('summary').first().click()
   for (const s of [{ w: 1366, h: 768 }, { w: 375, h: 740 }]) {
     await page.setViewportSize({ width: s.w, height: s.h })
     // scroll the panel to just below the sticky header, then capture the screen
