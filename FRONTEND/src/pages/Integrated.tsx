@@ -35,7 +35,7 @@ export default function Integrated() {
         about={<>
           <p>If one sub-skill breaks down inside a mixed problem, CForge revisits only that sub-skill and then brings you back to the problem.</p>
           <p>Hard integrated activities run without hints or voiceover, include hidden tests and use unfamiliar scenarios to check that you can transfer what you know.</p>
-          <p>Each challenge category (IC-1 to IC-5, three challenges each, apart from the practice activities) combines skills from different modules in one problem you have not practised. It opens when every skill it needs is at Applying Independently or better, and a challenge counts as completed when you pass it without help.</p>
+          <p>There are 15 challenges in 5 categories (IC-1 to IC-5), counted separately from practice activities. Each category combines skills from different modules in one problem you have not practised. It opens when every skill it needs is at Applying Independently or better, and a challenge counts as completed when you pass it without help.</p>
           <p>A similar problem is near transfer: the same kind of task in a new setting. A new kind of problem is far transfer: the skills used in a task you have not seen before.</p>
         </>}
       />
