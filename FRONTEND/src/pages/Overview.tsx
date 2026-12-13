@@ -11,7 +11,7 @@ import { Icon } from '../components/icons'
 import { Link } from '../components/primitives'
 
 /** Prose with `code` spans. */
-function Rich({ text }: { text: string }) {
+export function Rich({ text }: { text: string }) {
   return <>{text.split('`').map((s, i) => (i % 2 ? <code key={i} className="code rounded bg-sunken px-1 text-[0.9em]">{s}</code> : s))}</>
 }
 

@@ -23,7 +23,7 @@ test('a laboratory runs only its prepared program and records the prediction mad
   await expect(page.getByTestId('lab-predict-answer')).toContainText('main prints 8')
 
   // learn by breaking: a path without a return is reported, and the simulation stays defined
-  await page.getByLabel('body of bigger()').selectOption('missing')
+  await page.getByLabel('Body of bigger()').selectOption('missing')
   await page.getByRole('button', { name: 'Last step' }).first().click()
   await expect(page.getByText(/control reaches the end of non-void function 'bigger'/)).toBeVisible()
 })

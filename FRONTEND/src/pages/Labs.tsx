@@ -11,6 +11,7 @@ import { Link, Notice, Tip, navigate } from '../components/primitives'
 import Editor from '../components/Editor'
 import { Callout, PageHeader } from '../components/ui'
 import { useStepKeys, Visualizer } from '../components/Visualizer'
+import { Rich } from './Overview'
 
 export function LabsIndex() {
   const LABS = useApp((s) => s.labs)!
@@ -222,18 +223,20 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
             </div>
           </div>
         </div>
-        <div className="flex flex-col gap-4 p-6 sm:flex-row sm:flex-wrap sm:items-end">
+        {/* one row for every experiment: each label above its control (long labels wrap), controls 44px high and
+            aligned on the bottom edge, Run experiment last */}
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-4 p-6">
           {e.controls.map((c) => (
-            <label key={`${e.id}.${c.key}`} className="block min-w-0 max-w-full self-start text-sm sm:self-auto">
-              <span className="label mb-2 block">{c.label}</span>
-              {c.type === 'number' && <input type="number" className="input min-h-[44px] !w-24" min={c.min} max={c.max} defaultValue={Number(vals[c.key] ?? c.def)} onChange={(ev) => { const n = ev.target.valueAsNumber; if (Number.isInteger(n) && n >= c.min && n <= c.max) change(c.key, n) }} />}
+            <label key={`${e.id}.${c.key}`} className="flex min-w-0 max-w-full flex-col items-start text-sm">
+              <span className="label mb-2 max-w-[14rem]"><Rich text={c.label} /></span>
+              {c.type === 'number' && <input type="number" className="input h-11 !w-24" min={c.min} max={c.max} defaultValue={Number(vals[c.key] ?? c.def)} onChange={(ev) => { const n = ev.target.valueAsNumber; if (Number.isInteger(n) && n >= c.min && n <= c.max) change(c.key, n) }} />}
               {c.type === 'select' && (
-                <select className="input !w-auto max-w-full" value={String(vals[c.key])} onChange={(ev) => change(c.key, ev.target.value)}>
+                <select className="input h-11 !w-auto max-w-full" value={String(vals[c.key])} onChange={(ev) => change(c.key, ev.target.value)}>
                   {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               )}
               {c.type === 'toggle' && (
-                <select className="input !w-auto" value={vals[c.key] ? 'on' : 'off'} onChange={(ev) => change(c.key, ev.target.value === 'on')}>
+                <select className="input h-11 !w-auto" value={vals[c.key] ? 'on' : 'off'} onChange={(ev) => change(c.key, ev.target.value === 'on')}>
                   <option value="on">On</option><option value="off">Off</option>
                 </select>
               )}
