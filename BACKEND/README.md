@@ -23,7 +23,6 @@ git fetch origin CARCUEVA_BRANCH
 git worktree add --detach ..\CForge-frontend origin/CARCUEVA_BRANCH
 Set-Location ..\CForge-frontend\FRONTEND
 npm ci
-$env:VITE_API_MODE = 'api'
 $env:VITE_API_BASE_URL = 'http://localhost:8080'
 npm run dev
 ```
