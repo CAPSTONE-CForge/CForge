@@ -402,13 +402,32 @@ export default function Analytics() {
 
 /** The one table style: it scrolls sideways inside its card on a narrow screen, never up and down. A head starting with ">" is a number column; with `groups` the children are its own tbody elements. */
 function Table({ label, head, groups, className = '', children }: { label: string; head: string[]; groups?: boolean; className?: string; children: ReactNode }) {
+  // on a narrow screen the right-hand columns sit outside the box: say so until the student has scrolled to them
+  const box = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
+  useEffect(() => {
+    const el = box.current!
+    const check = () => setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    ro.observe(el.firstElementChild!)
+    el.addEventListener('scroll', check, { passive: true })
+    return () => { ro.disconnect(); el.removeEventListener('scroll', check) }
+  }, [])
   return (
-    <div className="overflow-x-auto rounded-[9px]" role="region" aria-label={label} tabIndex={0}>
-      <table className={`w-full text-sm ${className}`}>
-        <thead><tr>{head.map((h) => <th key={h} scope="col" className={`bg-surface px-4 py-2 font-medium text-ink-muted shadow-[inset_0_-1px_0_var(--line)] ${h[0] === '>' ? 'text-right' : 'text-left'}`}>{h.replace('>', '')}</th>)}</tr></thead>
-        {groups ? children : <tbody className="divide-y divide-line">{children}</tbody>}
-      </table>
-    </div>
+    <>
+      {more && <p className="px-4 pb-2 pt-3 text-sm text-ink-muted" data-testid="scroll-hint">Scroll sideways for more columns →</p>}
+      <div className="relative">
+        <div ref={box} className="overflow-x-auto rounded-[9px]" role="region" aria-label={label} tabIndex={0}>
+          <table className={`w-full text-sm ${className}`}>
+            <thead><tr>{head.map((h) => <th key={h} scope="col" className={`bg-surface px-4 py-2 font-medium text-ink-muted shadow-[inset_0_-1px_0_var(--line)] ${h[0] === '>' ? 'text-right' : 'text-left'}`}>{h.replace('>', '')}</th>)}</tr></thead>
+            {groups ? children : <tbody className="divide-y divide-line">{children}</tbody>}
+          </table>
+        </div>
+        {more && <div aria-hidden className="pointer-events-none absolute bottom-0 right-0 top-0 w-10 rounded-r-[9px] bg-gradient-to-l from-surface to-transparent" />}
+      </div>
+    </>
   )
 }
 

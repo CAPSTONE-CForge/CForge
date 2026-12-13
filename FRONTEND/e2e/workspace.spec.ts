@@ -171,3 +171,21 @@ test('task panel: short by default, Rules and About open by mouse and keyboard a
   await expect(rules).toHaveAttribute('aria-expanded', 'true')
   await expect(about).toHaveAttribute('aria-expanded', 'false')
 })
+
+test('phone: a long back link is cut with an ellipsis inside its card, not mid-word', async ({ page }) => {
+  await registerNewStudent(page, 'Back Link Student')
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('/#/activity/1.1-E2')
+  const link = page.getByRole('link', { name: /^← SO 1\.1 · Function Declaration and Prototyping$/ })
+  await expect(link).toBeVisible()
+  const r = await link.evaluate((a) => {
+    const over = [a, ...a.querySelectorAll('*')].find((e) => e.scrollWidth > e.clientWidth + 1)
+    const card = a.closest('.cf-panel')!.getBoundingClientRect()
+    const s = over && getComputedStyle(over)
+    return { over: !!over, display: s?.display, textOverflow: s?.textOverflow, whiteSpace: s?.whiteSpace, right: over?.getBoundingClientRect().right ?? 0, cardRight: card.right }
+  })
+  expect(r.over).toBe(true) // the title is longer than the phone row
+  expect(r).toMatchObject({ textOverflow: 'ellipsis', whiteSpace: 'nowrap' })
+  expect(r.display).not.toMatch(/flex/) // text-overflow has no effect on a flex container (the text was cut mid-word)
+  expect(r.right).toBeLessThanOrEqual(r.cardRight)
+})

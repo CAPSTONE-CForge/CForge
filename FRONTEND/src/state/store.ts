@@ -26,6 +26,7 @@ import { announceVerified, handOffToWaitingTab } from './verifyWatch'
 import { loadCapabilities } from '../services/features'
 import { outbox, type OutboxData, type QueuedSubmission } from '../services/outbox'
 import { uuid } from '../services/storage'
+import { endOpenVisits } from './visitStats'
 import { activityAccess, buildModel, indexContent, type Decision, type EngineContent, type LearnerModel } from '../adaptive'
 
 export type AppState = {
@@ -218,6 +219,7 @@ export async function changePendingEmail(email: string) {
 // the API answers 403 EMAIL_NOT_VERIFIED to protected requests from an unverified account
 globalThis.addEventListener?.('cforge:email-not-verified', () => { if (state.student) set({ phase: 'unverified', model: null }) })
 export async function logout() {
+  await endOpenVisits(sendVisitEvents) // the open visit's record must reach the server before the session ends
   await svc().auth.logout()
   set({ phase: 'signed_out', student: null, events: [], drafts: {}, evaluations: {}, model: null, formal: null })
 }

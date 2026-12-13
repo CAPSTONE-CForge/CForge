@@ -140,6 +140,23 @@ export function endVisit(visitId: string, send: Send): Promise<void> {
   return deliver(visitId, event, send)
 }
 
+/** How long signing out waits for open visit records to reach the server. */
+export const VISIT_SEND_WAIT_MS = 5_000
+
+/** Ends every open visit and sends its record. Called before signing out, while the session can still authenticate it;
+ *  the page's own later endVisit then finds nothing open and sends nothing. A failed send keeps the saved copy.
+ *  Waits at most `waitMs`: a server that never answers must not stop the student signing out. The request is not
+ *  cancelled (it may still land); until it succeeds the saved copy stays and is recovered later, and the server
+ *  stores one record per visit id, so a late arrival and a recovered copy cannot both be stored. */
+export async function endOpenVisits(send: Send, waitMs = VISIT_SEND_WAIT_MS): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    Promise.all([...open.keys()].map((id) => endVisit(id, send))),
+    new Promise<void>((done) => { timer = setTimeout(done, waitMs) }),
+  ])
+  clearTimeout(timer)
+}
+
 /** Sends this student's saved records of earlier visits that never reached the server (marked `recovered`). Records
  *  of another account on this browser are kept for that account; records older than a week are dropped. */
 export async function flushSavedVisits(studentId: string, send: Send): Promise<void> {

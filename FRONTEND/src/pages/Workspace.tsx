@@ -598,7 +598,7 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       {/* top bar: where I am and what this is. Deliberately no score. */}
       <div className="cf-panel flex shrink-0 flex-col gap-1.5 px-4 py-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-6" data-testid="skill-bar">
         <div className="min-w-0">
-          <Link to={`/so/${a.objective}`} className="tap block truncate text-sm text-ink-muted hover:text-ink hover:underline">← SO {a.objective} · {o.title}</Link>
+          <Link to={`/so/${a.objective}`} className="tap block text-sm text-ink-muted hover:text-ink hover:underline"><span className="min-w-0 truncate">← SO {a.objective} · {o.title}</span></Link>
           <h1 className="text-xl font-semibold leading-tight">{a.title}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted lg:justify-end">

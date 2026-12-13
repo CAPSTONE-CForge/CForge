@@ -177,3 +177,21 @@ test('headings in order, 44px targets and no sideways scroll at four sizes', asy
     expect(r, `${width}px`).toEqual({ skipped: [], sideways: 0, small: [] })
   }
 })
+
+test('phone: the competency matrix says it scrolls sideways until its last column is in view', async ({ page }) => {
+  await registerNewStudent(page)
+  await seedMixedStudent(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page)
+  const matrix = page.getByTestId('competency-matrix')
+  const region = matrix.getByRole('region', { name: 'Competency matrix' })
+  await expect(matrix.getByTestId('scroll-hint')).toHaveText('Scroll sideways for more columns →')
+  await region.scrollIntoViewIfNeeded()
+  await region.evaluate((el) => { el.scrollLeft = el.scrollWidth })
+  await expect(matrix.getByTestId('scroll-hint')).toHaveCount(0)
+  await expect(matrix.getByRole('columnheader', { name: 'Guided' })).toBeInViewport()
+  // wide enough for every column: no hint
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await open(page)
+  await expect(page.getByTestId('competency-matrix').getByTestId('scroll-hint')).toHaveCount(0)
+})
