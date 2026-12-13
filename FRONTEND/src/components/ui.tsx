@@ -39,18 +39,29 @@ export const STATUS_VAR: Record<CompetencyStatus, string> = {
   not_assessed: 'var(--line-strong)',
   needs_development: 'var(--error)',
   developing: 'var(--warn)',
-  applying: 'var(--accent)',
+  applying: 'var(--applying)',
   demonstrated: 'var(--ok)',
-  needs_reinforcement: 'var(--warn)',
+  needs_reinforcement: 'var(--reinforce)',
 }
 
 /** Page title block: optional small context line above, one-sentence summary below, actions on the right. */
-export function PageHeader({ eyebrow, title, summary, actions }: { eyebrow?: ReactNode; title: ReactNode; summary?: ReactNode; actions?: ReactNode }) {
+/** The page title (2rem, as Learning Analytics), one short summary line, and an optional info popover (`about`) for the longer explanation. */
+export function PageHeader({ eyebrow, title, summary, about, aboutLabel = 'About this page', actions }: { eyebrow?: ReactNode; title: ReactNode; summary?: ReactNode; about?: ReactNode; aboutLabel?: string; actions?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0 max-w-3xl">
         {eyebrow && <div className="mb-1 text-sm text-ink-muted">{eyebrow}</div>}
-        <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
+        <div className="flex items-center gap-1">
+          <h1 className="text-[2rem] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
+          {about && (
+            <Popover.Root>
+              <Popover.Trigger asChild><button className="btn btn-ghost min-h-11 w-11 shrink-0 px-0" aria-label={aboutLabel}><Icon name="info" size={18} /></button></Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content sideOffset={4} collisionPadding={16} aria-label={aboutLabel} className="z-[60] w-96 max-w-[calc(100vw-2rem)] space-y-3 rounded-md border border-line-strong bg-surface p-4 text-sm shadow-[var(--shadow-overlay)]">{about}</Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          )}
+        </div>
         {summary && <p className="mt-1.5 text-[15px] text-ink-muted">{summary}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -69,6 +80,16 @@ export function Panel({ title, aside, children, className = '', testId }: { titl
         </div>
       )}
       <div className="cf-panel flex-1">{children}</div>
+    </section>
+  )
+}
+
+/** A plain titled section for pages read top to bottom: no box; rows inside use ruled lists (divide-y, border-y). Panel stays for tables and forms. */
+export function Section({ title, aside, testId, children }: { title: ReactNode; aside?: ReactNode; testId?: string; children: ReactNode }) {
+  return (
+    <section className="min-w-0" data-testid={testId}>
+      <div className="mb-2 flex items-baseline justify-between gap-4"><h2 className="text-lg font-semibold leading-tight">{title}</h2>{aside}</div>
+      {children}
     </section>
   )
 }
@@ -104,7 +125,7 @@ export function LockNote({ so }: { so: ObjectiveId }) {
   const model = useApp((s) => s.model)!
   const content = useApp((s) => s.content)!
   const missing = missingPrereqs(model, content, so)
-  const short = missing.length ? `Locked · needs ${missing.length} earlier skill${missing.length === 1 ? '' : 's'}` : 'Locked · progress is paused'
+  const short = missing.length ? `Locked, needs ${missing.length} earlier skill${missing.length === 1 ? '' : 's'} first` : 'Locked while progress is paused'
   return (
     <div className="flex items-center gap-1.5 text-sm text-ink-muted">
       <Icon name="lock" size={14} className="shrink-0" />
@@ -137,7 +158,7 @@ export function ActivityRow({ title, to, lockedReason, kind, state, recommended,
   title: string; to?: string; lockedReason?: string; kind: string
   state: 'independent' | 'guided' | 'tried' | 'new'; recommended?: boolean; submissions: number
 }) {
-  const stateText = { independent: 'Passed · independent', guided: 'Passed · with guidance', tried: 'Tried, not passed yet', new: 'Not started' }[state]
+  const stateText = { independent: 'Passed · independent', guided: 'Passed · with help', tried: 'Tried, not passed yet', new: 'Not started' }[state]
   return (
     <li className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5">
       <div className="min-w-0 flex-1">

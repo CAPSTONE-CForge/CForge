@@ -15,6 +15,7 @@ type Session = {
   state: 'speaking' | 'paused' | 'done'
   /** The browser paused the utterance itself (so resume() continues it); false when it had to be cancelled. */
   held: boolean
+  utterance?: SpeechSynthesisUtterance
   rate: number
   onDone?: () => void
   onError?: () => void
@@ -36,32 +37,40 @@ function hush(s: SpeechSynthesis) {
   if (s.paused) s.resume()
 }
 
+function failSession(se: Session) {
+  if (session !== se) return
+  se.state = 'done'
+  se.utterance = undefined
+  session = null
+  se.onError?.()
+}
+
 function sayCurrent(se: Session) {
+  if (se !== session || se.state !== 'speaking') return
   const s = synth()
-  if (!s || se !== session) return
-  const text = se.sentences[se.i].slice(se.from)
-  const base = se.from
-  const u = new SpeechSynthesisUtterance(text)
-  u.rate = se.rate
-  // remember the last word reached, to continue from there if the browser cannot pause
-  u.onboundary = (e) => { if (se === session && se.state === 'speaking') se.from = base + e.charIndex }
-  const next = () => {
-    if (se !== session || se.state !== 'speaking') return // stopped, replaced, or cancelled for a pause
-    se.i++
-    se.from = 0
-    if (se.i < se.sentences.length) sayCurrent(se)
-    else { se.state = 'done'; session = null; se.onDone?.() }
+  if (!s) { failSession(se); return }
+  try {
+    const text = se.sentences[se.i].slice(se.from)
+    const base = se.from
+    const u = new SpeechSynthesisUtterance(text)
+    se.utterance = u
+    u.rate = se.rate
+    const current = () => se === session && se.state === 'speaking' && se.utterance === u
+    // A canceled utterance can report a late end/error after the replacement has started.
+    u.onboundary = (e) => { if (current()) se.from = Math.min(se.sentences[se.i].length, base + e.charIndex) }
+    u.onend = () => {
+      if (!current()) return
+      se.utterance = undefined
+      se.i++
+      se.from = 0
+      if (se.i < se.sentences.length) sayCurrent(se)
+      else { se.state = 'done'; session = null; se.onDone?.() }
+    }
+    u.onerror = () => { if (current()) failSession(se) }
+    s.speak(u)
+  } catch {
+    failSession(se)
   }
-  u.onend = next
-  // a failed sentence ends the voice-over here: playback must not skip ahead past an explanation nobody heard
-  // (our own pause and stop change the state first, so their cancellations never arrive here)
-  u.onerror = () => {
-    if (se !== session || se.state !== 'speaking') return
-    se.state = 'done'
-    session = null
-    se.onError?.()
-  }
-  s.speak(u)
 }
 
 /** Reads text aloud when voice-over is on. With `activityId`, the narration is recorded: it makes the try guided.
@@ -72,8 +81,10 @@ export function speak(text: string, activityId?: string, onDone?: () => void, on
   const v = st.settings.voice
   stopSpeech()
   if (!v.enabled || !sentences(text).length) { onDone?.(); return }
-  if (st.capabilities.voice) serverSpeak(text, v.rate, activityId, onDone, onError)
-  else browserSpeak(text, activityId, onDone, onError)
+  // FR-VO: requesting narration counts as guidance, even when the provider fails.
+  if (activityId) noteAssist(activityId, 'narration')
+  if (st.capabilities.voice) serverSpeak(text, v.rate, onDone, onError)
+  else browserSpeak(text, v.rate, false, onDone, onError)
 }
 
 // ---- the server's voice: one audio element per narration, fetched once per text and speed (services/features.ts)
@@ -98,9 +109,16 @@ export function speechProgress(): string {
 
   return 'idle'
 }
-function release(p: Player) { p.audio?.pause(); if (p.url) URL.revokeObjectURL(p.url) }
+function release(p: Player) {
+  if (p.audio) {
+    p.audio.onended = null
+    p.audio.onerror = null
+    p.audio.pause()
+  }
+  if (p.url) URL.revokeObjectURL(p.url)
+}
 
-function serverSpeak(text: string, rate: number, activityId?: string, onDone?: () => void, onError?: () => void) {
+function serverSpeak(text: string, rate: number, onDone?: () => void, onError?: () => void) {
   const me: Player = { paused: false }
   player = me
   const fallback = (e: unknown) => {
@@ -108,7 +126,8 @@ function serverSpeak(text: string, rate: number, activityId?: string, onDone?: (
     player = null
     release(me)
     noteVoice(`Voice unavailable: ${featureMessage(e, 'The server voice')}${synth() ? ' Using the browser voice instead.' : ''}`)
-    browserSpeak(text, activityId, onDone, onError)
+    // Preserve pause even if the network request or audio fails while paused.
+    browserSpeak(text, rate, me.paused, onDone, onError)
   }
 
   me.fail = fallback
@@ -123,13 +142,11 @@ function serverSpeak(text: string, rate: number, activityId?: string, onDone?: (
     a.onended = () => { if (player !== me) return; player = null; release(me); onDone?.() }
     a.onerror = () => fallback(new Error('audio'))
     noteVoice(undefined)
-    if (activityId) noteAssist(activityId, 'narration')
-    if (!me.paused) a.play().catch(fallback)
-  }, fallback)
+    if (!me.paused) return a.play()
+  }).catch(fallback)
 }
 
-function browserSpeak(text: string, activityId?: string, onDone?: () => void, onError?: () => void) {
-  const v = getState().settings.voice
+function browserSpeak(text: string, rate: number, startPaused: boolean, onDone?: () => void, onError?: () => void) {
   const s = synth()
   const parts = sentences(text)
   // Empty narration does not require speech.
@@ -145,9 +162,8 @@ function browserSpeak(text: string, activityId?: string, onDone?: () => void, on
   }
   try {
     hush(s)
-    session = { id: ++seq, sentences: parts, i: 0, from: 0, state: 'speaking', held: false, rate: v.rate, onDone, onError }
-    sayCurrent(session)
-    if (activityId) noteAssist(activityId, 'narration')
+    session = { id: ++seq, sentences: parts, i: 0, from: 0, state: startPaused ? 'paused' : 'speaking', held: false, rate, onDone, onError }
+    if (!startPaused) sayCurrent(session)
   } catch {
     session = null
     onError?.()
@@ -156,7 +172,7 @@ function browserSpeak(text: string, activityId?: string, onDone?: () => void, on
 
 /** Stops the voice-over; nothing of it continues or reports an end. */
 export function stopSpeech() {
-  if (player) { release(player); player = null }
+  if (player) { const old = player; player = null; release(old) }
   session = null
   const s = synth()
   try { if (s) hush(s) } catch { /* ignore */ }
@@ -172,7 +188,7 @@ export function pauseSpeech() {
   s.pause()
   // some voices ignore pause(): then silence it, and resume will say the sentence again from the last word reached
   setTimeout(() => {
-    if (se === session && se.state === 'paused' && se.held && !s.paused) { se.held = false; hush(s) }
+    if (se === session && se.state === 'paused' && se.held && !s.paused) { se.held = false; se.utterance = undefined; hush(s) }
   }, 250)
 }
 
@@ -193,15 +209,21 @@ export function resumeSpeech(): boolean {
   const se = session, s = synth()
   if (!se || !s || se.state !== 'paused') return false
   se.state = 'speaking'
-  if (se.held && s.paused) {
-    const at = se.i
-    s.resume()
-    // if the browser dropped the paused sentence, say it again from the last word reached
-    setTimeout(() => { if (se === session && se.state === 'speaking' && se.i === at && !s.speaking) sayCurrent(se) }, 400)
-  } else {
-    hush(s)
-    sayCurrent(se)
+  try {
+    if (se.held && s.paused) {
+      const at = se.i
+      const utterance = se.utterance
+      s.resume()
+      // if the browser dropped the paused sentence, say it again from the last word reached
+      setTimeout(() => { if (se === session && se.state === 'speaking' && se.i === at && se.utterance === utterance && !s.speaking) sayCurrent(se) }, 400)
+    } else {
+      se.utterance = undefined
+      hush(s)
+      sayCurrent(se)
+    }
+    se.held = false
+  } catch {
+    failSession(se)
   }
-  se.held = false
   return true
 }

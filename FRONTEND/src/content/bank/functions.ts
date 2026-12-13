@@ -223,7 +223,7 @@ int main(void) {
 int cube(int x) {
     return x * x * x;
 }` },
-  { d: 'h', t: 'Temperature Converter Module', s: 'main is given. It uses a converter and a printer that do not exist yet.', task: 'Write prototypes above main and definitions below it: double toFahrenheit(double c) returns c * 9 / 5 + 32; void printTemp(double c) prints "<c>C = <f>F" with one decimal place each (use toFahrenheit).', mode: 'program', starter: `#include <stdio.h>
+  { d: 'h', t: 'Temperature Converter Module', s: 'main is given. It uses a converter and a printer that do not exist yet.', task: 'Write prototypes above main and definitions below: double toFahrenheit(double c) returns c*9/5+32; void printTemp(double c) uses it to print "<c>C = <f>F", one decimal each.', mode: 'program', starter: `#include <stdio.h>
 
 int main(void) {
     printTemp(0.0);
@@ -265,7 +265,7 @@ int fine(int daysLate, int isMember) {
     if (isMember) return daysLate * 5 / 2;
     return daysLate * 5;
 }`, checks: [must('^\\s*int\\s+fine\\s*\\([^)]*\\)\\s*;', 'A prototype for fine must appear before main.', 'M_NO_PROTOTYPE')] },
-  { d: 'h', t: 'Three Helpers, One Order Total', s: 'A café till uses three helpers. main is fixed and comes first.', task: 'Declare and define: int subtotal(int price, int qty); int discount(int amount) (10% off, integer division, only when amount >= 500, else 0); int total(int price, int qty) using the other two.', mode: 'program', starter: `#include <stdio.h>
+  { d: 'h', t: 'Three Helpers, One Order Total', s: 'A café till uses three helpers. main is fixed and comes first.', task: 'Declare and define int subtotal(int price, int qty); int discount(int amount): 10% of amount from 500 up, else 0 (integer division); int total(int price, int qty) using both.', mode: 'program', starter: `#include <stdio.h>
 
 int main(void) {
     printf("%d\\n", total(120, 2));
@@ -322,7 +322,7 @@ char letter(int score) {
 void banner(const char *name, int score) {
     printf("%s: %c\\n", name, letter(score));
 }` },
-  { d: 'h', t: 'Speed Check', s: 'A traffic camera module flags speeding. main is fixed.', task: 'Declare and define int overLimit(int speed, int limit) returning how many km/h over the limit (0 if not over), and void report(int speed, int limit) printing "OK" or "OVER by N".', mode: 'program', starter: `#include <stdio.h>
+  { d: 'h', t: 'Speed Check', s: 'A traffic camera module flags speeding. main is fixed.', task: 'Declare and define int overLimit(int speed, int limit), the km/h over the limit (0 if not over), and void report(int speed, int limit), which prints "OK" or "OVER by N".', mode: 'program', starter: `#include <stdio.h>
 
 int main(void) {
     report(55, 60);
@@ -455,7 +455,7 @@ int isLeap(int y) {
     if (y % 100 == 0) return 0;
     return y % 4 == 0;
 }`, tests: ['printf("%d\\n", isLeap(2024));', 'printf("%d %d\\n", isLeap(1900), isLeap(2000));', 'printf("%d\\n", isLeap(2023));', 'printf("%d\\n", isLeap(2400));'] },
-  { d: 'h', t: 'Shipping Cost Tiers', s: 'A courier charges by weight in kg.', task: 'Write int shipping(int kg): up to 1 kg → 50; up to 5 kg → 50 + 20 per kg above 1; above 5 kg → 130 + 15 per kg above 5.', ref: `
+  { d: 'h', t: 'Shipping Cost Tiers', s: 'A courier charges by weight in kg.', task: 'Write shipping(kg): 50 up to 1 kg; up to 5 kg, 50 + 20 per kg above 1; over 5 kg, 130 + 15 per kg above 5.', ref: `
 int shipping(int kg) {
     if (kg <= 1) return 50;
     if (kg <= 5) return 50 + (kg - 1) * 20;
@@ -662,7 +662,7 @@ int countPrimes(int limit) {
     }
     return c;
 }`, tests: ['printf("%d\\n", countPrimes(10));', 'printf("%d\\n", countPrimes(1));', 'printf("%d %d\\n", isPrime(97), isPrime(91));', 'printf("%d\\n", countPrimes(50));'], checks: [must('countPrimes[\\s\\S]*isPrime\\s*\\(', 'countPrimes must call isPrime.', 'M_REUSE_HELPER')] },
-  { d: 'h', t: 'Command Dispatcher', s: 'A robot reads a command code and calls the right action.', task: "Write int forward(int pos, int n), int back(int pos, int n) and int run(int pos, char cmd, int n) that calls forward for 'F', back for 'B', and returns pos unchanged for anything else.", ref: `
+  { d: 'h', t: 'Command Dispatcher', s: 'A robot reads a command code and calls the right action.', task: "Write forward(pos, n), back(pos, n) and run(pos, cmd, n). run calls forward for 'F', back for 'B', and returns pos unchanged for anything else.", ref: `
 int forward(int pos, int n) {
     return pos + n;
 }
@@ -1327,7 +1327,7 @@ int balanceAfter(int balance, int payment, int months) {
     for (int m = 0; m < months; m++) balance = afterMonth(balance, payment);
     return balance;
 }`, tests: ['printf("%d\\n", balanceAfter(1000, 100, 2));', 'printf("%d\\n", balanceAfter(500, 1000, 1));', 'printf("%d\\n", balanceAfter(10000, 500, 6));'] },
-  { d: 'h', t: 'Inventory Reorder', s: 'A store decides which items to reorder.', task: 'Write int needsReorder(int stock, int minStock), int reorderQty(int stock, int target) (target − stock, at least 0) and int totalReorder(int stock[], int n, int minStock, int target) summing reorder quantities for items that need reorder.', ref: `
+  { d: 'h', t: 'Inventory Reorder', s: 'A store decides which items to reorder.', task: 'Write needsReorder(stock, minStock), reorderQty(stock, target) (target − stock, at least 0) and totalReorder(stock, n, minStock, target), the sum of reorder quantities for items that need reorder.', ref: `
 int needsReorder(int stock, int minStock) {
     return stock < minStock;
 }

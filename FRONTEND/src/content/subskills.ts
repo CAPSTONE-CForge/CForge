@@ -75,14 +75,14 @@ export const SUBSKILLS: SubSkill[] = [
   S('2.2.pass-address', 'passes &var to an int * parameter', 'A pointer parameter needs the address of the caller’s variable, so the call passes &var.', 'Does the call hand over the variable’s value or its address?', { foundation: '3.1.address-of', demo: 'params/copy' }),
   S('2.2.write-through-param', 'writes *param, not param', 'Inside the function, *param = … changes the caller’s variable. param = … only changes the local copy of the address.', 'In the memory diagram, does your assignment change the arrow or the box it points to?', { foundation: '3.1.deref-write', demo: 'params/copy' }),
   S('2.2.pointer-and-return', 'combines a pointer parameter with a return value', 'A function can change the caller’s variable through a pointer and also return a separate value, which the caller must store.', 'Which result comes back through the pointer, and which through return?', { foundation: '1.4.store-return' }),
-  // ---------------- 2.3 Read-Only Access with Const-Qualified Parameters
+  // ---------------- 2.3 Read-Only Access with Const-Qualified Pointer Parameters
   S('2.3.const-readonly', 'marks read-only pointer parameters const', 'const T *p promises the function will only read *p. Use it when the function must not change the caller’s data.', 'Does this function need to change the data, or only read it?', { demo: 'params/const' }),
   S('2.3.no-write-const', 'does not write through a const pointer', 'Writing through a const pointer is a compile error. Compute into a local variable instead.', 'Which line writes through the const pointer, and could it write to a local instead?', { demo: 'params/const' }),
   // ---------------- 2.4 Passing Arrays and Null-Terminated Strings
   S('2.4.pass-size', 'passes the array size separately', 'An array parameter is really a pointer. sizeof inside the function gives the pointer size (8), so the caller passes the number of elements.', 'How does the function know how many elements there are?', { demo: 'params/arr' }),
   S('2.4.string-terminator', 'relies on the \\0 terminator', 'C strings end at \\0. Loops over a string stop there, and a copied string needs its \\0.', 'Where does this string end in memory?', { demo: 'params/arr' }),
   S('2.4.array-is-pointer', 'knows an array parameter points to the caller’s elements', 'Only the address of the first element is passed, so changes to elements inside the function stay in the caller’s array.', 'After the call, which array holds the changed elements?', { foundation: '3.2.ptr-arith', demo: 'params/arr' }),
-  // ---------------- 2.5 Passing Struct Instances by Value and Pointer
+  // ---------------- 2.5 Passing Struct Instances by Value vs. Pointer
   S('2.5.struct-pointer', 'uses a struct pointer to change the caller’s struct', 'A struct parameter is a full copy. Pass a struct pointer and use -> when the caller’s struct must change.', 'Is the struct you change inside this function the caller’s, or a copy?', { demo: 'params/struct' }),
   S('2.5.arrow-dot', 'uses . with a struct and -> with a struct pointer', 'Use . with a struct value and -> with a pointer to a struct (p->x means (*p).x).', 'Is this name a struct, or a pointer to one?', { demo: 'params/struct' }),
   // ---------------- 2.6 Function Pointers as Callback Parameters

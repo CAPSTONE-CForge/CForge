@@ -10,7 +10,7 @@ import { Tip } from './primitives'
 import { pauseSpeech, resumeSpeech, speak, stopSpeech, speechProgress } from './speech'
 import { notePlayback, noteRun, noteStep } from '../state/visitStats'
 
-/** The longest a narration may take before playback moves on anyway (some browsers never report the end). */
+/** Stop a stalled narration; only a completed narration can advance the step. */
 const SPEECH_STALL_LIMIT_MS = 60_000
 const SPEECH_CHECK_INTERVAL_MS = 1000
 /** Without voice-over, a step stays long enough to read its explanation (about 25 characters a second). */
@@ -41,7 +41,7 @@ function valuesOf(snap: Snapshot) {
 }
 
 /** One memory box. When its value changes, the old value is struck through and slides out while the new one rises in,
- *  and the box pulses. (A pointer shown as • has no old value to show.) */
+ *  and the box pulses. Pointer cells show their recorded address values too. */
 function Box({ v, text, className, attrs = {} }: { v: VarView; text: string; className: string; attrs?: Record<string, unknown> }) {
   const { step, prev } = useContext(StepCtx)
   const old = v.changed && text === v.display ? prev?.get(v.addr) : undefined
@@ -56,16 +56,42 @@ function Box({ v, text, className, attrs = {} }: { v: VarView; text: string; cla
   )
 }
 
+function invalidPointer(v: VarView) {
+  return v.ptrState === 'dangling' || v.ptrState === 'freed' || v.ptrState === 'invalid' || (v.kind === 'ptr' && v.uninit)
+}
+
+/** Pointer state and target are recorded by the interpreter, not inferred from the visible diagram. */
+function PointerState({ v }: { v: VarView }) {
+  if (!v.ptrState) return null
+  const detail = v.ptrState === 'ok'
+    ? v.ptrLabel ? 'Points to ' + v.ptrLabel : v.kind === 'fnptr' ? 'Function pointer' : 'Address recorded'
+    : PTR_WORD[v.ptrState]
+  return <span data-testid="pointer-state" data-pointer-state={v.ptrState} className={`block max-w-full break-words text-xs ${invalidPointer(v) ? 'text-error' : 'text-ink-muted'}`}>{detail}</span>
+}
+
 function Value({ v }: { v: VarView }) {
-  const bad = v.ptrState === 'dangling' || v.ptrState === 'freed' || v.ptrState === 'invalid' || (v.kind === 'ptr' && v.uninit)
-  const text = v.kind === 'ptr' ? (v.display === 'NULL' ? 'NULL' : v.uninit ? '?' : v.display) : v.display
+  const bad = invalidPointer(v)
+  const text = v.display
   return (
     <div className="min-w-0">
       <Box v={v} text={text} className={`code relative inline-block min-w-[4.5rem] rounded border px-2 py-1 text-[13px] ${v.uninit ? 'border-dashed border-line-strong text-ink-faint' : bad ? 'border-error bg-error-soft text-error' : 'border-line-strong bg-sunken text-ink'}`} />
       <div data-extent className={`code mt-0.5 w-fit text-xs ${bad ? 'text-error' : 'text-ink-faint'}`}>
         {hex(v.addr)}
-        {v.ptrLabel && v.ptrState === 'ok' ? ` → ${v.ptrLabel}` : v.ptrState && PTR_WORD[v.ptrState] ? ` · ${PTR_WORD[v.ptrState]}` : ''}
       </div>
+      <div data-extent className="max-w-full"><PointerState v={v} /></div>
+    </div>
+  )
+}
+
+/** One indexed array/heap cell or struct field. Its own address is distinct from a pointer value stored inside it. */
+function IndexedCell({ v, row }: { v: VarView; row?: boolean }) {
+  return (
+    <div className="flex min-w-0 max-w-full flex-col items-center" data-testid="indexed-memory-cell">
+      <Box v={v} text={v.display} attrs={row ? { 'data-row': '' } : {}}
+        className={`code block min-w-[2.6rem] max-w-full break-all rounded border px-1.5 py-1 text-center text-[13px] ${v.uninit ? 'border-dashed border-line-strong text-ink-faint' : invalidPointer(v) ? 'border-error bg-error-soft text-error' : 'border-line-strong bg-sunken'}`} />
+      <span className="code max-w-full break-words text-center text-xs text-ink-muted">{v.name}</span>
+      <span data-extent data-testid="memory-cell-address" className="code text-xs text-ink-faint" title="Simulated cell address">{hex(v.addr)}</span>
+      <div data-extent className="max-w-[8rem] text-center"><PointerState v={v} /></div>
     </div>
   )
 }
@@ -86,19 +112,12 @@ function Cell({ v, delay = 0 }: { v: VarView; delay?: number }) {
             c.kind === 'arr' || c.kind === 'struct' ? (
               <div key={i} className="rounded border border-line p-1"><Cell v={c} /></div>
             ) : (
-              <div key={i} className="flex flex-col items-center">
-                <Box
-                  v={c}
-                  text={c.kind === 'ptr' ? (c.display === 'NULL' ? 'NULL' : c.uninit ? '?' : '•') : c.display}
-                  attrs={v.kind === 'arr' ? { 'data-row': '' } : {}}
-                  className={`code block min-w-[2.6rem] rounded border px-1.5 py-1 text-center text-[13px] ${c.uninit ? 'border-dashed border-line-strong text-ink-faint' : 'border-line-strong bg-sunken'}`}
-                />
-                <span className="code text-xs text-ink-faint">{c.name}</span>
-              </div>
+              <IndexedCell key={i} v={c} row={v.kind === 'arr'} />
             ),
           )}
         </div>
         <div data-extent className="code w-fit text-xs text-ink-faint">{hex(v.addr)}</div>
+        {v.kind === 'arr' && v.children!.length >= 32 && <div className="text-xs text-ink-muted">Trace displays up to the first 32 array elements.</div>}
       </div>
     )
   }
@@ -160,9 +179,11 @@ function Arrows({ root, dep }: { root: React.RefObject<HTMLDivElement | null>; d
     const calc = (newStep = false) => {
       const base = el.getBoundingClientRect()
       const width = el.clientWidth
+      // DOMRects are in screen pixels; the SVG uses local CSS pixels (including in the zoomed workspace).
+      const scale = el.offsetWidth > 0 && base.width > 0 ? base.width / el.offsetWidth : 1
       const box = (n: Element) => {
         const r = n.getBoundingClientRect()
-        return { l: r.left - base.left, t: r.top - base.top, r: r.right - base.left, b: r.bottom - base.top, cx: r.left + r.width / 2 - base.left, cy: r.top + r.height / 2 - base.top }
+        return { l: (r.left - base.left) / scale, t: (r.top - base.top) / scale, r: (r.right - base.left) / scale, b: (r.bottom - base.top) / scale, cx: (r.left + r.width / 2 - base.left) / scale, cy: (r.top + r.height / 2 - base.top) / scale }
       }
       /** The right edge of everything drawn in a card (values, cells, address lines). */
       const contentRight = (card: Element | null) => card ? Math.max(0, ...[...card.querySelectorAll('[data-addr]:not([data-agg]),[data-extent]')].map((n) => box(n).r)) : 0
@@ -271,6 +292,50 @@ export function useStepKeys(active: boolean, steps: number, setStep: (next: (n: 
   }, [active, steps, setStep])
 }
 
+/** A control-flow cue derived only from recorded frames, never from guesses about argument expressions.
+ *  Parameter cells below show the actual bound values and simulated addresses. */
+function FunctionTransition({ snap, prev }: { snap: Snapshot; prev?: Snapshot }) {
+  const active = snap.frames.at(-1)
+  const caller = snap.frames.at(-2)
+  const removed = prev?.frames.filter((f) => !snap.frames.some((g) => g.id === f.id)) ?? []
+  let event: string
+  let detail: ReactNode
+  if (snap.kind === 'error') {
+    event = 'Execution stopped'
+    detail = <>See the error at line {snap.line}.</>
+  } else if (snap.kind === 'end') {
+    event = 'Program finished'
+    detail = <>All active function frames have been released. The console shows the output recorded so far.</>
+  } else if (snap.kind === 'enter' && active) {
+    event = caller ? 'Function call' : 'Program entry'
+    const params = active.vars.filter((v) => v.isParam)
+    detail = <><span className="code font-medium">{caller ? caller.fn + '() → ' : ''}{active.fn}()</span>
+      {caller && <span> · new frame; {params.length ? 'parameters receive copies of the argument values' : 'no parameters'}</span>}</>
+  } else if (snap.kind === 'return' && active) {
+    event = 'Return'
+    detail = <><span className="code font-medium">{active.fn}(){caller ? ' → ' + caller.fn + '()' : ''}</span>
+      {active.retVal !== undefined ? <> · value <span className="code font-semibold text-accent" data-testid="function-return-value">{active.retVal}</span></> : <> · no explicit return value recorded</>}</>
+  } else if (removed.length && active) {
+    event = 'Control resumes'
+    detail = <><span className="code">{removed.map((f) => f.fn + '()').join(', ')}</span> left the stack; <span className="code font-medium">{active.fn}()</span> is now running.</>
+  } else if (active) {
+    event = 'Executing'
+    detail = <><span className="code font-medium">{active.fn}()</span> · line {snap.line}</>
+  } else {
+    event = 'No active frame'
+    detail = <>Line {snap.line}</>
+  }
+  return (
+    <div key={snap.step} data-testid="function-transition" className="cf-fade-in mb-3 min-w-0 rounded-md border border-line bg-sunken p-2.5 text-[13px]">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
+        <span className="font-semibold text-accent" data-testid="function-event">{event}</span>
+        <span className="text-xs text-ink-muted">Stack depth: {snap.frames.length}</span>
+      </div>
+      <div className="break-words">{detail}</div>
+    </div>
+  )
+}
+
 /** `prev`: the step before this one, so the view can animate what changed (values, frames that returned, freed blocks). */
 export function MemoryView({ snap, prev, heap = true, callMarks }: { snap: Snapshot; prev?: Snapshot; heap?: boolean; /** say which frame is new and what a waiting frame is calling */ callMarks?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
@@ -281,9 +346,10 @@ export function MemoryView({ snap, prev, heap = true, callMarks }: { snap: Snaps
   const wasAlive = new Set(prev?.heap.filter((h) => h.alive).map((h) => h.addr))
   return (
     <StepCtx.Provider value={{ step: snap.step, prev: prevVals }}>
+    {callMarks && <FunctionTransition snap={snap} prev={prev} />}
     <div ref={root} className="relative grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-5">
       <div>
-        <h3 className="mb-2 text-sm font-medium text-ink-muted">Call stack</h3>
+        <h3 className="mb-2 text-sm font-medium text-ink-muted">Call stack <span className="font-normal text-ink-faint">· simulated addresses</span></h3>
         <div className="space-y-2">
           {snap.globals.length > 0 && (
             <div data-card className="rounded-md border border-line p-2.5">
@@ -293,13 +359,28 @@ export function MemoryView({ snap, prev, heap = true, callMarks }: { snap: Snaps
           )}
           {snap.frames.map((f, i) => {
             const active = i === snap.frames.length - 1
+            const parent = snap.frames[i - 1]
+            const fresh = !!prev && !prev.frames.some((g) => g.id === f.id)
             return (
-              <div key={f.id} data-card className={`cf-frame-in rounded-md border bg-surface p-2.5 ${active ? 'border-line-strong shadow-[-3px_0_0_var(--accent)]' : 'border-line'}`} data-testid={active ? 'active-frame' : undefined}>
+              <div key={f.id} className="min-w-0">
+              {callMarks && parent && (
+                <div data-testid="frame-call-link" data-caller={parent.id} data-callee={f.id} className={`mb-2 flex min-w-0 items-center gap-2 px-2 text-xs text-ink-muted ${fresh ? 'cf-fade-in' : ''}`}>
+                  <svg viewBox="0 0 24 32" width="24" height="32" aria-hidden="true" className="shrink-0 text-accent">
+                    <path d="M4 1 V17 Q4 23 10 23 H21 M15 17 L21 23 L15 29" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  <span className="code min-w-0 break-words">{parent.fn}() calls {f.fn}()</span>
+                </div>
+              )}
+              <div data-card data-frame-id={f.id} className={`cf-frame-in rounded-md border bg-surface p-2.5 ${active ? 'border-line-strong shadow-[-3px_0_0_var(--accent)]' : 'border-line'}`} data-testid={active ? 'active-frame' : undefined}>
                 <div className="mb-2 flex items-baseline justify-between gap-2">
                   <span className="code text-[13px] font-medium">{f.fn}()</span>
                   <span className="text-xs text-ink-faint">{callMarks && prev && !prev.frames.some((g) => g.id === f.id) && <>new frame pushed · </>}{active ? 'running' : callMarks ? `calling ${snap.frames[i + 1].fn}()` : 'waiting'}{f.retVal !== undefined && <> · <span key={f.retVal} className="cf-pop font-medium text-accent">returns {f.retVal}</span></>}</span>
                 </div>
-                {f.vars.length === 0 ? <div className="text-sm italic text-ink-faint">no variables yet</div> : <div className="space-y-2">{f.vars.map((v, k) => <Cell key={v.addr + v.name} v={v} delay={v.isParam ? 120 + k * 140 : 0} />)}</div>}
+                {f.vars.length === 0 ? <div className="text-sm italic text-ink-faint">no variables yet</div> : <div className="space-y-2">
+                  {callMarks && f.vars.some((v) => v.isParam) && <div className="text-xs font-medium text-ink-muted">Bound parameters and local variables</div>}
+                  {f.vars.map((v, k) => <Cell key={v.addr + v.name} v={v} delay={v.isParam ? Math.min(120 + k * 100, 400) : 0} />)}
+                </div>}
+              </div>
               </div>
             )
           })}
@@ -312,26 +393,29 @@ export function MemoryView({ snap, prev, heap = true, callMarks }: { snap: Snaps
       </div>
       {heap && (
       <div>
-        <h3 className="mb-2 text-sm font-medium text-ink-muted">Heap (malloc)</h3>
+        <h3 className="mb-2 text-sm font-medium text-ink-muted">Heap (dynamic memory)</h3>
+        <div data-testid="heap-summary" className="mb-2 flex flex-wrap gap-x-3 gap-y-1 rounded-md border border-line bg-sunken p-2 text-xs text-ink-muted">
+          <span>Live blocks: <b>{snap.heap.filter((h) => h.alive).length}</b></span>
+          <span>Live bytes: <b>{snap.heap.reduce((n, h) => n + (h.alive ? h.size : 0), 0)}</b></span>
+          <span>Freed blocks shown: <b>{snap.heap.filter((h) => !h.alive).length}</b></span>
+        </div>
         {snap.heap.length === 0 ? (
           <div className="rounded-md border border-dashed border-line-strong p-3 text-sm text-ink-faint">No heap blocks</div>
         ) : (
           <div className="space-y-2">
             {snap.heap.map((h) => (
-              <div key={h.addr} data-card className={`cf-heap-in rounded-md border p-2.5 ${h.alive ? 'border-line-strong bg-surface' : `border-dashed border-line-strong text-ink-muted ${wasAlive.has(h.addr) ? 'cf-freed' : ''}`}`}>
-                <div className="mb-5 flex justify-between gap-2 text-[13px]"><span className="code font-medium">block {h.label}</span><span className="text-xs text-ink-faint">{h.size} B{h.alive ? '' : ' · freed'}</span></div>
+              <div key={h.addr} data-card data-heap-state={h.alive ? 'allocated' : 'freed'} className={`cf-heap-in rounded-md border p-2.5 ${h.alive ? 'border-line-strong bg-surface' : `border-dashed border-line-strong text-ink-muted ${wasAlive.has(h.addr) ? 'cf-freed' : ''}`}`}>
+                <div className="mb-5 flex flex-wrap justify-between gap-2 text-[13px]"><span className="code font-medium">block {h.label}</span><span className={`text-xs font-medium ${h.alive ? 'text-ok' : 'text-error'}`}>{h.size} B · {h.alive ? 'allocated' : 'freed'}</span></div>
                 <div className="flex flex-wrap gap-1">
                   {h.cells.map((c, i) => c.kind === 'struct' || c.kind === 'arr' ? (
                     // a struct (or array) element shows its members, so a pointer member (e.g. next) gets its own arrow
                     <div key={i} className="rounded border border-line p-1"><Cell v={c} /></div>
                   ) : (
-                    <div key={i} className="flex flex-col items-center">
-                      <Box v={c} text={c.kind === 'ptr' ? '•' : c.display} attrs={{ 'data-row': '' }} className={`code block min-w-[2.4rem] rounded border px-1 py-0.5 text-center text-[13px] ${c.uninit ? 'border-dashed border-line-strong text-ink-faint' : 'border-line-strong bg-sunken'}`} />
-                      <span className="code text-xs text-ink-faint">{c.name}</span>
-                    </div>
+                    <IndexedCell key={i} v={c} row />
                   ))}
                 </div>
                 <div data-extent className="code mt-0.5 w-fit text-xs text-ink-faint">{hex(h.addr)}{h.elemType ? ` · ${h.elemType}[]` : ''}</div>
+                {h.cells.length >= 24 && <div className="text-xs text-ink-muted">Trace displays up to the first 24 heap cells.</div>}
               </div>
             ))}
           </div>
@@ -346,8 +430,33 @@ export function MemoryView({ snap, prev, heap = true, callMarks }: { snap: Snaps
 
 /** Console output; what this step printed flashes as it appears. */
 function ConsoleText({ out, before, step }: { out: string; before: string; step: number }) {
-  if (!before || !out.startsWith(before) || out === before) return <>{out}</>
+  if (!out.startsWith(before) || out === before) return <>{out}</>
   return <>{before}<span key={step} className="cf-out-new">{out.slice(before.length)}</span></>
+}
+
+/** Shared output panel: only the selected snapshot's output is visible, even when seeking backward. */
+export function SnapshotConsole({ snap, prev, testId, headingLevel = 3 }: { snap?: Snapshot; prev?: Snapshot; testId: string; headingLevel?: 3 | 4 }) {
+  const Heading = headingLevel === 4 ? 'h4' : 'h3'
+  return (
+    <div data-testid="execution-console-panel" className="min-w-0 rounded-md border border-line bg-surface">
+      <div className="flex flex-wrap items-center justify-between gap-1 border-b border-line px-3 py-2">
+        <Heading className="text-[13px] font-semibold">Console output</Heading>
+        <span className="text-xs text-ink-muted">Current step only</span>
+      </div>
+      <pre data-testid={testId} className="code scroll-thin max-h-32 min-h-12 overflow-auto whitespace-pre-wrap break-words rounded-b-md bg-sunken p-3 text-[13px]">{snap?.out ? <ConsoleText out={snap.out} before={prev?.out ?? ''} step={snap.step} /> : <span className="text-ink-muted">(nothing printed yet)</span>}</pre>
+    </div>
+  )
+}
+
+/** Same toolbar and reading order in overviews, laboratories and activity workspaces. */
+export function ExecutionToolbar({ controls, slider, testId }: { controls: ReactNode; slider: ReactNode; testId: string }) {
+  return (
+    <div data-testid={testId} role="group" aria-label="Execution playback controls" className="min-w-0 space-y-2 rounded-md border border-line bg-surface p-2.5">
+      {controls}
+      {slider}
+      <p className="text-xs text-ink-muted">Use the left and right arrow keys or drag the slider to inspect a step.</p>
+    </div>
+  )
 }
 
 function IconButton({ label, icon, onClick, disabled }: { label: string; icon: IconName; onClick: () => void; disabled?: boolean }) {
@@ -363,7 +472,7 @@ function IconButton({ label, icon, onClick, disabled }: { label: string; icon: I
  *  steps viewed and playback are counted (defaults to the activity; laboratories pass their own, D29). `narration`: the
  *  voice-over reads the detailed explanation (Easy, laboratories) or the short one (Medium, D8); the written explanation
  *  on screen is always the detailed one. */
-export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render, activityId, statsKey, narration = 'detailed', callMarks, voiceAndSpeed = true }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode; activityId?: string; statsKey?: string; narration?: 'detailed' | 'short'; callMarks?: boolean; /** false: no Voice button, speed or voice rate, and nothing is spoken (playback at the default speed) */ voiceAndSpeed?: boolean }) {
+export function Visualizer({ snaps, step, setStep, truncated, voiceAllowed = true, flow = false, heap = true, compact = false, render, activityId, statsKey, narration = 'detailed', callMarks, voiceAndSpeed = true, silentStepMs }: { snaps: Snapshot[]; step: number; setStep: (n: number) => void; truncated?: boolean; voiceAllowed?: boolean; flow?: boolean; heap?: boolean; compact?: boolean; render?: (p: { controls: ReactNode; slider: ReactNode; narration: ReactNode; memory: ReactNode }) => ReactNode; activityId?: string; statsKey?: string; narration?: 'detailed' | 'short'; callMarks?: boolean; /** false: no Voice button, speed or voice rate, and nothing is spoken (playback at the default speed) */ voiceAndSpeed?: boolean; /** Optional fixed silent playback interval; defaults to the explanation reading time. */ silentStepMs?: number }) {
   const stats = statsKey ?? activityId
   const [playing, setPlaying] = useState(false)
   const [playbackEpoch, setPlaybackEpoch] = useState(0)
@@ -491,13 +600,14 @@ useEffect(() => {
 ])
 
   /** Without voice: what is left of the current step's reading time when Pause was pressed. */
-  const clock = useRef<{ step: number; left: number } | null>(null)
+  const clock = useRef<{ snaps: Snapshot[]; step: number; epoch: number; delay: number; left: number } | null>(null)
   // moving on: after the explanation (and a short pause), or after the reading time without voice
   useEffect(() => {
-    if (!playing) return
+    if (!playing || cur < 0) return
     const atEnd = cur >= last
     const moveOn = () => (atEnd ? setPlaying(false) : setStep(cur + 1))
     if (voice) {
+  clock.current = null
   // Advance only after confirmed narration completion.
   if (spokenStep === cur) {
     const t = setTimeout(moveOn, 400 / speed)
@@ -538,15 +648,26 @@ useEffect(() => {
 
   return () => clearInterval(watchdog)
 }
-    // without voice the student reads the written (detailed) explanation, so its reading time decides
-    const left = clock.current?.step === cur ? clock.current.left : readingMs(writtenText) / speed
+    // Overview samples use a short, fixed silent interval; other modes retain the reading time.
+    const delay = (silentStepMs ?? readingMs(writtenText)) / speed
+    const saved = clock.current
+    const left = saved && saved.snaps === snaps && saved.step === cur &&
+      saved.epoch === playbackEpoch && saved.delay === delay ? saved.left : delay
     const started = performance.now()
-    const t = setTimeout(() => { clock.current = null; moveOn() }, left)
-    return () => { clearTimeout(t); clock.current = { step: cur, left: Math.max(0, left - (performance.now() - started)) } }
+    let finished = false
+    const t = setTimeout(() => {
+      finished = true
+      clock.current = null
+      moveOn()
+    }, left)
+    return () => {
+      clearTimeout(t)
+      if (!finished) clock.current = { snaps, step: cur, epoch: playbackEpoch, delay, left: Math.max(0, left - (performance.now() - started)) }
+    }
   }, [
   playing, cur, last, speed, voice, spokenStep,
   narrationText, writtenText, rate, setStep,
-  stats, playbackEpoch
+  stats, playbackEpoch, silentStepMs, snaps
 ])
   /** Play from the start: forget what was read, then read step 1. */
   const replay = () => {
@@ -613,8 +734,8 @@ useEffect(() => {
         <Popover.Trigger asChild><button className="btn btn-outline btn-sm">More</button></Popover.Trigger>
         <Popover.Portal>
           <Popover.Content align="end" sideOffset={6} className="z-[60] w-64 space-y-3 rounded-md border border-line-strong bg-surface p-3 text-sm text-ink shadow-[var(--shadow-overlay)]">
-            <div className="flex items-center justify-between gap-3"><span>Speed</span>{speedSel}</div>
-            <div className="flex items-center justify-between gap-3"><span>Voiceover</span>{voiceBtn}</div>
+            {voiceAndSpeed && <div className="flex items-center justify-between gap-3"><span>Speed</span>{speedSel}</div>}
+            {voiceAndSpeed && <div className="flex items-center justify-between gap-3"><span>Voiceover</span>{voiceBtn}</div>}
             {rateSel && <div className="flex items-center justify-between gap-3"><span>Voice rate</span>{rateSel}</div>}
             <div className="flex items-center justify-between gap-3"><span>Jump</span><span className="flex gap-1.5"><IconButton label="First step" icon="first" onClick={() => setStep(0)} /><IconButton label="Last step" icon="last" onClick={() => setStep(snaps.length - 1)} /></span></div>
             <Popover.Arrow style={{ fill: 'var(--surface)' }} />
@@ -637,7 +758,7 @@ useEffect(() => {
     </div>
   )
   const sliderEl = (
-    <input type="range" min={0} max={snaps.length - 1} value={step} onChange={(e) => setStep(+e.target.value)} aria-label="Execution step" className="w-full accent-[var(--accent)]" />
+    <input type="range" min={0} max={snaps.length - 1} value={step} onChange={(e) => setStep(+e.target.value)} aria-label="Execution step" aria-valuetext={`Step ${cur + 1} of ${snaps.length}, line ${snap.line}`} className="w-full accent-[var(--accent)]" />
   )
   const narrText = `Line ${snap.line} · in ${snap.fn}(): ${snap.explain?.what ?? (snap.narration.length ? snap.narration.join(' ') : `Executed line ${snap.line}.`)}`
   /** The four parts of the step explanation, as labelled rows (scrolls inside when long, so the memory view stays in sight). */
@@ -670,8 +791,8 @@ useEffect(() => {
   const memoryEl = (
     <>
       {truncated && <div className="text-sm text-warn">Only the first {snaps.length} steps are recorded for display.</div>}
-      {voiceNote && <p role="status" data-testid="voice-note" className="text-sm text-ink-muted">{voiceNote}</p>}
-      {voiceFailed && <div role="status" data-testid="voice-failed" className="text-sm text-warn">The voice-over stopped because the browser could not read this step aloud. The explanation is on screen; press Play to try again.</div>}
+      {voice && voiceNote && <p role="status" data-testid="voice-note" className="text-sm text-ink-muted">{voiceNote}</p>}
+      {voice && voiceFailed && <div role="status" data-testid="voice-failed" className="text-sm text-warn">The voice-over stopped because the browser could not read this step aloud. The explanation is on screen; press Play to try again.</div>}
       <div className={flow || callMarks ? '' : 'scroll-thin min-h-[15rem] flex-1 overflow-auto pr-1'}><MemoryView snap={snap} prev={step > 0 ? snaps[Math.min(step, snaps.length - 1) - 1] : undefined} heap={heap} callMarks={callMarks} /></div>
       {!callMarks && <div>
         <div className="mb-1 text-sm font-medium text-ink-muted">Console output</div>

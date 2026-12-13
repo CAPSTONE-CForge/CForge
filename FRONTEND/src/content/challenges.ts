@@ -48,7 +48,7 @@ int nextTicket(int code) {
     regular++;
     return regular;
 }`, tests: ['printf("%d\\n", nextTicket(120));\nprintf("%d\\n", nextTicket(905));\nprintf("%d\\n", nextTicket(300));', 'nextTicket(950);\nnextTicket(951);\nprintf("%d %d\\n", nextTicket(952), nextTicket(10));', 'printf("%d\\n", nextTicket(1));'], checks: [{ ...must('\\bstatic\\b', 'Each queue’s count must outlive the call: keep it in a static local variable.', 'M_SCOPE'), skills: ['1.5.lifetime'] }, { ...must('isVip\\s*\\(\\s*code\\s*\\)', 'Reuse the given isVip() helper.', 'M_REUSE_HELPER'), skills: ['1.3.reuse-helpers'] }] } },
-  { transfer: 'far', spec: { d: 'h', t: 'Longest Rising Streak', s: 'A fitness tracker receives one daily step count at a time and reports the longest run of rising days seen so far.', task: 'Write observe(value): it returns the length of the longest run of strictly rising values received so far (a single value is a run of 1). Use the given maxOf() helper. Whatever must be remembered between calls must survive them.', ...skills('1.5.lifetime', '1.5.init-before-use', '1.3.reuse-helpers'), ref: `
+  { transfer: 'far', spec: { d: 'h', t: 'Longest Rising Streak', s: 'A fitness tracker receives one daily step count at a time and reports the longest rising run so far.', task: 'Write observe(value): return the length of the longest strictly rising run so far (one value is a run of 1). Use maxOf() and remember values between calls.', ...skills('1.5.lifetime', '1.5.init-before-use', '1.3.reuse-helpers'), ref: `
 // @given
 int maxOf(int a, int b) {
     if (a > b) {
@@ -72,16 +72,13 @@ int observe(int value) {
 ]
 
 const IC2: C[] = [
-  { transfer: 'near', spec: { d: 'h', t: 'Nearest to the Target', s: 'A dart scorer picks whichever of two throws landed nearer the bullseye and then adjusts that score directly.', task: 'Write nearest(a, b, target): it receives the addresses of two ints and returns the address of the one whose value is closer to target (the first on a tie), so that the caller can change that variable through the returned pointer.', ...skills('3.1.deref-write', '3.1.address-of', '1.4.return-not-print'), ref: `
-int distance(int x, int target) {
-    if (x > target) {
-        return x - target;
-    }
-    return target - x;
-}
-
+  { transfer: 'near', spec: { d: 'h', t: 'Nearest to the Target', s: 'A dart scorer picks whichever of two throws landed nearer the bullseye and then adjusts that score directly.', task: 'Write nearest(a, b, target): it receives the addresses of two ints and returns the address of the one whose value is closer to target (the first on a tie).', ...skills('3.1.deref-write', '3.1.address-of', '1.4.return-not-print'), ref: `
 int *nearest(int *a, int *b, int target) {
-    if (distance(*b, target) < distance(*a, target)) return b;
+    int da = *a - target;
+    int db = *b - target;
+    if (da < 0) da = -da;
+    if (db < 0) db = -db;
+    if (db < da) return b;
     return a;
 }`, tests: ['int x = 3, y = 8;\n*nearest(&x, &y, 7) = 0;\nprintf("%d %d\\n", x, y);', 'int x = 5, y = 9;\n*nearest(&x, &y, 7) = -1;\nprintf("%d %d\\n", x, y);', 'int x = -4, y = 20;\nint *p = nearest(&x, &y, 0);\n*p = *p * 10;\nprintf("%d %d\\n", x, y);'], checks: [{ ...not('printf', 'Return the address; do not print inside nearest().', 'M_PRINT_NOT_RETURN'), skills: ['1.4.return-not-print'] }] } },
   { transfer: 'near', heap: true, spec: { d: 'h', t: 'Countdown Buffer', s: 'A launch screen asks for a countdown of any length, built on the heap so it can outlive the function.', task: 'Write countdown(n): it allocates exactly n ints on the heap, fills them with n, n-1, …, 1 and returns the block. The caller frees it.', ...skills('3.3.alloc-size', '3.1.deref-write', '1.4.store-return'), ref: `
@@ -89,7 +86,7 @@ int *countdown(int n) {
     int *a = malloc(n * sizeof(int));
     for (int i = 0; i < n; i++) a[i] = n - i;
     return a;
-}`, tests: ['int *c = countdown(3);\nprintf("%d %d %d\\n", c[0], c[1], c[2]);\nfree(c);', 'int *c = countdown(1);\nprintf("%d\\n", c[0]);\nfree(c);', 'int *c = countdown(5);\nint s = 0;\nfor (int i = 0; i < 5; i++) s += c[i];\nprintf("%d %d\\n", s, c[4]);\nfree(c);'], checks: [{ ...must('malloc\\s*\\([^;]*sizeof\\s*\\(\\s*int\\s*\\)', 'Ask malloc for n * sizeof(int) bytes.', 'M_SIZEOF_MALLOC'), skills: ['3.3.alloc-size'] }] } },
+}`, tests: ['int *c = countdown(3);\nprintf("%d %d %d\\n", c[0], c[1], c[2]);\nfree(c);', 'int *c = countdown(1);\nprintf("%d\\n", c[0]);\nfree(c);', 'int *c = countdown(5);\nint s = 0;\nfor (int i = 0; i < 5; i++) s += c[i];\nprintf("%d %d\\n", s, c[4]);\nfree(c);'], checks: [{ ...must('malloc\\s*\\([^;]*sizeof\\s*\\(\\s*int\\s*\\)', 'Ask malloc for enough bytes for n ints.', 'M_SIZEOF_MALLOC'), skills: ['3.3.alloc-size'] }] } },
   { transfer: 'far', heap: true, spec: { d: 'h', t: 'Banner of Stars', s: 'A text-art tool builds a banner of one repeated character whose length is only known at run time.', task: 'Write banner(c, n): it returns a heap string made of n copies of c (and nothing else), ready to print with %s. The caller frees it.', ...skills('3.3.alloc-size', '3.1.deref-write', '1.4.store-return'), ref: `
 char *banner(char c, int n) {
     char *s = malloc(n + 1);
@@ -108,13 +105,13 @@ int nudge(int *temp, int delta, int lo, int hi) {
     if (next > hi) next = hi;
     *temp = next;
     return next - before;
-}`, tests: ['int t = 20;\nint moved = nudge(&t, 3, 16, 28);\nprintf("%d %d\\n", t, moved);', 'int t = 27;\nint moved = nudge(&t, 5, 16, 28);\nprintf("%d %d\\n", t, moved);', 'int t = 16;\nprintf("%d ", nudge(&t, -4, 16, 28));\nprintf("%d\\n", t);'], checks: [{ ...must('\\*\\s*temp\\s*=', 'Change the caller’s temperature through the pointer: *temp = …', 'M_DEREF_MISSING'), skills: ['2.2.write-through-param'] }] } },
+}`, tests: ['int t = 20;\nint moved = nudge(&t, 3, 16, 28);\nprintf("%d %d\\n", t, moved);', 'int t = 27;\nint moved = nudge(&t, 5, 16, 28);\nprintf("%d %d\\n", t, moved);', 'int t = 16;\nprintf("%d ", nudge(&t, -4, 16, 28));\nprintf("%d\\n", t);'], checks: [{ ...must('\\*\\s*temp\\s*=', 'Change the caller’s temperature through the pointer.', 'M_DEREF_MISSING'), skills: ['2.2.write-through-param'] }] } },
   { transfer: 'near', spec: { d: 'h', t: 'Split the Bill', s: 'A restaurant app splits a bill evenly and reports the pesos that cannot be shared.', task: 'Write split(total, people, share): it stores each person’s whole share in the caller’s variable and returns the remainder.', ...skills('2.2.write-through-param', '2.2.pointer-and-return', '2.1.value-or-address'), ref: `
 int split(int total, int people, int *share) {
     *share = total / people;
     return total % people;
 }`, tests: ['int each;\nint left = split(100, 3, &each);\nprintf("%d %d\\n", each, left);', 'int each = -1;\nprintf("%d ", split(9, 9, &each));\nprintf("%d\\n", each);', 'int each;\nint left = split(7, 10, &each);\nprintf("%d %d\\n", each, left);'], checks: [{ ...must('\\*\\s*share\\s*=', 'Store the share in the caller’s variable through the pointer.', 'M_DEREF_MISSING'), skills: ['2.2.write-through-param'] }] } },
-  { transfer: 'far', spec: { d: 'h', t: 'Stopwatch Laps', s: 'A running app records laps: each lap is the time since the previous lap mark, and the mark then moves to now.', task: 'Write lap(mark, now): it returns the time since the caller’s lap mark and moves the mark to now.', ...skills('2.2.write-through-param', '2.2.pointer-and-return', '1.4.store-return'), ref: `
+  { transfer: 'far', spec: { d: 'h', t: 'Stopwatch Laps', s: 'A running app records laps: a lap is the time since the last mark, which then moves to now.', task: 'Write lap(mark, now): it returns the time since the caller’s lap mark and moves the mark to now.', ...skills('2.2.write-through-param', '2.2.pointer-and-return', '1.4.store-return'), ref: `
 int lap(int *mark, int now) {
     int elapsed = now - *mark;
     *mark = now;
@@ -139,7 +136,7 @@ int clampAll(int *a, int n, int lo, int hi) {
     }
     return changed;
 }`, tests: ['int r[5] = {-3, 10, 50, 120, 99};\nint c = clampAll(r, 5, 0, 100);\nprintf("%d: %d %d %d %d %d\\n", c, r[0], r[1], r[2], r[3], r[4]);', 'int r[2] = {4, 5};\nprintf("%d\\n", clampAll(r, 2, 0, 9));', 'int r[3] = {7, 7, 7};\nint c = clampAll(r, 3, 8, 9);\nprintf("%d %d\\n", c, r[2]);'], checks: [{ ...not('\\bmalloc\\b', 'Clamp in place: change the caller’s array, no new array.', 'M_ARRAY_PARAM'), skills: ['2.4.array-is-pointer'] }] } },
-  { transfer: 'far', spec: { d: 'h', t: 'Close the Gaps', s: 'A seating chart marks empty seats with 0; the usher moves everyone forward without changing their order.', task: 'Write closeGaps(a, n): it moves the non-zero values of the caller’s array to the front in their original order, fills the rest with 0, and returns how many non-zero values there are.', ...skills('2.4.array-is-pointer', '3.2.bounds', '2.4.pass-size'), ref: `
+  { transfer: 'far', spec: { d: 'h', t: 'Close the Gaps', s: 'A seating chart marks empty seats with 0; the usher moves everyone forward without changing their order.', task: 'Write closeGaps(a, n): move the non-zero values to the front in their original order, fill the rest with 0, and return how many non-zero values there are.', ...skills('2.4.array-is-pointer', '3.2.bounds', '2.4.pass-size'), ref: `
 int closeGaps(int *a, int n) {
     int k = 0;
     for (int i = 0; i < n; i++) if (a[i] != 0) a[k++] = a[i];
@@ -155,7 +152,7 @@ const ITEM = `typedef struct {
 
 `
 const IC5: C[] = [
-  { transfer: 'near', heap: true, spec: { d: 'h', t: 'Stock Room Setup', s: 'A shop opens a stock room with n products numbered 1..n, all at quantity 0, then receives deliveries.', task: 'Write makeStock(n) (a heap array of n Items with ids 1..n and qty 0), restock(items, n, id, amount) (adds amount to the item with that id; nothing if there is none) and totalQty(items, n) (a read-only report of all quantities). Recommended, not checked: take read-only data as const Item * and pass records by pointer.', ...skills('3.3.alloc-size', '2.4.pass-size', '1.4.store-return'), ref: `
+  { transfer: 'near', heap: true, spec: { d: 'h', t: 'Stock Room Setup', s: 'A shop opens a stock room with n products numbered 1..n, all at quantity 0, then receives deliveries.', task: 'Write makeStock(n): a heap array with ids 1..n and qty 0; restock(items, n, id, amount): add amount to that id, if it exists; totalQty(items, n): the sum of all quantities.', ...skills('3.3.alloc-size', '2.4.pass-size', '1.4.store-return'), ref: `
 ${ITEM}Item *makeStock(int n) {
     Item *s = malloc(n * sizeof(Item));
     for (int i = 0; i < n; i++) {
@@ -173,8 +170,8 @@ int totalQty(const Item *items, int n) {
     int t = 0;
     for (int i = 0; i < n; i++) t += items[i].qty;
     return t;
-}`, tests: ['Item *s = makeStock(3);\nrestock(s, 3, 2, 5);\nrestock(s, 3, 3, 1);\nprintf("%d %d %d\\n", s[1].qty, s[2].qty, totalQty(s, 3));\nfree(s);', 'Item *s = makeStock(2);\nrestock(s, 2, 9, 4);\nprintf("%d %d\\n", totalQty(s, 2), s[1].id);\nfree(s);', 'Item *s = makeStock(4);\nfor (int i = 1; i <= 4; i++) restock(s, 4, i, i);\nprintf("%d\\n", totalQty(s, 4));\nfree(s);'], checks: [{ ...must('malloc\\s*\\([^;]*sizeof\\s*\\(\\s*Item\\s*\\)', 'Ask malloc for n * sizeof(Item) bytes.', 'M_SIZEOF_MALLOC'), skills: ['3.3.alloc-size'] }] } },
-  { transfer: 'near', heap: true, spec: { d: 'h', t: 'Low-Stock Report', s: 'The manager wants the ids of every product that is running low, in a list sized to fit.', task: 'Write lowStock(items, n, limit, count): it returns a heap array with the ids of the items whose qty is below limit (in order) and stores how many there are in the caller’s count. The items are only read. The caller frees the result. Recommended, not checked: take read-only data as const Item * and pass records by pointer.', ...skills('3.3.alloc-size', '2.2.write-through-param', '2.4.pass-size'), ref: `
+}`, tests: ['Item *s = makeStock(3);\nrestock(s, 3, 2, 5);\nrestock(s, 3, 3, 1);\nprintf("%d %d %d\\n", s[1].qty, s[2].qty, totalQty(s, 3));\nfree(s);', 'Item *s = makeStock(2);\nrestock(s, 2, 9, 4);\nprintf("%d %d\\n", totalQty(s, 2), s[1].id);\nfree(s);', 'Item *s = makeStock(4);\nfor (int i = 1; i <= 4; i++) restock(s, 4, i, i);\nprintf("%d\\n", totalQty(s, 4));\nfree(s);'], checks: [{ ...must('malloc\\s*\\([^;]*sizeof\\s*\\(\\s*Item\\s*\\)', 'Ask malloc for enough bytes for n Items.', 'M_SIZEOF_MALLOC'), skills: ['3.3.alloc-size'] }] } },
+  { transfer: 'near', heap: true, spec: { d: 'h', t: 'Low-Stock Report', s: 'The manager wants the ids of every product that is running low, in a list sized to fit.', task: 'Write lowStock(items, n, limit, count): return a heap array of the ids with qty below limit, in order, and store how many in the caller’s count. The caller frees it.', ...skills('3.3.alloc-size', '2.2.write-through-param', '2.4.pass-size'), ref: `
 ${ITEM}int *lowStock(const Item *items, int n, int limit, int *count) {
     int k = 0;
     for (int i = 0; i < n; i++) if (items[i].qty < limit) k++;
@@ -186,7 +183,7 @@ ${ITEM}int *lowStock(const Item *items, int n, int limit, int *count) {
     *count = k;
     return ids;
 }`, tests: ['Item s[4] = {{1, 9}, {2, 1}, {3, 0}, {4, 12}};\nint c;\nint *low = lowStock(s, 4, 5, &c);\nprintf("%d: %d %d\\n", c, low[0], low[1]);\nfree(low);', 'Item s[2] = {{7, 50}, {8, 60}};\nint c = -1;\nint *low = lowStock(s, 2, 10, &c);\nprintf("%d\\n", c);\nfree(low);', 'Item s[3] = {{4, 2}, {5, 2}, {6, 2}};\nint c;\nint *low = lowStock(s, 3, 3, &c);\nprintf("%d %d\\n", c, low[2]);\nfree(low);'], checks: [{ ...must('\\*\\s*count\\s*=', 'Store how many ids there are in the caller’s count.', 'M_DEREF_MISSING'), skills: ['2.2.write-through-param'] }] } },
-  { transfer: 'far', heap: true, spec: { d: 'h', t: 'Growing Catalogue', s: 'A market stall adds new products during the day, so its catalogue array has to grow one record at a time.', task: 'Write addItem(items, n, id, qty): it grows the caller’s heap array by one Item (realloc), stores the new item at the end, increases the caller’s count n, and returns the (possibly moved) array. Write countAtLeast(items, n, qty) as a read-only report of how many items have at least that quantity. Recommended, not checked: take read-only data as const Item * and pass records by pointer.', ...skills('3.3.alloc-size', '2.2.write-through-param', '1.4.store-return'), ref: `
+  { transfer: 'far', heap: true, spec: { d: 'h', t: 'Growing Catalogue', s: 'A market stall adds new products during the day, so its catalogue array must grow one record at a time.', task: 'Write addItem(items, n, id, qty): add one item at the end with realloc, update the caller’s count, return the array. Write countAtLeast(items, n, qty): how many have at least qty.', ...skills('3.3.alloc-size', '2.2.write-through-param', '1.4.store-return'), ref: `
 ${ITEM}Item *addItem(Item *items, int *n, int id, int qty) {
     Item *grown = realloc(items, (*n + 1) * sizeof(Item));
     grown[*n].id = id;

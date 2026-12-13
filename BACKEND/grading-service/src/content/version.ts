@@ -14,4 +14,7 @@
 // 2026.12.5 (basic C only): ternaries rewritten as if/else and casts removed in activity, challenge and laboratory code;
 // some test mains changed to match, and 3.4-H1's second test starts from a real address instead of (int *)1. Expected
 // outputs, criteria, tags and the release id are unchanged.
-export const CONTENT_VERSION = '2026.12.5'
+// 2026.12.6 (shorter wording): scenarios of at most 20 words and tasks of at most 30; sample outputs no longer repeated in
+// the task; a competency and six criterion messages no longer spell out the answer. IC-2a's reference has no helper, so
+// the helper is no longer listed as a required signature. Tests, criteria, levels, tags and the release id are unchanged.
+export const CONTENT_VERSION = '2026.12.6'

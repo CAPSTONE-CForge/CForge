@@ -119,11 +119,12 @@ function Crumbs({ parts }: { parts: string[] }) {
   else trail.push({ label: CRUMB_LABEL[kind] ?? kind })
   return (
     <nav aria-label="Breadcrumb" className="mb-4 text-sm text-ink-muted">
-      <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      {/* links are 44px tall; -my-3 keeps the trail's line height */}
+      <ol className="-my-3 flex flex-wrap items-center gap-x-2">
         {trail.map((t, i) => (
           <li key={i} className="flex items-center gap-2">
             {i > 0 && <span aria-hidden className="text-ink-faint">/</span>}
-            {t.to ? <Link to={t.to} className="hover:text-ink hover:underline">{t.label}</Link> : <span aria-current="page" className="text-ink">{t.label}</span>}
+            {t.to ? <Link to={t.to} className="inline-flex min-h-11 items-center hover:text-ink hover:underline">{t.label}</Link> : <span aria-current="page" className="text-ink">{t.label}</span>}
           </li>
         ))}
       </ol>
@@ -221,9 +222,11 @@ function Shell() {
   }
   const isActive = (to: string) => (to === '/' ? path === '/' || path === '' : path.startsWith(to))
 
-  const sidebar = (wideNav: boolean) => (
-    <nav className="flex h-full flex-col gap-1 p-3" aria-label="Main navigation">
-      <Link to="/" className={`mb-3 flex items-center gap-2 ${wideNav ? 'px-2' : 'justify-center'}`}>
+  // `actions`: the theme toggle and account menu, in the desktop sidebar except on the activity page (its header card has them)
+  const sidebar = (wideNav: boolean, actions = false) => (
+    // the icon rail uses 8px side padding, so its 64px leaves 47px wide targets
+    <nav className={`flex h-full flex-col gap-1 ${wideNav ? 'p-3' : 'px-2 py-3'}`} aria-label="Main navigation">
+      <Link to="/" className={`mb-3 flex min-h-11 items-center gap-2 ${wideNav ? 'px-2' : 'justify-center'}`}>
         <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" aria-hidden width={32} height={32} className="h-8 w-8 max-w-none shrink-0 object-contain" />
         {wideNav ? <span className="leading-tight"><span className="block text-base font-semibold">CForge</span><span className="block text-xs text-ink-muted">Adaptive C skill development</span></span> : <span className="sr-only">CForge home</span>}
       </Link>
@@ -245,6 +248,7 @@ function Shell() {
         </div>
       ))}
       <div className="mt-auto space-y-2">
+        {actions && <div className={`flex gap-1 border-t border-line pt-2 ${wideNav ? 'items-center' : 'flex-col items-center'}`}><HeaderActions sidebar rail={!wideNav} /></div>}
         <Tip label="Expand sidebar" side="right" off={open}>
           <button className="btn btn-ghost btn-sm hidden w-full lg:flex" onClick={toggleSidebar} aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'} aria-expanded={open}>
             <Icon name={open ? 'collapse' : 'expand'} />{open && <span>Collapse</span>}
@@ -259,7 +263,7 @@ function Shell() {
       {/* full-height sidebar background, so it also fills a full-page capture */}
       <div aria-hidden className={`absolute inset-y-0 left-0 hidden border-r border-line bg-surface lg:block ${open ? 'w-60' : 'w-16'}`} />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:p-2">Skip to content</a>
-      <aside className={`fixed inset-y-0 left-0 z-30 hidden border-r border-line bg-surface lg:block ${open ? 'w-60' : 'w-16'}`}>{sidebar(open)}</aside>
+      <aside className={`fixed inset-y-0 left-0 z-30 hidden border-r border-line bg-surface lg:block ${open ? 'w-60' : 'w-16'}`}>{sidebar(open, !wide)}</aside>
       <Dialog.Root open={mobileNav} onOpenChange={setMobileNav}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-[rgba(15,20,32,0.5)] lg:hidden" />
@@ -271,8 +275,8 @@ function Shell() {
       </Dialog.Root>
       {/* activity pages fill the window on desktop: whatever sits above <main> takes its height and the page takes the rest */}
       <div className={`${open ? 'lg:pl-60' : 'lg:pl-16'} ${fill ? 'lg:flex lg:h-dvh lg:flex-col' : ''}`}>
-        {/* the activity page has its own header card: here only the phone menu button and a reinforcement notice remain */}
-        <header className={`sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-surface px-4 py-2 ${wide && !rem ? 'lg:hidden' : ''}`}>
+        {/* phones: the menu button and the theme and account controls; desktop (where the sidebar has them): only a reinforcement notice */}
+        <header className={`sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-surface px-4 py-2 ${!rem ? 'lg:hidden' : ''}`}>
           <button className="btn btn-ghost btn-sm w-10 px-0 lg:hidden" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Icon name="menu" size={20} /></button>
           {rem ? (
             <div className="cf-notice flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1" data-tone="warn" role="status" data-testid="remediation-banner">
@@ -284,12 +288,8 @@ function Shell() {
               </span>
               <button className="btn btn-outline btn-sm shrink-0" onClick={() => navigate(rec.route)}>{rec.action}</button>
             </div>
-          ) : (
-            <div className="flex min-w-0 flex-1 items-center gap-2 text-xs text-ink-muted">
-              {!wide && <span className="truncate">Connected to the CForge server</span>}
-            </div>
-          )}
-          {!wide && <HeaderActions />}
+          ) : <div className="flex-1" />}
+          {!wide && <span className="inline-flex items-center gap-2 lg:hidden"><HeaderActions /></span>}
         </header>
         <ConnectionBar />
         <ConfirmHost />

@@ -85,7 +85,7 @@ export function ForgotPasswordPage() {
   const other = () => { forgetPendingReset(); setPending(null); setEmail(''); setTouched(false); setErr(''); setNote(''); setExpired(false); setLeft(0) }
   if (pending) return (
     <AuthFrame>
-      <Card icon="mail" title="Check your email">
+      <Card title="Check your email">
         <p className="text-[15px] text-ink-muted" role="status">
           If an account uses <b className="font-medium text-ink" data-testid="reset-email">{pending.email}</b>, we sent it a link to choose a new password. Open the newest email; each link works once.
           {pending.requestId && !expired && ' You can open it on this device or another one, such as your phone: this page continues by itself once your password is changed.'}
@@ -107,7 +107,7 @@ export function ForgotPasswordPage() {
   )
   return (
     <AuthFrame>
-      <Card icon="mail" title="Reset your password">
+      <Card title="Reset your password">
         <p className="text-[15px] text-ink-muted">Enter the email you use for CForge. We will send you a link to choose a new password.</p>
         <form onSubmit={submit} noValidate className="space-y-4">
           <label className="block"><span className="label">Email</span>
@@ -187,7 +187,7 @@ export function ResetPasswordPage({ token }: { token: string }) {
   }
   return (
     <AuthFrame>
-      <Card icon="mail" title="Choose a new password">
+      <Card title="Choose a new password">
         <form onSubmit={submit} noValidate className="space-y-4">
           <PasswordField id="reset-pw" label="New password" value={pw} onChange={(v) => { setPw(v); setErr('') }} onBlur={() => setTouched((t) => ({ ...t, pw: true }))} error={touched.pw ? problems.pw : ''} show={show} autoComplete="new-password" autoFocus />
           <PasswordField id="reset-confirm" label="Confirm new password" value={confirm} onChange={(v) => { setConfirm(v); setErr('') }} onBlur={() => setTouched((t) => ({ ...t, confirm: true }))} error={touched.confirm ? problems.confirm : ''} show={show} autoComplete="new-password" />
@@ -215,14 +215,14 @@ export function NameEditor({ name }: { name: string }) {
     try { await updateName(value.trim()); setEditing(false); toast.success('Name saved') } catch (x) { setErr(message(x)) } finally { setBusy(false) }
   }
   if (!editing) {
-    return <span className="flex flex-wrap items-center gap-x-3 gap-y-1">{name}<button className="text-sm font-medium text-accent hover:underline" onClick={() => { setValue(name); setErr(''); setEditing(true) }}>Edit name</button></span>
+    return <span className="flex flex-wrap items-center gap-x-3 gap-y-1">{name}<button className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline" onClick={() => { setValue(name); setErr(''); setEditing(true) }}>Edit name</button></span>
   }
   return (
     <form onSubmit={save} noValidate className="flex flex-wrap items-start gap-2" onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false) }}>
       <label htmlFor="profile-name" className="sr-only">Name</label>
       <input id="profile-name" className="input max-w-xs" value={value} autoFocus autoComplete="name" onChange={(e) => { setValue(e.target.value); setErr('') }} aria-invalid={!!err} aria-describedby={err ? 'profile-name-err' : undefined} />
-      <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>{busy ? 'Saving…' : 'Save name'}</button>
-      <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setEditing(false)}>Cancel</button>
+      <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save name'}</button>
+      <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setEditing(false)}>Cancel</button>
       {err && <p id="profile-name-err" className="w-full text-sm text-error">{err}</p>}
     </form>
   )
@@ -256,7 +256,7 @@ export function ChangePassword() {
       else setErr(message(x))
     } finally { setBusy(false) }
   }
-  if (!open) return <button className="btn btn-outline btn-sm" onClick={() => setOpen(true)}>Change password</button>
+  if (!open) return <button className="btn btn-outline" onClick={() => setOpen(true)}>Change password</button>
   return (
     <form onSubmit={submit} noValidate className="max-w-sm space-y-4 rounded-md border border-line p-4" aria-label="Change password">
       <PasswordField id="pw-current" label="Current password" value={current} onChange={(v) => { setCurrent(v); setWrong('') }} onBlur={() => setTouched((t) => ({ ...t, current: true }))} error={wrong || (touched.current ? problems.current : '')} show={show} autoComplete="current-password" autoFocus />
@@ -265,8 +265,8 @@ export function ChangePassword() {
       <ShowPasswords show={show} setShow={setShow} />
       {err && <div role="alert"><Callout tone="error">{err}</Callout></div>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>{busy ? 'Saving…' : 'Save new password'}</button>
-        <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={close}>Cancel</button>
+        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save new password'}</button>
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={close}>Cancel</button>
       </div>
     </form>
   )

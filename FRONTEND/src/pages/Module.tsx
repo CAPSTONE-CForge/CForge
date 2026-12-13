@@ -1,10 +1,10 @@
-import { Mark } from '../components/icons'
+import { Icon, Mark } from '../components/icons'
 import { Suspense, lazy, useState } from 'react'
 import type { Difficulty, ModuleId, ObjectiveId } from '../services/api/types'
 import { useApp } from '../state/store'
 import { activityAccess, atLeastApplying, isUnlocked, pickActivity, recommend, reinforcementPath, statusOf } from '../adaptive'
 import { DiffBadge, Link, Notice, Pill, Tabs, fmtTime, useRoute } from '../components/primitives'
-import { ActivityRow, EmptyState, LockNote, PageHeader, Panel, ProgressRing, STATUS_VAR, StatusPill } from '../components/ui'
+import { ActivityRow, EmptyState, LockNote, PageHeader, Panel, ProgressRing, StatusPill } from '../components/ui'
 
 const Overview = lazy(() => import('./Overview'))
 
@@ -16,6 +16,7 @@ export function ModulePage({ id }: { id: ModuleId }) {
   const content = useApp((s) => s.content)!
   const catalog = useApp((s) => s.catalog)!
   const route = useRoute()
+  const [showLocked, setShowLocked] = useState(false)
   const m = catalog.modules.find((x) => x.id === id)
   if (!m) return <Notice tone="rose" title="Unknown module">That module does not exist. Pick one from the sidebar.</Notice>
   const objs = content.sequence.filter((o) => content.objectives[o].module === id)
@@ -28,7 +29,7 @@ export function ModulePage({ id }: { id: ModuleId }) {
   // objective's page, which says what it needs
   const target = open.find((o) => statusOf(model, o) !== 'demonstrated') ?? open[0]
   const start = target
-    ? { to: `/so/${target}`, label: 'Start practice', upNext: `SO ${target} · ${content.objectives[target].title}` }
+    ? { to: `/so/${target}`, label: 'Start practice', upNext: `SO ${target} ${content.objectives[target].title}` }
     : { to: `/so/${objs[0]}`, label: 'See what this module needs', note: 'Nothing in this module is open yet. It opens after the skills it builds on.' }
   const focus = /[?&]overview(=|&|$)/.test(route)
   const card = (o: ObjectiveId) => {
@@ -38,44 +39,50 @@ export function ModulePage({ id }: { id: ModuleId }) {
     const total = (content.byObjective[o] ?? []).length
     const done = (content.byObjective[o] ?? []).filter((a) => model.passedActivities.has(a.id)).length
     return (
-      <li key={o} className="cf-panel flex flex-col gap-3 p-5" data-next={o === nextHere ? 'true' : undefined} style={{ boxShadow: `${o === nextHere ? '0 0 0 1.5px var(--accent), ' : ''}inset 4px 0 0 ${STATUS_VAR[st]}, var(--shadow-rest), var(--edge-light)` }}>
+      <li key={o} className="cf-panel flex flex-col gap-3 p-5" data-next={o === nextHere ? 'true' : undefined} style={o === nextHere ? { boxShadow: '0 0 0 1.5px var(--accent), var(--shadow-rest), var(--edge-light)' } : undefined}>
         <div>
           {o === nextHere && <div className="mb-1.5 text-sm font-medium text-accent">Your next objective</div>}
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm text-ink-muted">
               <span className="code whitespace-nowrap">SO {o}</span>
-              {obj.kind === 'integrated' && <span className="rounded border border-accent px-1.5 text-xs font-medium text-accent">Integrated</span>}
+              {obj.kind === 'integrated' && <span>Integrated objective</span>}
             </span>
             <StatusPill status={st} />
           </div>
-          <Link to={`/so/${o}`} className="mt-1 block text-lg font-semibold leading-snug hover:underline">{obj.title}</Link>
+          <Link to={`/so/${o}`} className="flex min-h-11 items-center text-lg font-semibold leading-snug hover:underline">{obj.title}</Link>
         </div>
         <p className="text-[15px] text-ink-muted">{obj.what}</p>
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line pt-3">
           <ProgressRing value={done} total={total} label="activities" />
           {un ? <span className="flex items-center gap-2 text-sm text-ink-muted">Next level <DiffBadge d={model.objectives[o].recommendedDifficulty} /></span> : <LockNote so={o} />}
         </div>
-        {o === nextHere && <Link to={rec.route} className="btn btn-primary w-full">{rec.action}</Link>}
+        {o === nextHere && <Link to={rec.route} className="btn btn-outline w-full">{rec.action}</Link>}
       </li>
     )
   }
   return (
     <div className="space-y-8">
       <PageHeader eyebrow={`Stage ${m.stage} of 3`} title={m.title} summary={<span data-testid="module-progress">{applying} of {objs.length} objectives at Applying Independently or higher</span>} />
-      <section className="cf-panel grid gap-x-8 gap-y-4 p-5 md:grid-cols-3" aria-label="About this module">
-        <div><h2 className="text-sm font-semibold">What you develop</h2><p className="mt-1 text-[15px] text-ink-muted">{m.summary}</p></div>
-        <div><h2 className="text-sm font-semibold">Why it matters</h2><p className="mt-1 text-[15px] text-ink-muted">{m.why}</p></div>
-        <div><h2 className="text-sm font-semibold">How it connects</h2><p className="mt-1 text-[15px] text-ink-muted">{m.next}</p></div>
+      <section className="cf-panel grid gap-x-8 gap-y-5 p-6 md:grid-cols-3" aria-labelledby="about-module">
+        <h2 id="about-module" className="sr-only">About this module</h2>
+        <div><h3 className="text-base font-semibold">What you develop</h3><p className="mt-1.5 text-base leading-relaxed">{m.summary}</p></div>
+        <div><h3 className="text-base font-semibold">Why it matters</h3><p className="mt-1.5 text-base leading-relaxed">{m.why}</p></div>
+        <div><h3 className="text-base font-semibold">How it connects</h3><p className="mt-1.5 text-base leading-relaxed">{m.next}</p></div>
       </section>
       <Suspense fallback={<div className="cf-panel h-11" />}><Overview key={`${id}|${focus}`} module={id} focus={focus} start={start} /></Suspense>
       <section aria-label="Available now">
-        <h2 className="mb-3 px-1 text-lg font-semibold">Available now <span className="text-base font-normal text-ink-muted">· {open.length} of {objs.length}</span></h2>
-        {open.length ? <ul className="grid gap-4 md:grid-cols-2">{[...open].sort((x, y) => Number(y === nextHere) - Number(x === nextHere)).map(card)}</ul> : <div className="cf-panel"><EmptyState>Nothing in this module is open yet. Each objective below says which earlier skills it needs.</EmptyState></div>}
+        <div className="mb-3 flex items-baseline justify-between gap-4 px-1"><h2 className="text-lg font-semibold">Available now</h2><span className="text-sm text-ink-muted">{open.length} of {objs.length} objectives open</span></div>
+        {open.length ? <ul className="grid gap-4 md:grid-cols-2 md:items-start">{[...open].sort((x, y) => Number(y === nextHere) - Number(x === nextHere)).map(card)}</ul> : <div className="cf-panel"><EmptyState>Nothing in this module is open yet. Each objective below says which earlier skills it needs.</EmptyState></div>}
       </section>
       {locked.length > 0 && (
         <section aria-label="Locked">
-          <h2 className="mb-3 px-1 text-lg font-semibold">Locked <span className="text-base font-normal text-ink-muted">· {locked.length}</span></h2>
-          <ul className="grid gap-4 md:grid-cols-2">{locked.map(card)}</ul>
+          {/* closed on every visit: what is open now comes first */}
+          <h2 className="mb-3 text-lg font-semibold">
+            <button type="button" className="btn btn-ghost -ml-2 gap-2 px-2 text-lg font-semibold text-ink" aria-expanded={showLocked} aria-controls="locked-objectives" onClick={() => setShowLocked(!showLocked)}>
+              <Icon name="chevronRight" size={18} className={`transition-transform ${showLocked ? 'rotate-90' : ''}`} />{showLocked ? 'Hide' : 'Show'} locked objectives ({locked.length})
+            </button>
+          </h2>
+          <ul id="locked-objectives" className={`${showLocked ? 'grid' : 'hidden'} gap-4 md:grid-cols-2 md:items-start`}>{locked.map(card)}</ul>
         </section>
       )}
     </div>

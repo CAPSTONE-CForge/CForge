@@ -45,5 +45,15 @@ export async function solveCurrent(page: Page) {
     for (const tok of sub.tokens) await pieces.getByRole('button', { name: tok, exact: true, disabled: false }).first().click()
     await page.getByRole('button', { name: 'Check My Skill' }).click()
   }
-  await expect(page.getByTestId('feedback')).toContainText(/Skill shown independently|Passed with guidance/)
+  await expect(page.getByTestId('feedback')).toContainText(/Skill shown independently|Passed with help/)
+}
+
+/** A student with independent and guided passes and repeated mistakes: scenario B, then 1.4-E1 passed with a hint. */
+export async function seedMixedStudent(page: Page) {
+  await seedScenario(page, 'B', /#\/so\/1\.4$/)
+  await page.goto('/#/activity/1.4-E1')
+  await page.getByRole('button', { name: 'Tutor', exact: true }).click()
+  await page.getByRole('button', { name: /Open level 1 hint/ }).click()
+  await expect(page.getByRole('button', { name: /Open level 1 hint/ })).toHaveCount(0)
+  await solveCurrent(page)
 }

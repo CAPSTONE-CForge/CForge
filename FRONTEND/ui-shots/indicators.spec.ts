@@ -13,10 +13,11 @@ test('primary indicators', async ({ browser }) => {
   await page.getByTestId('check-skill').click()
   await expect(page.getByTestId('remediation-banner')).toBeVisible()
   await page.goto('/#/analytics')
+  await page.getByTestId('research-indicators').locator('summary').first().click()
   for (const s of [{ w: 1366, h: 768 }, { w: 375, h: 740 }]) {
     await page.setViewportSize({ width: s.w, height: s.h })
     // scroll the panel to just below the sticky header, then capture the screen
-    await page.getByTestId('primary-indicators').evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - (document.querySelector('header')?.getBoundingClientRect().height ?? 0) - 12))
+    await page.getByTestId('primary-indicators').first().evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - (document.querySelector('header')?.getBoundingClientRect().height ?? 0) - 12))
     await page.waitForTimeout(300)
     await page.screenshot({ path: `docs/ui/v2-indicators/1-primary-indicators-${s.w}.png` })
   }

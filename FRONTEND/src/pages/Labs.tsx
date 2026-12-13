@@ -10,7 +10,8 @@ import { Icon } from '../components/icons'
 import { Link, Notice, Tip, navigate } from '../components/primitives'
 import Editor from '../components/Editor'
 import { Callout, PageHeader } from '../components/ui'
-import { useStepKeys, Visualizer } from '../components/Visualizer'
+import { ExecutionToolbar, SnapshotConsole, useStepKeys, Visualizer } from '../components/Visualizer'
+import { Rich } from './Overview'
 
 export function LabsIndex() {
   const LABS = useApp((s) => s.labs)!
@@ -27,10 +28,15 @@ export function LabsIndex() {
   const matches = !!rec.objective && start.e.so.includes(rec.objective)
   return (
     <div className="space-y-8">
-      <PageHeader title="Interactive Laboratories" summary="Experiment before you code: change values, flip switches, break things on purpose, and watch memory react step by step. Laboratory work is practice only. It never counts toward a competency status." />
+      <PageHeader
+        title="Interactive Laboratories"
+        summary="Experiment before you code. Laboratory work is practice only; it never counts toward a competency status."
+        aboutLabel="About the laboratories"
+        about={<p>Change values, flip switches, break things on purpose, and watch memory react step by step. Each experiment lists the objectives (SO) it helps with.</p>}
+      />
 
-      <section className="cf-panel flex flex-wrap items-center justify-between gap-x-8 gap-y-3 p-5 shadow-[inset_4px_0_0_var(--accent),var(--shadow-rest)]" aria-label="Start here">
-        <div className="min-w-0 max-w-3xl space-y-1">
+      <section className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-[10px] bg-accent-soft p-6" aria-label="Start here">
+        <div className="min-w-0 max-w-3xl space-y-1.5">
           <p className="text-sm font-medium text-accent">Start here</p>
           <h2 className="text-xl font-semibold leading-tight">{start.e.title}</h2>
           <p className="text-[15px] text-ink-muted">{matches ? `It matches your next step, SO ${rec.objective} ${content.objectives[rec.objective!].title}.` : 'A good first experiment.'} {start.e.intro}</p>
@@ -38,25 +44,23 @@ export function LabsIndex() {
         <Link to={`/labs/${start.m}/${start.e.id}`} className="btn btn-primary">Open this experiment</Link>
       </section>
 
-      <div className="grid gap-6 md:grid-cols-3">
+      <div className="grid gap-x-10 gap-y-10 md:grid-cols-3 md:items-start">
         {modules.map((m) => {
           const mod = catalog.modules.find((x) => x.id === m)
           return (
-            <section key={m} className="cf-panel flex flex-col" aria-label={LABS[m].title}>
-              <div className="space-y-1 p-5">
-                {mod && <div className="text-sm text-ink-muted">Stage {mod.stage} · {LABS[m].experiments.length} experiments</div>}
-                <h2 className="text-lg font-semibold">{LABS[m].title}</h2>
-                <p className="text-[15px] text-ink-muted">{LABS[m].intro}</p>
-              </div>
-              <ul className="divide-y divide-line border-t border-line">
+            <section key={m} className="min-w-0" aria-label={LABS[m].title}>
+              {mod && <div className="text-sm text-ink-muted">Stage {mod.stage}, {LABS[m].experiments.length} experiments</div>}
+              <h2 className="text-lg font-semibold leading-tight">{LABS[m].title}</h2>
+              <p className="mt-1 text-[15px] text-ink-muted">{LABS[m].intro}</p>
+              <ul className="mt-3 divide-y divide-line border-y border-line">
                 {LABS[m].experiments.map((e) => (
-                  <li key={e.id} className="px-5 py-3">
-                    <Link to={`/labs/${m}/${e.id}`} className="font-medium hover:underline">{e.title}</Link>
-                    <div className="text-sm text-ink-muted">{e.so.map((so) => `SO ${so}`).join(', ')}</div>
+                  <li key={e.id} className="flex flex-wrap items-center justify-between gap-x-3">
+                    <Link to={`/labs/${m}/${e.id}`} className="inline-flex min-h-11 items-center font-medium hover:underline">{e.title}</Link>
+                    <span className="text-sm text-ink-muted">{e.so.map((so) => `SO ${so}`).join(', ')}</span>
                   </li>
                 ))}
               </ul>
-              <div className="mt-auto border-t border-line p-4"><Link to={`/labs/${m}`} className="btn btn-outline w-full">Open laboratory</Link></div>
+              <Link to={`/labs/${m}`} className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline">Open the whole laboratory<span className="sr-only">: {LABS[m].title}</span></Link>
             </section>
           )
         })}
@@ -219,18 +223,20 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
             </div>
           </div>
         </div>
-        <div className="flex flex-col gap-4 p-6 sm:flex-row sm:flex-wrap sm:items-end">
+        {/* one row for every experiment: each label above its control (long labels wrap), controls 44px high and
+            aligned on the bottom edge, Run experiment last */}
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-4 p-6">
           {e.controls.map((c) => (
-            <label key={`${e.id}.${c.key}`} className="block min-w-0 max-w-full self-start text-sm sm:self-auto">
-              <span className="label mb-2 block">{c.label}</span>
-              {c.type === 'number' && <input type="number" className="input min-h-[44px] !w-24" min={c.min} max={c.max} defaultValue={Number(vals[c.key] ?? c.def)} onChange={(ev) => { const n = ev.target.valueAsNumber; if (Number.isInteger(n) && n >= c.min && n <= c.max) change(c.key, n) }} />}
+            <label key={`${e.id}.${c.key}`} className="flex min-w-0 max-w-full flex-col items-start text-sm">
+              <span className="label mb-2 max-w-[14rem]"><Rich text={c.label} /></span>
+              {c.type === 'number' && <input type="number" className="input h-11 !w-24" min={c.min} max={c.max} defaultValue={Number(vals[c.key] ?? c.def)} onChange={(ev) => { const n = ev.target.valueAsNumber; if (Number.isInteger(n) && n >= c.min && n <= c.max) change(c.key, n) }} />}
               {c.type === 'select' && (
-                <select className="input !w-auto max-w-full" value={String(vals[c.key])} onChange={(ev) => change(c.key, ev.target.value)}>
+                <select className="input h-11 !w-auto max-w-full" value={String(vals[c.key])} onChange={(ev) => change(c.key, ev.target.value)}>
                   {c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               )}
               {c.type === 'toggle' && (
-                <select className="input !w-auto" value={vals[c.key] ? 'on' : 'off'} onChange={(ev) => change(c.key, ev.target.value === 'on')}>
+                <select className="input h-11 !w-auto" value={vals[c.key] ? 'on' : 'off'} onChange={(ev) => change(c.key, ev.target.value === 'on')}>
                   <option value="on">On</option><option value="off">Off</option>
                 </select>
               )}
@@ -252,13 +258,10 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
                 render={({ controls, slider, narration, memory }) => (
                   <>
                     {run.runtimeError && <Callout tone="error" title="The program stopped with an error">{run.runtimeError.msg}</Callout>}
+                    <ExecutionToolbar controls={controls} slider={slider} testId="lab-playback" />
+                    <SnapshotConsole snap={snap} prev={step > 0 ? run.snapshots[step - 1] : undefined} testId="lab-console" />
                     {memory}
-                    <div className="space-y-2" data-testid="lab-playback">{controls}{slider}</div>
                     <div><h3 className="label mb-1">What’s happening</h3>{narration}</div>
-                    <div>
-                      <h3 className="label mb-1">Console output</h3>
-                      <pre className="code whitespace-pre-wrap rounded-md bg-sunken p-3 text-[13px]" data-testid="lab-console">{snap?.out || <span className="text-ink-faint">(nothing printed yet)</span>}</pre>
-                    </div>
                     {run.warnings.length ? <div className="space-y-1">{run.warnings.map((w, i) => <div key={i} className="code rounded border border-warn bg-warn-soft p-1.5 text-sm text-warn">warning: {w.msg}</div>)}</div> : null}
                   </>
                 )} />

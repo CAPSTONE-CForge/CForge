@@ -59,7 +59,7 @@ const DEFINED: Omit<Objective, 'prereqs' | 'related'>[] = [
   // ---------------- Functions
   {
     id: '1.1', module: 'functions', title: 'Function Declaration and Prototyping', kind: 'technical', genuine: [], gates: [],
-    competencies: ['Tell a prototype, a definition and a call apart', 'Write a valid prototype (return type, name, parameter list, semicolon)'],
+    competencies: ['Tell a prototype, a definition and a call apart', 'Write a valid prototype'],
     what: 'You will tell apart a prototype (the promise that a function exists), a definition (its body) and a call (using it), and write prototypes that let main call functions defined later.',
     why: 'The compiler reads top to bottom. Without a prototype, calling a function that is defined further down is an error in modern C.',
     next: 'Once functions are declared correctly, you will write their bodies in SO 1.2.',
@@ -139,7 +139,7 @@ const DEFINED: Omit<Objective, 'prereqs' | 'related'>[] = [
     hints: H('Check the loop condition that decides when the pointer stops.', 'p + 1 jumps sizeof(element) bytes. The last valid element is a + n - 1.', 'For an array of 3, which addresses are valid? Does your loop ever touch a + 3?'),
   },
   {
-    id: '3.3', module: 'pointers', title: 'Dynamic Memory Allocation and Deallocation using malloc() and free()', kind: 'technical', genuine: ['3.1', '1.4'], gates: ['3.2'],
+    id: '3.3', module: 'pointers', title: 'Dynamic Memory Allocation and Deallocation', kind: 'technical', genuine: ['3.1', '1.4'], gates: ['3.2'],
     competencies: ['Request the right size with malloc/calloc and sizeof', 'Check for NULL', 'Release memory with free exactly once'],
     what: 'You will request the right amount of heap memory with malloc or calloc and sizeof, check that it worked, and release it with free exactly once.',
     why: 'Heap memory lives until you free it. Wrong sizes overflow the block; forgetting free leaks memory; freeing twice crashes.',
@@ -196,7 +196,7 @@ const DEFINED: Omit<Objective, 'prereqs' | 'related'>[] = [
     hints: H('Check the call: does it pass the variable or its address?', 'The parameter type int * needs an address (&x). Inside, *p = ... changes the caller’s variable; p = ... only changes the local copy.', 'In the visualizer, does the parameter’s arrow point at the caller’s box?'),
   },
   {
-    id: '2.3', module: 'params', title: 'Read-Only Access with Const-Qualified Parameters', kind: 'technical', genuine: ['2.2'], gates: [],
+    id: '2.3', module: 'params', title: 'Read-Only Access with Const-Qualified Pointer Parameters', kind: 'technical', genuine: ['2.2'], gates: [],
     competencies: ['Use const T * for data a function must not change', 'Decide between read-only and modifiable access'],
     what: 'You will mark pointer parameters const when the function must only read the data, and leave them non-const when it must change it.',
     why: 'const documents intent and lets the compiler stop accidental changes to the caller’s data.',
@@ -212,7 +212,7 @@ const DEFINED: Omit<Objective, 'prereqs' | 'related'>[] = [
     hints: H('Check how the function knows the number of elements.', 'Inside the function the array is just a pointer: sizeof gives 8. Pass n, or stop at \\0 for strings.', 'For the first test, how many elements are there, and where does your loop stop?'),
   },
   {
-    id: '2.5', module: 'params', title: 'Passing Struct Instances by Value and Pointer', kind: 'technical', genuine: ['2.2'], gates: [],
+    id: '2.5', module: 'params', title: 'Passing Struct Instances by Value vs. Pointer', kind: 'technical', genuine: ['2.2'], gates: [],
     competencies: ['Predict that a struct parameter is a full copy', 'Use a struct pointer and -> to change the caller’s struct', 'Return a struct when building a new one'],
     what: 'You will predict that passing a struct copies the whole struct, and use a struct pointer with -> when the caller’s struct must change.',
     why: 'Struct copies look like the original but are separate. Using -> on a pointer reaches the real one.',

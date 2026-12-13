@@ -10,7 +10,9 @@ type Setup = (p: Page) => Promise<void>
 const PAGES: { name: string; route: string; setup?: Setup; full?: boolean }[] = [
   { name: 'workspace', route: '/#/activity/2.2-M1', full: false, setup: async (p) => {
     await p.getByRole('button', { name: 'Visualize', exact: true }).click()
-    for (let i = 0; i < 4; i++) await p.getByRole('button', { name: 'Next step' }).click()
+    // narrow screens may show the visualizer without a Next step button: step only where it appears
+    const next = p.getByRole('button', { name: 'Next step' }).first()
+    if (await next.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) for (let i = 0; i < 4; i++) await next.click()
   } },
   { name: 'dashboard', route: '/#/' },
   { name: 'path', route: '/#/path' },

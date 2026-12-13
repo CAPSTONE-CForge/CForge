@@ -1,0 +1,298 @@
+{
+ "auth-signin-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome back"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Forgot password? (113x20)",
+   "Create an account (124x23)",
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [
+   "Sign in"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-register-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome to CForge"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Sign in (46x23)",
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [
+   "Create my account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-verify-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Verify your email address"
+  ],
+  "skips": [],
+  "small": [
+   "Use a different email (133x20)",
+   "Already verified? Check now (177x20)",
+   "Sign out (74x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-signin-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome back"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Forgot password? (113x20)",
+   "Create an account (124x23)",
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [
+   "Sign in"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-register-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome to CForge"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Sign in (46x23)",
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [
+   "Create my account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-verify-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Verify your email address"
+  ],
+  "skips": [],
+  "small": [
+   "Use a different email (133x20)",
+   "Already verified? Check now (177x20)",
+   "Sign out (74x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-signin-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome back"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Forgot password? (113x20)",
+   "Create an account (124x23)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Sign in"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-register-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome to CForge"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Sign in (46x23)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Create my account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-verify-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Verify your email address"
+  ],
+  "skips": [],
+  "small": [
+   "Use a different email (133x20)",
+   "Already verified? Check now (177x20)",
+   "Sign out (74x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-signin-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome back"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Forgot password? (113x20)",
+   "Create an account (124x23)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Sign in"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-register-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome to CForge"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Sign in (46x23)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Create my account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-verify-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Verify your email address"
+  ],
+  "skips": [],
+  "small": [
+   "Use a different email (133x20)",
+   "Already verified? Check now (177x20)",
+   "Sign out (74x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ }
+}

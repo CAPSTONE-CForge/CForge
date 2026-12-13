@@ -1,0 +1,227 @@
+{
+ "data-dashboard-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome back, Ben Student",
+   "h2 Factorial Frames",
+   "h2 Your skills by module",
+   "h2 Needs attention",
+   "h2 Recent activity"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Toggle dark mode (40x32)",
+   "Account menu (171x32)",
+   "Collapse sidebar (215x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Continue learning"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-dashboard-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome back, Ben Student",
+   "h2 Factorial Frames",
+   "h2 Your skills by module",
+   "h2 Needs attention",
+   "h2 Recent activity"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Continue learning"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-dashboard-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome back, Ben Student",
+   "h2 Factorial Frames",
+   "h2 Your skills by module",
+   "h2 Needs attention",
+   "h2 Recent activity"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Toggle dark mode (40x32)",
+   "Account menu (171x32)",
+   "Collapse sidebar (215x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Continue learning"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-dashboard-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome back, Ben Student",
+   "h2 Factorial Frames",
+   "h2 Your skills by module",
+   "h2 Needs attention",
+   "h2 Recent activity"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Continue learning"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-activity-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Promise, Body, Call",
+   "h2 Scenario and task",
+   "h2 Requirements and constraints",
+   "h2 Target competencies",
+   "h2 Prerequisite skills"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Expand sidebar (47x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Check my skill"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-activity-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Promise, Body, Call",
+   "h2 Scenario and task",
+   "h2 Requirements and constraints",
+   "h2 Target competencies",
+   "h2 Prerequisite skills"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Check my skill"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-activity-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Promise, Body, Call",
+   "h2 Scenario and task",
+   "h2 Requirements and constraints",
+   "h2 Target competencies",
+   "h2 Prerequisite skills"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Expand sidebar (47x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Check my skill"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-activity-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Promise, Body, Call",
+   "h2 Scenario and task",
+   "h2 Requirements and constraints",
+   "h2 Target competencies",
+   "h2 Prerequisite skills"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Check my skill"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "consoleErrors": []
+}

@@ -283,7 +283,7 @@ describe('RTA terminology', () => {
   }
   it('the app says Reinforcement Transfer Accuracy, never the outdated name', () => {
     for (const f of [...walk('src'), ...walk('e2e')]) expect(readFileSync(f, 'utf8'), f).not.toMatch(/retry transfer accuracy/i)
-    expect(readFileSync('src/pages/Analytics.tsx', 'utf8')).toContain("['RTA', 'Reinforcement transfer accuracy'")
+    expect(readFileSync('src/pages/Analytics.tsx', 'utf8')).toContain("['Reinforcement transfer accuracy', 'RTA'") // the indicator table row: name, then code
   })
 })
 

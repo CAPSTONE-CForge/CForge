@@ -1,0 +1,28 @@
+{
+  "id": "1.1-M3",
+  "1440-dark": {
+    "pageSideways": 0,
+    "panelSideways": [
+      "DIV.scroll-thin min-h-0 flex-1 overflow-auto"
+    ]
+  },
+  "1440-light": {
+    "pageSideways": 0,
+    "panelSideways": [
+      "DIV.scroll-thin min-h-0 flex-1 overflow-auto"
+    ]
+  },
+  "390-dark": {
+    "pageSideways": 0,
+    "panelSideways": [
+      "DIV.scroll-thin min-h-0 flex-1 overflow-auto"
+    ]
+  },
+  "390-light": {
+    "pageSideways": 0,
+    "panelSideways": [
+      "DIV.scroll-thin min-h-0 flex-1 overflow-auto"
+    ]
+  },
+  "consoleErrors": []
+}

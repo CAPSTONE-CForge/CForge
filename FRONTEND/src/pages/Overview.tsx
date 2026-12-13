@@ -6,12 +6,12 @@ import { OVERVIEWS } from '../overviews/topics'
 import { runC, type RunResult } from '../engine/c/interpreter'
 import { useApp } from '../state/store'
 import Editor from '../components/Editor'
-import { useStepKeys, Visualizer } from '../components/Visualizer'
+import { ExecutionToolbar, SnapshotConsole, useStepKeys, Visualizer } from '../components/Visualizer'
 import { Icon } from '../components/icons'
 import { Link } from '../components/primitives'
 
 /** Prose with `code` spans. */
-function Rich({ text }: { text: string }) {
+export function Rich({ text }: { text: string }) {
   return <>{text.split('`').map((s, i) => (i % 2 ? <code key={i} className="code rounded bg-sunken px-1 text-[0.9em]">{s}</code> : s))}</>
 }
 
@@ -112,22 +112,18 @@ export default function Overview({ module, focus, start }: { module: ModuleId; f
             </div>
           </Card>
           <Card id="overview-run" title="Watch it run" sectionRef={runRef} className="cf-lab cf-overview-run"
-            head={!run && <button type="button" className="btn btn-primary ml-auto min-h-[44px]" onClick={() => { setRun(runC(o.sample)); setStep(0); requestAnimationFrame(() => runRef.current?.querySelector<HTMLButtonElement>('[aria-label="Next step"]')?.focus()) }}>Step through the sample</button>}>
+            head={!run && <button type="button" className="btn btn-outline ml-auto min-h-[44px]" onClick={() => { setRun(runC(o.sample)); setStep(0); requestAnimationFrame(() => runRef.current?.querySelector<HTMLButtonElement>('[aria-label="Next step"]')?.focus()) }}>Step through the sample</button>}>
             {/* once stepping has started the step controls take over; focus moves to Next step so it is not lost */}
             <div className="flex flex-1 flex-col gap-4">
               <p className="text-[15px] leading-[1.6] text-ink-muted"><Rich text={o.watch} /></p>
               {run ? (
-                <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} heap={false} callMarks voiceAndSpeed={false}
+                <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} heap={false} callMarks voiceAndSpeed={false} silentStepMs={900}
                   render={({ controls, slider, narration, memory }) => (
-                    // the activity page's order: memory first, the step controls under it, then the explanation
                     <>
+                      <ExecutionToolbar controls={controls} slider={slider} testId="overview-playback" />
+                      <SnapshotConsole snap={snap} prev={step > 0 ? run.snapshots[step - 1] : undefined} testId="overview-console" headingLevel={4} />
                       {memory}
-                      <div className="space-y-2" data-testid="overview-playback">{controls}{slider}</div>
                       <div><h4 className={`${META} mb-1.5`}>What’s happening</h4>{narration}</div>
-                      <div>
-                        <h4 className={`${META} mb-1.5`}>Console output</h4>
-                        <pre className="code whitespace-pre-wrap rounded-md bg-sunken p-3 text-[13px]" data-testid="overview-console">{snap?.out || <span className="text-ink-muted">(nothing printed yet)</span>}</pre>
-                      </div>
                     </>
                   )} />
               ) : (

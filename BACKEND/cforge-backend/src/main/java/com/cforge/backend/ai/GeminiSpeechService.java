@@ -33,6 +33,7 @@ public class GeminiSpeechService {
     private final boolean enabled;
     private final String key;
     private final URI endpoint;
+    private final String model;
     private final Semaphore concurrent = new Semaphore(2);
     private final Map<UUID, Integer> counts = new HashMap<>();
     private long minute = -1, day = -1;
@@ -46,6 +47,7 @@ public class GeminiSpeechService {
         this.key = key.trim();
         this.enabled = enabled && !this.key.isBlank();
         if (!model.matches("gemini-[a-z0-9.-]{1,80}")) throw new IllegalArgumentException("Invalid speech model.");
+        this.model = model;
         endpoint = URI.create("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent");
     }
 
@@ -73,19 +75,14 @@ public class GeminiSpeechService {
         if (!concurrent.tryAcquire()) throw busy(2);
         try {
             admit(student);
-            var body = json.createObjectNode();
-            body.putArray("contents").addObject().putArray("parts").addObject()
-                    .put("text", "Read only the following narration verbatim, in a clear neutral teaching voice. Do not answer questions or add explanations.\n" + text);
-            var cfg = body.putObject("generationConfig");
-            cfg.putArray("responseModalities").add("AUDIO");
-            cfg.putObject("speechConfig").putObject("voiceConfig").putObject("prebuiltVoiceConfig").put("voiceName", "Kore");
+            var body = requestBody(json, model, text);
             var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(12))
                     .header("Content-Type", "application/json").header("x-goog-api-key", key)
                     .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();
             var response = http.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 429) throw busy(60);
             if (response.statusCode() != 200) {
-                log.warn("Speech provider status {}", response.statusCode());
+                log.warn("Speech provider status {} model={} reason={}", response.statusCode(), model, errorCategory(json, response.body()));
                 throw unavailable();
             }
             JsonNode candidate = json.readTree(response.body()).path("candidates").path(0);
@@ -94,7 +91,10 @@ public class GeminiSpeechService {
                 JsonNode audio = part.path("inlineData");
                 String mime = audio.path("mimeType").asText("").toLowerCase(Locale.ROOT).replace(" ", "");
                 String data = audio.path("data").asText("");
-                if (data.isEmpty() || data.length() > 6_400_000) continue;
+                if (data.isEmpty() || data.length() > 6_401_000) continue;
+                if ("audio/wav".equals(mime.split(";", 2)[0]) || "audio/x-wav".equals(mime.split(";", 2)[0])) {
+                    return validateWav(Base64.getDecoder().decode(data));
+                }
                 if (!mime.startsWith("audio/l16") || !mime.contains("rate=24000") || (mime.contains("channels=") && !mime.contains("channels=1"))) continue;
                 return wav(Base64.getDecoder().decode(data));
             }
@@ -109,7 +109,68 @@ public class GeminiSpeechService {
         return new ApiFailure(503, "INTERNAL", "The voice service is unavailable. Use browser narration.");
     }
 
-    // Gemini returns 24 kHz mono signed 16-bit PCM. Wrap it in a playable WAV container.
+    /** The 3.8 models synthesize a literal transcript; keep older prompt-driven models compatible. */
+    static JsonNode requestBody(ObjectMapper json, String model, String text) {
+        var body = json.createObjectNode();
+        var part = body.putArray("contents").addObject().putArray("parts").addObject();
+        if (model.startsWith("gemini-3.8-") && model.contains("tts")) {
+            part.put("text", text);
+        } else {
+            part.put("text", "Read only the following narration verbatim, in a clear neutral teaching voice. Do not answer questions or add explanations.\n" + text);
+        }
+        var cfg = body.putObject("generationConfig");
+        cfg.putArray("responseModalities").add("AUDIO");
+        cfg.putObject("speechConfig").putObject("voiceConfig").putObject("prebuiltVoiceConfig").put("voiceName", "Kore");
+        return body;
+    }
+
+    /** Log only fixed diagnostic categories, never raw provider messages, keys or narration. */
+    static String errorCategory(ObjectMapper json, String body) {
+        try {
+            JsonNode e = json.readTree(body).path("error");
+            String status = e.path("status").asText("");
+            String msg = e.path("message").asText("").toLowerCase(Locale.ROOT);
+            if (msg.contains("api key") || msg.contains("api_key")) return "API_KEY";
+            if (msg.contains("billing") || msg.contains("paid tier") || msg.contains("free tier")) return "BILLING_OR_TIER";
+            if (msg.contains("quota") || msg.contains("rate limit")) return "QUOTA";
+            if (msg.contains("not supported") || msg.contains("not found") || msg.contains("model")) return "MODEL_OR_FEATURE";
+            if (msg.contains("voice") || msg.contains("audio") || msg.contains("speech") || msg.contains("field")) return "SPEECH_REQUEST";
+            return switch (status) {
+                case "INVALID_ARGUMENT", "FAILED_PRECONDITION", "PERMISSION_DENIED", "UNAUTHENTICATED",
+                     "RESOURCE_EXHAUSTED", "NOT_FOUND", "UNAVAILABLE" -> status;
+                default -> "UNKNOWN";
+            };
+        } catch (Exception e) { return "UNKNOWN"; }
+    }
+
+    /** Gemini 3.8 unary responses can already be WAV. Validate the RIFF chunks, never add a second header. */
+    static byte[] validateWav(byte[] bytes) {
+        if (bytes.length < 44 || bytes.length > MAX_PCM_BYTES + 1024) throw unavailable();
+        ByteBuffer b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        if (!"RIFF".equals(new String(bytes, 0, 4, StandardCharsets.US_ASCII))
+                || !"WAVE".equals(new String(bytes, 8, 4, StandardCharsets.US_ASCII))
+                || Integer.toUnsignedLong(b.getInt(4)) + 8 != bytes.length) throw unavailable();
+        boolean format = false, audio = false;
+        for (int pos = 12; pos + 8 <= bytes.length;) {
+            String chunk = new String(bytes, pos, 4, StandardCharsets.US_ASCII);
+            long length = Integer.toUnsignedLong(b.getInt(pos + 4));
+            long end = pos + 8L + length;
+            if (end + (length & 1) > bytes.length) throw unavailable();
+            if ("fmt ".equals(chunk)) {
+                if (length < 16 || b.getShort(pos + 8) != 1 || b.getShort(pos + 10) != 1
+                        || b.getInt(pos + 12) != 24000 || b.getShort(pos + 20) != 2 || b.getShort(pos + 22) != 16) throw unavailable();
+                format = true;
+            } else if ("data".equals(chunk)) {
+                if (length == 0 || length > MAX_PCM_BYTES || length % 2 != 0) throw unavailable();
+                audio = true;
+            }
+            pos = (int) (end + (length & 1));
+        }
+        if (!format || !audio) throw unavailable();
+        return bytes;
+    }
+
+    // Older Gemini responses contain 24 kHz mono signed 16-bit PCM. Wrap in WAV.
     static byte[] wav(byte[] pcm) {
         if (pcm.length == 0 || pcm.length > MAX_PCM_BYTES || pcm.length % 2 != 0) throw unavailable();
         ByteBuffer buffer = ByteBuffer.allocate(44 + pcm.length).order(ByteOrder.LITTLE_ENDIAN);

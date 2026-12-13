@@ -1,0 +1,109 @@
+{
+ "data-diagnostic-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Interactive skill check",
+   "h2 Good to know"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "CForge Adaptive C skill development (215x40)",
+   "Collapse sidebar (215x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (127x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Begin"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-diagnostic-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Interactive skill check",
+   "h2 Good to know"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Begin"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-diagnostic-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Interactive skill check",
+   "h2 Good to know"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "CForge Adaptive C skill development (215x40)",
+   "Collapse sidebar (215x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (127x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Begin"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-diagnostic-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Interactive skill check",
+   "h2 Good to know"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Begin"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "consoleErrors": []
+}

@@ -54,7 +54,7 @@ test('a tutor question makes the try guided (proposal: independent means no AI e
   await page.getByRole('button', { name: 'What is happening now?' }).click()
   await expect(page.getByText('Rule-based').or(page.getByText('AI-generated. It can be wrong')).first()).toBeVisible()
   await solveCurrent(page)
-  await expect(page.getByTestId('feedback')).toContainText('Passed with guidance')
+  await expect(page.getByTestId('feedback')).toContainText('Passed with help')
 })
 
 test('building view: Ctrl+Enter checks without editing the code, Reset confirms, the hint button opens the tutor', async ({ page }) => {
@@ -97,4 +97,95 @@ test('visualize: the middle shows only the code, arrows and the controls step, B
   await page.getByRole('button', { name: /^Errors/ }).click()
   await page.getByRole('button', { name: 'Replay that run' }).first().click()
   await expect(page.getByTestId('exec-line')).toContainText('stops here')
+})
+
+// FR-VIS-01/04: output comes from each actual execution snapshot, not the completed run.
+test('visualizer displays output for the current step', async ({ page }) => {
+  await registerNewStudent(page)
+  await page.goto('/#/activity/1.1-E2')
+  await page.locator('.cm-content').fill([
+    '#include <stdio.h>',
+    'int main(void) {',
+    '  printf("5\\n");',
+    '  printf("10\\n");',
+    '  return 0;',
+    '}'
+  ].join('\n'))
+  await page.getByRole('button', { name: 'Visualize', exact: true }).click()
+  await page.getByLabel(/Before you run/).fill('5\n10')
+  await page.getByRole('button', { name: 'Run and compare' }).click()
+
+  const output = page.getByTestId('visualizer-console')
+  const count = page.getByTestId('step-count')
+  await expect(page.getByTestId('workspace-playback').getByRole('slider')).toHaveAttribute('aria-valuetext', /^Step 1 of \d+, line \d+$/)
+  await expect(output).toHaveText('(nothing printed yet)')
+  await expect(count).toHaveText(/^Step 1 of \d+$/)
+  const total = Number((await count.textContent())!.split(' of ')[1])
+  const observed = []
+  let before = ''
+  for (let i = 1; i < total; i++) {
+    await page.getByRole('button', { name: 'Next step', exact: true }).click()
+    await expect(count).toHaveText('Step ' + (i + 1) + ' of ' + total)
+    const text = (await output.textContent())?.trim() ?? ''
+    observed.push(text)
+    if (text !== '(nothing printed yet)' && text !== before) {
+      await expect(output.locator('.cf-out-new')).toBeVisible()
+      before = text
+    }
+  }
+  expect(observed).toContain('5')
+  await expect(output).toHaveText('5\n10')
+  await page.getByRole('button', { name: 'First step', exact: true }).click()
+  await expect(output).toHaveText('(nothing printed yet)')
+  await page.getByRole('button', { name: 'Last step', exact: true }).click()
+  await expect(output).toHaveText('5\n10')
+})
+
+test('task panel: short by default, Rules and About open by mouse and keyboard and stay as the student left them', async ({ page }) => {
+  await registerNewStudent(page, 'Panel Student')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#/activity/1.1-M3')
+  const panel = page.getByRole('complementary', { name: 'Task' })
+  await expect(panel.getByTestId('task-sample')).toHaveText('Input: 6 3 → Prints: 18')
+  await expect(panel.getByTestId('task-requirements').getByRole('listitem')).toHaveText(['Call area with both width and height.'])
+  const rules = panel.getByRole('button', { name: 'Rules' })
+  const about = panel.getByRole('button', { name: 'About this activity' })
+  for (const b of [rules, about]) {
+    await expect(b).toHaveAttribute('aria-expanded', 'false')
+    expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
+  const given = panel.getByText('Keep the given code that is marked “given”.')
+  await expect(given).toBeHidden()
+  expect(await panel.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0) // no scrolling
+  await rules.click()
+  await expect(rules).toHaveAttribute('aria-expanded', 'true')
+  await expect(given).toBeVisible()
+  await expect(panel.getByText(/^\d+ test cases/)).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(about).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(panel.getByText('Tell a prototype, a definition and a call apart')).toBeVisible()
+  await page.keyboard.press('Space')
+  await expect(about).toHaveAttribute('aria-expanded', 'false')
+  await page.reload()
+  await expect(rules).toHaveAttribute('aria-expanded', 'true')
+  await expect(about).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('phone: a long back link is cut with an ellipsis inside its card, not mid-word', async ({ page }) => {
+  await registerNewStudent(page, 'Back Link Student')
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('/#/activity/1.1-E2')
+  const link = page.getByRole('link', { name: /^← SO 1\.1 · Function Declaration and Prototyping$/ })
+  await expect(link).toBeVisible()
+  const r = await link.evaluate((a) => {
+    const over = [a, ...a.querySelectorAll('*')].find((e) => e.scrollWidth > e.clientWidth + 1)
+    const card = a.closest('.cf-panel')!.getBoundingClientRect()
+    const s = over && getComputedStyle(over)
+    return { over: !!over, display: s?.display, textOverflow: s?.textOverflow, whiteSpace: s?.whiteSpace, right: over?.getBoundingClientRect().right ?? 0, cardRight: card.right }
+  })
+  expect(r.over).toBe(true) // the title is longer than the phone row
+  expect(r).toMatchObject({ textOverflow: 'ellipsis', whiteSpace: 'nowrap' })
+  expect(r.display).not.toMatch(/flex/) // text-overflow has no effect on a flex container (the text was cut mid-word)
+  expect(r.right).toBeLessThanOrEqual(r.cardRight)
 })

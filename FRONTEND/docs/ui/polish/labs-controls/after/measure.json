@@ -1,0 +1,432 @@
+{
+ "functions/proto": {
+  "controls": [
+   {
+    "label": "How area() is announced",
+    "tag": "select",
+    "h": 44,
+    "w": 275,
+    "bottom": 264,
+    "labelAbove": true
+   },
+   {
+    "label": "Call in main",
+    "tag": "select",
+    "h": 44,
+    "w": 103,
+    "bottom": 264,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 264
+  },
+  "oneRow": true
+ },
+ "functions/body": {
+  "controls": [
+   {
+    "label": "Body of bigger()",
+    "tag": "select",
+    "h": 44,
+    "w": 325,
+    "bottom": 264,
+    "labelAbove": true
+   },
+   {
+    "label": "First argument",
+    "tag": "input",
+    "h": 44,
+    "w": 96,
+    "bottom": 264,
+    "labelAbove": true
+   },
+   {
+    "label": "Second argument",
+    "tag": "input",
+    "h": 44,
+    "w": 96,
+    "bottom": 264,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 264
+  },
+  "oneRow": true
+ },
+ "functions/args": {
+  "controls": [
+   {
+    "label": "First argument",
+    "tag": "input",
+    "h": 44,
+    "w": 96,
+    "bottom": 263,
+    "labelAbove": true
+   },
+   {
+    "label": "Second argument",
+    "tag": "input",
+    "h": 44,
+    "w": 96,
+    "bottom": 263,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 263
+  },
+  "oneRow": true
+ },
+ "functions/retprint": {
+  "controls": [
+   {
+    "label": "Helper style",
+    "tag": "select",
+    "h": 44,
+    "w": 170,
+    "bottom": 264,
+    "labelAbove": true
+   },
+   {
+    "label": "Argument to twice()",
+    "tag": "input",
+    "h": 44,
+    "w": 96,
+    "bottom": 264,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 264
+  },
+  "oneRow": true
+ },
+ "functions/scope": {
+  "controls": [
+   {
+    "label": "Count inside bump()",
+    "tag": "select",
+    "h": 44,
+    "w": 134,
+    "bottom": 264,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 264
+  },
+  "oneRow": true
+ },
+ "functions/rec": {
+  "controls": [
+   {
+    "label": "Value of n",
+    "tag": "input",
+    "h": 44,
+    "w": 96,
+    "bottom": 264,
+    "labelAbove": true
+   },
+   {
+    "label": "Keep the base case",
+    "tag": "select",
+    "h": 44,
+    "w": 61,
+    "bottom": 264,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 264
+  },
+  "oneRow": true
+ },
+ "functions/order": {
+  "controls": [
+   {
+    "label": "Nested levels",
+    "tag": "input",
+    "h": 44,
+    "w": 96,
+    "bottom": 263,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 263
+  },
+  "oneRow": true
+ },
+ "pointers/aim": {
+  "controls": [
+   {
+    "label": "p points to",
+    "tag": "select",
+    "h": 44,
+    "w": 51,
+    "bottom": 264,
+    "labelAbove": true
+   },
+   {
+    "label": "Value written through *p",
+    "tag": "input",
+    "h": 44,
+    "w": 96,
+    "bottom": 264,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 264
+  },
+  "oneRow": true
+ },
+ "pointers/arith": {
+  "controls": [
+   {
+    "label": "Offset k",
+    "tag": "input",
+    "h": 44,
+    "w": 96,
+    "bottom": 264,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 264
+  },
+  "oneRow": true
+ },
+ "pointers/heap": {
+  "controls": [
+   {
+    "label": "Number of ints",
+    "tag": "input",
+    "h": 44,
+    "w": 96,
+    "bottom": 264,
+    "labelAbove": true
+   },
+   {
+    "label": "Call free()",
+    "tag": "select",
+    "h": 44,
+    "w": 61,
+    "bottom": 264,
+    "labelAbove": true
+   },
+   {
+    "label": "Read after free (bug)",
+    "tag": "select",
+    "h": 44,
+    "w": 61,
+    "bottom": 264,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 264
+  },
+  "oneRow": true
+ },
+ "pointers/dbl": {
+  "controls": [
+   {
+    "label": "Parameter type",
+    "tag": "select",
+    "h": 44,
+    "w": 218,
+    "bottom": 263,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 263
+  },
+  "oneRow": true
+ },
+ "pointers/break": {
+  "controls": [
+   {
+    "label": "Fault to try",
+    "tag": "select",
+    "h": 44,
+    "w": 229,
+    "bottom": 263,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 263
+  },
+  "oneRow": true
+ },
+ "params/value": {
+  "controls": [
+   {
+    "label": "What doubleIt() does",
+    "tag": "select",
+    "h": 44,
+    "w": 178,
+    "bottom": 285,
+    "labelAbove": true
+   },
+   {
+    "label": "Parameter named score, like main’s variable",
+    "tag": "select",
+    "h": 44,
+    "w": 61,
+    "bottom": 285,
+    "labelAbove": true
+   },
+   {
+    "label": "Starting score",
+    "tag": "input",
+    "h": 44,
+    "w": 96,
+    "bottom": 285,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 285
+  },
+  "oneRow": true
+ },
+ "params/copy": {
+  "controls": [
+   {
+    "label": "Parameter type",
+    "tag": "select",
+    "h": 44,
+    "w": 139,
+    "bottom": 263,
+    "labelAbove": true
+   },
+   {
+    "label": "Starting score",
+    "tag": "input",
+    "h": 44,
+    "w": 96,
+    "bottom": 263,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 263
+  },
+  "oneRow": true
+ },
+ "params/arr": {
+  "controls": [
+   {
+    "label": "Function writes a[0]",
+    "tag": "select",
+    "h": 44,
+    "w": 61,
+    "bottom": 264,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 264
+  },
+  "oneRow": true
+ },
+ "params/struct": {
+  "controls": [
+   {
+    "label": "Pass the struct as",
+    "tag": "select",
+    "h": 44,
+    "w": 155,
+    "bottom": 263,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 263
+  },
+  "oneRow": true
+ },
+ "params/const": {
+  "controls": [
+   {
+    "label": "Parameter is const",
+    "tag": "select",
+    "h": 44,
+    "w": 61,
+    "bottom": 264,
+    "labelAbove": true
+   },
+   {
+    "label": "Function writes *p",
+    "tag": "select",
+    "h": 44,
+    "w": 61,
+    "bottom": 264,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 264
+  },
+  "oneRow": true
+ },
+ "params/cb": {
+  "controls": [
+   {
+    "label": "Function passed to apply()",
+    "tag": "select",
+    "h": 44,
+    "w": 86,
+    "bottom": 264,
+    "labelAbove": true
+   },
+   {
+    "label": "Value passed to apply()",
+    "tag": "input",
+    "h": 44,
+    "w": 96,
+    "bottom": 264,
+    "labelAbove": true
+   }
+  ],
+  "run": {
+   "h": 44,
+   "bottom": 264
+  },
+  "oneRow": true
+ },
+ "sideways functions/rec 1440 dark": 0,
+ "sideways functions/rec 390 dark": 0,
+ "sideways functions/rec 1440 light": 0,
+ "sideways functions/rec 390 light": 0,
+ "sideways pointers/heap 1440 dark": 0,
+ "sideways pointers/heap 390 dark": 0,
+ "sideways pointers/heap 1440 light": 0,
+ "sideways pointers/heap 390 light": 0,
+ "sideways params/value 1440 dark": 0,
+ "sideways params/value 390 dark": 0,
+ "sideways params/value 1440 light": 0,
+ "sideways params/value 390 light": 0
+}

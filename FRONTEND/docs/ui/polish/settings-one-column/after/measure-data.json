@@ -1,0 +1,115 @@
+{
+ "data-settings-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Profile and Settings",
+   "h2 Profile",
+   "h2 Appearance and voice",
+   "h2 Your data",
+   "h2 Danger zone",
+   "h2 What is simulated"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Toggle dark mode (40x32)",
+   "Account menu (171x32)",
+   "Collapse sidebar (215x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-settings-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Profile and Settings",
+   "h2 Profile",
+   "h2 Appearance and voice",
+   "h2 Your data",
+   "h2 Danger zone",
+   "h2 What is simulated"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-settings-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Profile and Settings",
+   "h2 Profile",
+   "h2 Appearance and voice",
+   "h2 Your data",
+   "h2 Danger zone",
+   "h2 What is simulated"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Toggle dark mode (40x32)",
+   "Account menu (171x32)",
+   "Collapse sidebar (215x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-settings-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Profile and Settings",
+   "h2 Profile",
+   "h2 Appearance and voice",
+   "h2 Your data",
+   "h2 Danger zone",
+   "h2 What is simulated"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "consoleErrors": []
+}

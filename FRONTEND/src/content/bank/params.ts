@@ -1075,7 +1075,7 @@ Player *topScorer(Player *p, int n) {
     for (int i = 1; i < n; i++) if (p[i].goals > best->goals) best = &p[i];
     return best;
 }`, tests: ['Player t[3] = {{"Ana", 3}, {"Bo", 7}, {"Cy", 7}};\nPlayer *b = topScorer(t, 3);\nprintf("%s %d\\n", b->name, b->goals);', 'Player t[1] = {{"Dee", 0}};\nprintf("%s\\n", topScorer(t, 1)->name);', 'Player t[2] = {{"E", 1}, {"F", 2}};\ntopScorer(t, 2)->goals = 0;\nprintf("%d\\n", t[1].goals);'] },
-  { d: 'h', t: 'Build a Summary String', s: 'A receipt writes "n items, total T" into a caller buffer.', task: 'Design summarize(...): the test calls summarize(buf, prices, n) and expects buf filled and the total returned. (Use only the subset: you may build the digits yourself or use a loop with a char buffer.)', hideSig: true, ref: `
+  { d: 'h', t: 'Build a Summary String', s: 'A receipt writes "n items, total T" into a caller buffer.', task: 'Design summarize(...): the test calls summarize(buf, prices, n), which fills buf and returns the total. Use only the C subset; you may build the digits yourself.', hideSig: true, ref: `
 int writeInt(char *dst, int v) {
     char tmp[12];
     int k = 0;

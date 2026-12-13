@@ -45,7 +45,7 @@ test('Scenario C slip branch: a passed quick check returns to the challenge with
   await expect(page.getByText('Level 1 · Where to look')).toBeVisible()
   await expect(page.getByTestId('remediation-banner')).toHaveCount(0)
   await solveCurrent(page) // the hint is recorded: passing now counts as guided
-  await expect(page.getByTestId('feedback')).toContainText('Passed with guidance')
+  await expect(page.getByTestId('feedback')).toContainText('Passed with help')
 })
 
 test('Scenario D: the ignored return value is traced to 1.4 and confirmed with a quick check', async ({ page }) => {

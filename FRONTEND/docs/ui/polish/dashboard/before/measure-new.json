@@ -1,0 +1,133 @@
+{
+ "new-dashboard-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome, Ana Student",
+   "h2 Interactive skill check",
+   "h2 Your skills by module"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "CForge Adaptive C skill development (215x40)",
+   "Collapse sidebar (215x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (127x32)",
+   "Skip and start SO 1.1 (135x20)",
+   "Functions (82x23)",
+   "Pointers (70x23)",
+   "Why is SO 3.1 locked? (53x32)",
+   "Parameter Passing (157x23)",
+   "Why is SO 2.1 locked? (53x32)"
+  ],
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Start skill check"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-dashboard-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome, Ana Student",
+   "h2 Interactive skill check",
+   "h2 Your skills by module"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)",
+   "Skip and start SO 1.1 (135x20)",
+   "Functions (82x23)",
+   "Pointers (70x23)",
+   "Why is SO 3.1 locked? (53x32)",
+   "Parameter Passing (157x23)",
+   "Why is SO 2.1 locked? (53x32)"
+  ],
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Start skill check"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-dashboard-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome, Ana Student",
+   "h2 Interactive skill check",
+   "h2 Your skills by module"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "CForge Adaptive C skill development (215x40)",
+   "Collapse sidebar (215x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (127x32)",
+   "Skip and start SO 1.1 (135x20)",
+   "Functions (82x23)",
+   "Pointers (70x23)",
+   "Why is SO 3.1 locked? (53x32)",
+   "Parameter Passing (157x23)",
+   "Why is SO 2.1 locked? (53x32)"
+  ],
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Start skill check"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-dashboard-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome, Ana Student",
+   "h2 Interactive skill check",
+   "h2 Your skills by module"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)",
+   "Skip and start SO 1.1 (135x20)",
+   "Functions (82x23)",
+   "Pointers (70x23)",
+   "Why is SO 3.1 locked? (53x32)",
+   "Parameter Passing (157x23)",
+   "Why is SO 2.1 locked? (53x32)"
+  ],
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Start skill check"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "consoleErrors": []
+}

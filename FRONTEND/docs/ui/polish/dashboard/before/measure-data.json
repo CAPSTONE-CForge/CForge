@@ -1,0 +1,147 @@
+{
+ "data-dashboard-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome back, Ben Student",
+   "h2 Factorial Frames",
+   "h2 Your skills by module",
+   "h2 Needs attention",
+   "h2 Recent activity"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "CForge Adaptive C skill development (215x40)",
+   "Collapse sidebar (215x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (127x32)",
+   "Functions (82x23)",
+   "Pointers (70x23)",
+   "Parameter Passing (157x23)",
+   "SO 3.1 Pointer Declaration, Initialization, and De (438x25)",
+   "Send the Address (129x25)",
+   "Clamp a Value (104x25)",
+   "Expecting the Original to Change (238x25)",
+   "Pointer or Value? (124x25)"
+  ],
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 5,
+  "primaryButtons": [
+   "Continue learning"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-dashboard-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome back, Ben Student",
+   "h2 Factorial Frames",
+   "h2 Your skills by module",
+   "h2 Needs attention",
+   "h2 Recent activity"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)",
+   "Functions (82x23)",
+   "Pointers (70x23)",
+   "Parameter Passing (157x23)",
+   "Send the Address (129x25)",
+   "Clamp a Value (104x25)",
+   "Expecting the Original to Change (195x25)",
+   "Pointer or Value? (124x25)"
+  ],
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 5,
+  "primaryButtons": [
+   "Continue learning"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-dashboard-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome back, Ben Student",
+   "h2 Factorial Frames",
+   "h2 Your skills by module",
+   "h2 Needs attention",
+   "h2 Recent activity"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "CForge Adaptive C skill development (215x40)",
+   "Collapse sidebar (215x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (127x32)",
+   "Functions (82x23)",
+   "Pointers (70x23)",
+   "Parameter Passing (157x23)",
+   "SO 3.1 Pointer Declaration, Initialization, and De (438x25)",
+   "Send the Address (129x25)",
+   "Clamp a Value (104x25)",
+   "Expecting the Original to Change (238x25)",
+   "Pointer or Value? (124x25)"
+  ],
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 5,
+  "primaryButtons": [
+   "Continue learning"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-dashboard-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome back, Ben Student",
+   "h2 Factorial Frames",
+   "h2 Your skills by module",
+   "h2 Needs attention",
+   "h2 Recent activity"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)",
+   "Functions (82x23)",
+   "Pointers (70x23)",
+   "Parameter Passing (157x23)",
+   "Send the Address (129x25)",
+   "Clamp a Value (104x25)",
+   "Expecting the Original to Change (195x25)",
+   "Pointer or Value? (124x25)"
+  ],
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 5,
+  "primaryButtons": [
+   "Continue learning"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "consoleErrors": []
+}

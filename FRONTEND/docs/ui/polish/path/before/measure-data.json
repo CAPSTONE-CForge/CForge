@@ -1,0 +1,131 @@
+{
+ "data-path-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 My Learning Path",
+   "h2 Factorial Frames",
+   "h2 Stage 1 Functions",
+   "h2 Stage 2 Pointers",
+   "h2 Stage 3 Parameter Passing",
+   "h2 Path adjustments"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "CForge Adaptive C skill development (215x40)",
+   "Collapse sidebar (215x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (127x32)",
+   "Map (49x32)",
+   "List (45x32)"
+  ],
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 28,
+  "primaryButtons": [
+   "Continue learning"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-path-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 My Learning Path",
+   "h2 Factorial Frames",
+   "h2 Stage 1 · Functions",
+   "h2 Stage 2 · Pointers",
+   "h2 Stage 3 · Parameter Passing",
+   "h2 Path adjustments"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)",
+   "SO 1.4 Return Values and Void Functions (307x26)",
+   "SO 1.5 Variable Scope and Lifetime (265x26)",
+   "SO 2.1 Pass-by-Value Mechanics (248x26)"
+  ],
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 28,
+  "primaryButtons": [
+   "Continue learning"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-path-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 My Learning Path",
+   "h2 Factorial Frames",
+   "h2 Stage 1 Functions",
+   "h2 Stage 2 Pointers",
+   "h2 Stage 3 Parameter Passing",
+   "h2 Path adjustments"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "CForge Adaptive C skill development (215x40)",
+   "Collapse sidebar (215x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (127x32)",
+   "Map (49x32)",
+   "List (45x32)"
+  ],
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 28,
+  "primaryButtons": [
+   "Continue learning"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-path-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 My Learning Path",
+   "h2 Factorial Frames",
+   "h2 Stage 1 · Functions",
+   "h2 Stage 2 · Pointers",
+   "h2 Stage 3 · Parameter Passing",
+   "h2 Path adjustments"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)",
+   "SO 1.4 Return Values and Void Functions (307x26)",
+   "SO 1.5 Variable Scope and Lifetime (265x26)",
+   "SO 2.1 Pass-by-Value Mechanics (248x26)"
+  ],
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 28,
+  "primaryButtons": [
+   "Continue learning"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "consoleErrors": []
+}

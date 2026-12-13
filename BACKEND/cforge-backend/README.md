@@ -32,7 +32,7 @@ In terminal 2, from BACKEND/cforge-backend:
     mvn test
     mvn spring-boot:run
 
-Spring listens on 8080; the grading server binds to 127.0.0.1:8081. The frontend already accepts VITE_API_MODE=api and VITE_API_BASE_URL=http://localhost:8080 in a local, ignored .env file. Use the teammate's existing frontend from its own branch or worktree. No changes to frontend source are necessary.
+Spring listens on 8080; the grading server binds to 127.0.0.1:8081. The frontend reads VITE_API_BASE_URL=http://localhost:8080 from a local, ignored .env file. Use the teammate's existing frontend from its own branch or worktree. No changes to frontend source are necessary.
 
 ## Security and limitations
 

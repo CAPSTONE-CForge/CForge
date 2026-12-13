@@ -1,0 +1,29 @@
+{
+  "id": "1.1-M3",
+  "1440-dark": {
+    "pageSideways": 0,
+    "panelSideways": []
+  },
+  "1440-light": {
+    "pageSideways": 0,
+    "panelSideways": []
+  },
+  "390-dark": {
+    "pageSideways": 0,
+    "panelSideways": []
+  },
+  "390-light": {
+    "pageSideways": 0,
+    "panelSideways": []
+  },
+  "headerGap390": 81,
+  "focusOrder390": [
+    "Try again",
+    "Ask the tutor",
+    "Not passedTest 1sample",
+    "Jump to line 6",
+    "Not passedTest 2",
+    "Not passedTest 3hidden"
+  ],
+  "consoleErrors": []
+}

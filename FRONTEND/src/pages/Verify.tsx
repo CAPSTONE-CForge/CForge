@@ -14,11 +14,15 @@ import { AuthFrame } from './Auth'
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
-export function Card({ icon, title, children }: { icon: 'mail' | 'check' | 'info' | 'close'; title: string; children: ReactNode }) {
+// result colours, never the accent: done is ok, failed is error, expired is neutral
+const ICON_TONE = { check: 'text-ok', close: 'text-error', info: 'text-ink-muted' } as const
+
+/** `icon` only for a result (done, expired, failed); the waiting pages carry no decorative icon. */
+export function Card({ icon, title, children }: { icon?: 'check' | 'info' | 'close'; title: string; children: ReactNode }) {
   return (
     <main id="main" className="mx-auto max-w-md px-4 pb-12 pt-6 sm:pt-12">
       <section className="auth-enter cf-panel space-y-5 p-6 sm:p-8">
-        <span className="flex h-10 w-10 items-center justify-center rounded-md border border-line-strong text-accent"><Icon name={icon} size={20} /></span>
+        {icon && <span className={`flex h-10 w-10 items-center justify-center rounded-md border border-line-strong ${ICON_TONE[icon]}`}><Icon name={icon} size={20} /></span>}
         <h1 className="text-[1.6rem] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
         {children}
       </section>
@@ -74,14 +78,14 @@ export function VerifyPage() {
   const signOut = async () => { if (busy) return; setBusy('out'); try { await logout() } finally { setBusy('') } }
   return (
     <AuthFrame>
-      <Card icon="mail" title="Verify your email address">
+      <Card title="Verify your email address">
         <p className="text-[15px] text-ink-muted">We sent a link to <b className="font-medium text-ink" data-testid="verify-email">{student.email}</b>. Open it to finish creating your account. This page continues by itself once your email is verified.</p>
         <div role="status" aria-live="polite">{note && <p className={`text-sm ${note.tone === 'error' ? 'text-error' : note.tone === 'ok' ? 'text-ok' : 'text-ink-muted'}`}>{note.text}</p>}</div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
           <button className="btn btn-outline btn-sm gap-1.5" onClick={resend} disabled={!!busy || left > 0} data-testid="resend">
             <Icon name="refresh" size={14} />{busy === 'resend' ? 'Sending…' : left > 0 ? `Resend email in ${left > 90 ? `${Math.ceil(left / 60)} min` : `${left} s`}` : 'Resend email'}
           </button>
-          {!editing && <button className="text-sm font-medium text-accent hover:underline disabled:opacity-50" disabled={!!busy} onClick={() => { setEditing(true); setNewEmail(''); setEmailErr('') }}>Use a different email</button>}
+          {!editing && <button className="inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline disabled:opacity-50" disabled={!!busy} onClick={() => { setEditing(true); setNewEmail(''); setEmailErr('') }}>Use a different email</button>}
         </div>
         {editing && (
           <form onSubmit={change} noValidate className="space-y-2">
@@ -90,14 +94,14 @@ export function VerifyPage() {
             </label>
             {emailErr && <p id="new-email-err" className="text-sm text-error">{emailErr}</p>}
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className="btn btn-primary btn-sm" disabled={!!busy}>{busy === 'change' ? 'Sending…' : 'Send the link to this email'}</button>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => setEditing(false)}>Cancel</button>
+              <button type="submit" className="btn btn-primary" disabled={!!busy}>{busy === 'change' ? 'Sending…' : 'Send the link to this email'}</button>
+              <button type="button" className="btn btn-ghost" disabled={!!busy} onClick={() => setEditing(false)}>Cancel</button>
             </div>
           </form>
         )}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <button className="text-sm text-ink-muted underline underline-offset-4 hover:text-ink disabled:opacity-50" onClick={check} disabled={!!busy}>{busy === 'check' ? 'Checking…' : 'Already verified? Check now'}</button>
-          <button className="btn btn-ghost btn-sm -mr-2" onClick={signOut} disabled={!!busy}>Sign out</button>
+          <button className="inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline disabled:opacity-50" onClick={check} disabled={!!busy}>{busy === 'check' ? 'Checking…' : 'Already verified? Check now'}</button>
+          <button className="inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline disabled:opacity-50" onClick={signOut} disabled={!!busy}>Sign out</button>
         </div>
       </Card>
     </AuthFrame>
@@ -150,7 +154,7 @@ export function VerifyLanding({ token }: { token: string }) {
       setResent(r.status === 'ok' ? 'We sent a new link. Open the newest email.' : `You can ask for a new link in ${plural(Math.ceil(r.retryAfterSec / 60), 'minute')}.`)
     } catch (e) { setResent(message(e)) } finally { setBusy(false) }
   }
-  if (!result) return <AuthFrame><Card icon="mail" title="Checking your link…"><p className="text-[15px] text-ink-muted" role="status">One moment.</p></Card></AuthFrame>
+  if (!result) return <AuthFrame><Card title="Checking your link…"><p className="text-[15px] text-ink-muted" role="status">One moment.</p></Card></AuthFrame>
   if (result === 'error') return <AuthFrame><Card icon="close" title="The link could not be checked"><p className="text-[15px] text-error" role="alert">{err}</p><p className="text-sm text-ink-muted">Check your connection, then try again. The link stays valid until it is used.</p><div className="flex flex-wrap gap-2"><button className="btn btn-primary" onClick={open}>Try again</button><button className="btn btn-outline" onClick={() => navigate('/')}>Back to sign in</button></div></Card></AuthFrame>
   if (result === 'other_tab') return (
     <AuthFrame>
