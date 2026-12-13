@@ -12,7 +12,7 @@ import { askConfirm } from '../components/confirm'
 import Editor from '../components/Editor'
 import { Icon, Mark } from '../components/icons'
 import { CodeBlock, DiffBadge, Link, Notice, Pill, Tip, navigate } from '../components/primitives'
-import { useStepKeys, Visualizer } from '../components/Visualizer'
+import { ExecutionToolbar, SnapshotConsole, useStepKeys, Visualizer } from '../components/Visualizer'
 import { HeaderActions } from '../components/HeaderActions'
 import { ToolRail, type Tool } from '../components/ToolRail'
 import { Tutor } from '../components/Tutor'
@@ -467,9 +467,9 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
       <Visualizer snaps={run.snapshots} step={step} setStep={setStep} truncated={run.truncated} voiceAllowed={!hard && !verifying} activityId={a.id} narration={a.difficulty === 'medium' ? 'short' : 'detailed'} flow callMarks heap={run.snapshots.some((x) => x.heap.length > 0)}
         render={(p) => (
           <>
+            <ExecutionToolbar controls={p.controls} slider={p.slider} testId="workspace-playback" />
+            <SnapshotConsole snap={snap} prev={step > 0 ? run.snapshots[Math.min(step, steps - 1) - 1] : undefined} testId="visualizer-console" />
             <div style={{ zoom }}>{p.memory}</div>
-            {p.controls}
-            {p.slider}
             <div><h3 className="label mb-1">What’s happening</h3>{p.narration}</div>
           </>
         )} />

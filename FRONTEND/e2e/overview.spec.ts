@@ -152,3 +152,83 @@ test('phone width: no sideways scroll, 44px targets, dark and light; screenshots
     }
   }
 })
+
+// Module samples play silently at a fixed interval and expose only output produced so far.
+test('all module overviews use fast silent playback and step-specific output', async ({ page }) => {
+  await registerNewStudent(page)
+  for (const [module, expected] of [['functions', '8'], ['pointers', '9'], ['params', '5 6']] as const) {
+    await page.goto(`/#/module/${module}`)
+    const panel = overview(page)
+    await panel.getByRole('button', { name: 'Step through the sample' }).click()
+    const count = panel.getByTestId('step-count')
+    const output = panel.getByTestId('overview-console')
+    await expect(count).toHaveText(/^Step 1 of/)
+    await expect(output).toHaveText('(nothing printed yet)')
+    const toolbar = panel.getByTestId('overview-playback')
+    await expect(toolbar.getByRole('slider', { name: 'Execution step' })).toHaveAttribute('aria-valuetext', /^Step 1 of \d+, line \d+$/)
+    const order = await panel.evaluate((el) => {
+      const controls = el.querySelector('[data-testid="overview-playback"]')!
+      const console = el.querySelector('[data-testid="execution-console-panel"]')!
+      const memory = el.querySelector('[data-testid="function-transition"]')!
+      return !!(controls.compareDocumentPosition(console) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        !!(console.compareDocumentPosition(memory) & Node.DOCUMENT_POSITION_FOLLOWING)
+    })
+    expect(order).toBe(true)
+    await expect(panel.getByRole('button', { name: 'Voiceover' })).toHaveCount(0)
+    await expect(panel.getByRole('combobox', { name: 'Playback speed' })).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect(count).not.toHaveText(/^Step 1 of/, { timeout: 3000 })
+    await panel.getByRole('button', { name: 'Pause', exact: true }).click()
+    const paused = await count.textContent()
+    await page.waitForTimeout(1100)
+    await expect(count).toHaveText(paused!)
+    await panel.getByRole('button', { name: 'Last step', exact: true }).click()
+    await expect(output).toHaveText(expected)
+    await panel.getByRole('button', { name: 'First step', exact: true }).click()
+    await expect(output).toHaveText('(nothing printed yet)')
+    await expect(panel.getByTestId('voice-failed')).toHaveCount(0)
+  }
+})
+
+// FR-VIS-01/03: control flow and return values must follow the real frames of the sample.
+test('function call, parameters and return are shown from execution snapshots', async ({ page }) => {
+  await registerNewStudent(page)
+  await page.goto('/#/module/functions')
+  const panel = overview(page)
+  await panel.getByRole('button', { name: 'Step through the sample' }).click()
+  const event = panel.getByTestId('function-event')
+  const count = panel.getByTestId('step-count')
+  await expect(event).toHaveText('Program entry')
+  const total = Number((await count.textContent())!.split(' of ')[1])
+  let called = false
+  let returned = false
+  let resumed = false
+  for (let i = 1; i < total; i++) {
+    await panel.getByRole('button', { name: 'Next step', exact: true }).click()
+    await expect(count).toHaveText('Step ' + (i + 1) + ' of ' + total)
+    const kind = await event.textContent()
+    if (kind === 'Function call') {
+      called = true
+      await expect(panel.getByTestId('frame-call-link')).toContainText('main() calls twice()')
+      await expect(panel.getByTestId('active-frame')).toContainText('twice()')
+      await expect(panel.getByTestId('active-frame')).toContainText('param')
+      await expect(panel.getByTestId('active-frame').locator('[data-addr]', { hasText: /^4/ }).first()).toBeVisible()
+      await expect(panel.getByTestId('overview-console')).toHaveText('(nothing printed yet)')
+    }
+    if (kind === 'Return' && await panel.getByTestId('active-frame').textContent().then((s) => s?.includes('twice()'))) {
+      returned = true
+      await expect(panel.getByTestId('function-return-value')).toHaveText('8')
+    }
+    if (kind === 'Control resumes') {
+      resumed = true
+      await expect(panel.getByTestId('active-frame')).toContainText('main()')
+      await expect(panel.getByTestId('frame-call-link')).toHaveCount(0)
+    }
+  }
+  expect({ called, returned, resumed }).toEqual({ called: true, returned: true, resumed: true })
+  await expect(event).toHaveText('Program finished')
+  await expect(panel.getByTestId('overview-console')).toHaveText('8')
+  await panel.getByRole('button', { name: 'First step', exact: true }).click()
+  await expect(event).toHaveText('Program entry')
+  await expect(panel.getByTestId('frame-call-link')).toHaveCount(0)
+})

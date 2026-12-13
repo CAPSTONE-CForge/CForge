@@ -10,7 +10,7 @@ import { Icon } from '../components/icons'
 import { Link, Notice, Tip, navigate } from '../components/primitives'
 import Editor from '../components/Editor'
 import { Callout, PageHeader } from '../components/ui'
-import { useStepKeys, Visualizer } from '../components/Visualizer'
+import { ExecutionToolbar, SnapshotConsole, useStepKeys, Visualizer } from '../components/Visualizer'
 import { Rich } from './Overview'
 
 export function LabsIndex() {
@@ -258,13 +258,10 @@ function LabInner({ module, exp }: { module: ModuleId; exp?: string }) {
                 render={({ controls, slider, narration, memory }) => (
                   <>
                     {run.runtimeError && <Callout tone="error" title="The program stopped with an error">{run.runtimeError.msg}</Callout>}
+                    <ExecutionToolbar controls={controls} slider={slider} testId="lab-playback" />
+                    <SnapshotConsole snap={snap} prev={step > 0 ? run.snapshots[step - 1] : undefined} testId="lab-console" />
                     {memory}
-                    <div className="space-y-2" data-testid="lab-playback">{controls}{slider}</div>
                     <div><h3 className="label mb-1">What’s happening</h3>{narration}</div>
-                    <div>
-                      <h3 className="label mb-1">Console output</h3>
-                      <pre className="code whitespace-pre-wrap rounded-md bg-sunken p-3 text-[13px]" data-testid="lab-console">{snap?.out || <span className="text-ink-faint">(nothing printed yet)</span>}</pre>
-                    </div>
                     {run.warnings.length ? <div className="space-y-1">{run.warnings.map((w, i) => <div key={i} className="code rounded border border-warn bg-warn-soft p-1.5 text-sm text-warn">warning: {w.msg}</div>)}</div> : null}
                   </>
                 )} />

@@ -21,6 +21,31 @@ class GeminiSpeechServiceTest {
         assertArrayEquals(new byte[] {1, 2, 3, 4}, java.util.Arrays.copyOfRange(wav, 44, 48));
     }
 
+    @Test void existingWavIsNotWrappedTwice() {
+        byte[] original = GeminiSpeechService.wav(new byte[] {1, 2, 3, 4});
+        assertArrayEquals(original, GeminiSpeechService.validateWav(original));
+        byte[] malformed = original.clone();
+        malformed[0] = 'X';
+        assertThrows(ApiFailure.class, () -> GeminiSpeechService.validateWav(malformed));
+        byte[] wrongRate = original.clone();
+        ByteBuffer.wrap(wrongRate).order(ByteOrder.LITTLE_ENDIAN).putInt(24, 16000);
+        assertThrows(ApiFailure.class, () -> GeminiSpeechService.validateWav(wrongRate));
+    }
+
+    @Test void modernTtsUsesLiteralTranscript() {
+        var body = GeminiSpeechService.requestBody(new ObjectMapper(), "gemini-3.8-flash-lite-tts", "Read this.");
+        assertEquals("Read this.", body.at("/contents/0/parts/0/text").asText());
+        assertEquals("AUDIO", body.at("/generationConfig/responseModalities/0").asText());
+        assertEquals("Kore", body.at("/generationConfig/speechConfig/voiceConfig/prebuiltVoiceConfig/voiceName").asText());
+    }
+
+    @Test void providerDiagnosticsNeverExposeRawMessage() {
+        var json = new ObjectMapper();
+        assertEquals("BILLING_OR_TIER", GeminiSpeechService.errorCategory(json, "{\"error\":{\"message\":\"Billing must be enabled\",\"status\":\"FAILED_PRECONDITION\"}}"));
+        assertEquals("INVALID_ARGUMENT", GeminiSpeechService.errorCategory(json, "{\"error\":{\"message\":\"arbitrary private text\",\"status\":\"INVALID_ARGUMENT\"}}"));
+        assertEquals("UNKNOWN", GeminiSpeechService.errorCategory(json, "not json"));
+    }
+
     @Test void malformedPcmIsRefused() {
         assertThrows(ApiFailure.class, () -> GeminiSpeechService.wav(new byte[0]));
         assertThrows(ApiFailure.class, () -> GeminiSpeechService.wav(new byte[1]));

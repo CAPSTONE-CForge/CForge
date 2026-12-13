@@ -98,3 +98,45 @@ test('visualize: the middle shows only the code, arrows and the controls step, B
   await page.getByRole('button', { name: 'Replay that run' }).first().click()
   await expect(page.getByTestId('exec-line')).toContainText('stops here')
 })
+
+// FR-VIS-01/04: output comes from each actual execution snapshot, not the completed run.
+test('visualizer displays output for the current step', async ({ page }) => {
+  await registerNewStudent(page)
+  await page.goto('/#/activity/1.1-E2')
+  await page.locator('.cm-content').fill([
+    '#include <stdio.h>',
+    'int main(void) {',
+    '  printf("5\\n");',
+    '  printf("10\\n");',
+    '  return 0;',
+    '}'
+  ].join('\n'))
+  await page.getByRole('button', { name: 'Visualize', exact: true }).click()
+  await page.getByLabel(/Before you run/).fill('5\n10')
+  await page.getByRole('button', { name: 'Run and compare' }).click()
+
+  const output = page.getByTestId('visualizer-console')
+  const count = page.getByTestId('step-count')
+  await expect(page.getByTestId('workspace-playback').getByRole('slider')).toHaveAttribute('aria-valuetext', /^Step 1 of \d+, line \d+$/)
+  await expect(output).toHaveText('(nothing printed yet)')
+  await expect(count).toHaveText(/^Step 1 of \d+$/)
+  const total = Number((await count.textContent())!.split(' of ')[1])
+  const observed = []
+  let before = ''
+  for (let i = 1; i < total; i++) {
+    await page.getByRole('button', { name: 'Next step', exact: true }).click()
+    await expect(count).toHaveText('Step ' + (i + 1) + ' of ' + total)
+    const text = (await output.textContent())?.trim() ?? ''
+    observed.push(text)
+    if (text !== '(nothing printed yet)' && text !== before) {
+      await expect(output.locator('.cf-out-new')).toBeVisible()
+      before = text
+    }
+  }
+  expect(observed).toContain('5')
+  await expect(output).toHaveText('5\n10')
+  await page.getByRole('button', { name: 'First step', exact: true }).click()
+  await expect(output).toHaveText('(nothing printed yet)')
+  await page.getByRole('button', { name: 'Last step', exact: true }).click()
+  await expect(output).toHaveText('5\n10')
+})
