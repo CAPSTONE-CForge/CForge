@@ -1,4 +1,4 @@
-import { Mark } from '../components/icons'
+import { Icon, Mark } from '../components/icons'
 import { Suspense, lazy, useState } from 'react'
 import type { Difficulty, ModuleId, ObjectiveId } from '../services/api/types'
 import { useApp } from '../state/store'
@@ -16,6 +16,7 @@ export function ModulePage({ id }: { id: ModuleId }) {
   const content = useApp((s) => s.content)!
   const catalog = useApp((s) => s.catalog)!
   const route = useRoute()
+  const [showLocked, setShowLocked] = useState(false)
   const m = catalog.modules.find((x) => x.id === id)
   if (!m) return <Notice tone="rose" title="Unknown module">That module does not exist. Pick one from the sidebar.</Notice>
   const objs = content.sequence.filter((o) => content.objectives[o].module === id)
@@ -62,10 +63,11 @@ export function ModulePage({ id }: { id: ModuleId }) {
   return (
     <div className="space-y-8">
       <PageHeader eyebrow={`Stage ${m.stage} of 3`} title={m.title} summary={<span data-testid="module-progress">{applying} of {objs.length} objectives at Applying Independently or higher</span>} />
-      <section className="cf-panel grid gap-x-8 gap-y-4 p-5 md:grid-cols-3" aria-label="About this module">
-        <div><h2 className="text-sm font-semibold">What you develop</h2><p className="mt-1 text-[15px] text-ink-muted">{m.summary}</p></div>
-        <div><h2 className="text-sm font-semibold">Why it matters</h2><p className="mt-1 text-[15px] text-ink-muted">{m.why}</p></div>
-        <div><h2 className="text-sm font-semibold">How it connects</h2><p className="mt-1 text-[15px] text-ink-muted">{m.next}</p></div>
+      <section className="cf-panel grid gap-x-8 gap-y-5 p-6 md:grid-cols-3" aria-labelledby="about-module">
+        <h2 id="about-module" className="sr-only">About this module</h2>
+        <div><h3 className="text-base font-semibold">What you develop</h3><p className="mt-1.5 text-base leading-relaxed">{m.summary}</p></div>
+        <div><h3 className="text-base font-semibold">Why it matters</h3><p className="mt-1.5 text-base leading-relaxed">{m.why}</p></div>
+        <div><h3 className="text-base font-semibold">How it connects</h3><p className="mt-1.5 text-base leading-relaxed">{m.next}</p></div>
       </section>
       <Suspense fallback={<div className="cf-panel h-11" />}><Overview key={`${id}|${focus}`} module={id} focus={focus} start={start} /></Suspense>
       <section aria-label="Available now">
@@ -74,8 +76,13 @@ export function ModulePage({ id }: { id: ModuleId }) {
       </section>
       {locked.length > 0 && (
         <section aria-label="Locked">
-          <div className="mb-3 flex items-baseline justify-between gap-4 px-1"><h2 className="text-lg font-semibold">Locked</h2><span className="text-sm text-ink-muted">{locked.length} objective{locked.length === 1 ? '' : 's'}</span></div>
-          <ul className="grid gap-4 md:grid-cols-2 md:items-start">{locked.map(card)}</ul>
+          {/* closed on every visit: what is open now comes first */}
+          <h2 className="mb-3 text-lg font-semibold">
+            <button type="button" className="btn btn-ghost -ml-2 gap-2 px-2 text-lg font-semibold text-ink" aria-expanded={showLocked} aria-controls="locked-objectives" onClick={() => setShowLocked(!showLocked)}>
+              <Icon name="chevronRight" size={18} className={`transition-transform ${showLocked ? 'rotate-90' : ''}`} />{showLocked ? 'Hide' : 'Show'} locked objectives ({locked.length})
+            </button>
+          </h2>
+          <ul id="locked-objectives" className={`${showLocked ? 'grid' : 'hidden'} gap-4 md:grid-cols-2 md:items-start`}>{locked.map(card)}</ul>
         </section>
       )}
     </div>
