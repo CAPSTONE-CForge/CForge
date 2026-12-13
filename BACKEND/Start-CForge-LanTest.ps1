@@ -104,7 +104,7 @@ $keepEnv = @('CFORGE_TEST_DB_URL', 'CFORGE_GRADING_SECRET', 'CFORGE_JWT_SECRET',
     'SUPABASE_DB_PASSWORD', 'CFORGE_GRADING_URL', 'CFORGE_CORS_ORIGIN', 'CFORGE_FRONTEND_URL', 'CFORGE_ALLOW_PRIVATE_HTTP_LINKS',
     'SERVER_ADDRESS', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM', 'SMTP_AUTH', 'SMTP_STARTTLS',
     'SMTP_SSL', 'SMTP_CONNECT_TIMEOUT_MS', 'SMTP_READ_TIMEOUT_MS', 'SMTP_WRITE_TIMEOUT_MS', 'CFORGE_AI_ENABLED', 'GEMINI_API_KEY',
-    'VITE_API_MODE', 'VITE_API_BASE_URL')
+    'VITE_API_BASE_URL')
 $previous = @{}
 foreach ($key in $keepEnv) { $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
 
@@ -167,7 +167,6 @@ try {
     if (-not $up) { throw 'The backend did not report UP within 3 minutes. Read the backend window, then close both windows.' }
 
     # 7. Frontend: the checked API-mode bundle, built for this address and served on it.
-    $env:VITE_API_MODE = 'api'
     $env:VITE_API_BASE_URL = "http://${LanIp}:8080"
     Push-Location $frontend
     try {

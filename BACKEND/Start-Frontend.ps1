@@ -10,7 +10,6 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 
 function Start-CheckedBundle([string]$frontend) {
-    $env:VITE_API_MODE = 'api'
     $env:VITE_API_BASE_URL = 'http://localhost:8080'
     Push-Location $frontend
     try {
