@@ -59,7 +59,7 @@ const DEFINED: Omit<Objective, 'prereqs' | 'related'>[] = [
   // ---------------- Functions
   {
     id: '1.1', module: 'functions', title: 'Function Declaration and Prototyping', kind: 'technical', genuine: [], gates: [],
-    competencies: ['Tell a prototype, a definition and a call apart', 'Write a valid prototype (return type, name, parameter list, semicolon)'],
+    competencies: ['Tell a prototype, a definition and a call apart', 'Write a valid prototype'],
     what: 'You will tell apart a prototype (the promise that a function exists), a definition (its body) and a call (using it), and write prototypes that let main call functions defined later.',
     why: 'The compiler reads top to bottom. Without a prototype, calling a function that is defined further down is an error in modern C.',
     next: 'Once functions are declared correctly, you will write their bodies in SO 1.2.',

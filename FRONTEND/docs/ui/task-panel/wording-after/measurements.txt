@@ -1,0 +1,9 @@
+1.1-M3 1440x900: content 747px in a panel of 747px
+1.1-M3 1280x720: content 567px in a panel of 567px
+1.1-M3 390x844: content 377px in a panel of 377px
+1.4-M3 1440x900: content 747px in a panel of 747px
+1.4-M3 1280x720: content 567px in a panel of 567px
+1.4-M3 390x844: content 357px in a panel of 357px
+2.2-M3 1440x900: content 747px in a panel of 747px
+2.2-M3 1280x720: content 567px in a panel of 567px
+2.2-M3 390x844: content 337px in a panel of 337px

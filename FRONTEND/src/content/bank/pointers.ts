@@ -466,7 +466,7 @@ void advance(char **cur) {
 void create(int **out, int n) {
     *out = malloc(n * sizeof(int));
 }`, tests: ['int *a = NULL;\ncreate(&a, 3);\na[2] = 5;\nprintf("%d\\n", a[2]);\nfree(a);', 'int *a = NULL;\ncreate(&a, 1);\nprintf("%d\\n", a != NULL);\nfree(a);'] },
-  { d: 'h', t: 'Create an Array, Report Success', s: 'A loader creates an array for the caller and reports success.', task: 'Write int createArray(int **out, int n, int value): if n ≤ 0 set *out to NULL and return 0; otherwise allocate n ints, fill with value, store in *out and return 1.', ref: `
+  { d: 'h', t: 'Create an Array, Report Success', s: 'A loader creates an array for the caller and reports success.', task: 'Write createArray(out, n, value): if n ≤ 0, set *out to NULL and return 0; otherwise allocate n ints filled with value, store them in *out and return 1.', ref: `
 int createArray(int **out, int n, int value) {
     if (n <= 0) {
         *out = NULL;
@@ -946,7 +946,7 @@ int *runLength(const int *a, int n, int *outN) {
     *outN = k;
     return r;
 }`, tests: ['int a[] = {7, 7, 3, 3, 3, 1};\nint m;\nint *r = runLength(a, 6, &m);\nfor (int i = 0; i < m; i++) printf("%d ", r[i]);\nprintf("\\n");\nfree(r);', 'int a[] = {5};\nint m;\nint *r = runLength(a, 1, &m);\nprintf("%d %d %d\\n", m, r[0], r[1]);\nfree(r);'] },
-  { d: 'h', t: 'Two-Sum Positions', s: 'A budget tool finds two items that add up to a target.', task: 'Write int twoSum(const int *a, int n, int target, int *i, int *j): find the first pair i < j with a[i] + a[j] == target, store their indexes, return 1; return 0 if none.', ref: `
+  { d: 'h', t: 'Two-Sum Positions', s: 'A budget tool finds two items that add up to a target.', task: 'Write twoSum: find the first pair i < j with a[i] + a[j] == target, store their indexes and return 1; return 0 if none.', ref: `
 int twoSum(const int *a, int n, int target, int *i, int *j) {
     for (int x = 0; x < n; x++) {
         for (int y = x + 1; y < n; y++) {
