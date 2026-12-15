@@ -14,9 +14,16 @@ export const POINTER_TRACE_STEPS = [
   'Keep track of each value and what each arrow points to.',
   'Write down each line the program prints, in order.',
 ]
-const TRACE_BY_MODULE: Record<string, string[]> = { '1.': TRACE_STEPS, '3.': POINTER_TRACE_STEPS }
+export const PARAM_TRACE_STEPS = [
+  'Start at main and read one line at a time.',
+  'Keep track of the value in each variable, in main and in each function.',
+  'Write down each line the program prints, in order.',
+]
+const TRACE_BY_MODULE: Record<string, string[]> = { '1.': TRACE_STEPS, '2.': PARAM_TRACE_STEPS, '3.': POINTER_TRACE_STEPS }
 
 const RUN = 'Run the sample test, then submit.'
+/** Whole programs have no sample test call. */
+const PROG = 'Run it and check the output.'
 const RUN_INPUT = 'Run it with the sample input and check the output.'
 
 /** Steps by activity id: 3 or 4 short sentences, each starting with a verb. */
@@ -56,7 +63,7 @@ export const STEPS: Record<string, string[]> = {
   '1.3-E4': ['Find the given star function.', 'Make printRating call star n times.', 'Print a newline after the stars.', RUN],
   '1.3-M1': ['Find the given add function.', 'Make total3 add a, b and c using only calls to add.', 'Give the total as the result.', RUN],
   '1.3-M2': ['Find the given max2 and min2.', 'Use them to keep the score from going below 0 or above 100.', 'Give that score as the result.', RUN],
-  '1.3-M3': ['Read each function to see what it does.', 'Work out the order the steps must run in.', 'Change the order of the calls in main, not the functions.', 'Run it and check the output.'],
+  '1.3-M3': ['Read each function to see what it does.', 'Work out the order the steps must run in.', 'Change the order of the calls in main, not the functions.', PROG],
   '1.3-M4': ['Find the given step function.', 'Make applyTwice pass x through step two times.', 'Return the result.', RUN],
   '1.3-M5': ['Find countLogin and read what it does.', 'Find where main should call it.', 'Make main call countLogin twice.', 'Run it and check that it prints 2.'],
   '1.3-H1': ['Write subtotal and withService as the task describes.', 'Make finalBill call subtotal first, then withService.', 'Use integer division for the service charge.', RUN],
@@ -71,7 +78,7 @@ export const STEPS: Record<string, string[]> = {
   '1.4-E5': ['Complete showScore so it prints the score in the given format.', 'End the line with a newline.', 'Check the line matches the given format.', RUN],
   '1.4-M1': ['Make maxOf work out the larger of its two values.', 'Make the result usable in arithmetic instead of printing it.', RUN],
   '1.4-M2': ['Read each path through the function.', 'Find the path that ends without a return.', 'Make every path return 1 for allowed or 0 otherwise.', RUN],
-  '1.4-M3': ['Find the call to applyFee in main.', 'See what happens to the value applyFee returns.', 'Fix main so balance gets the new value.', 'Run it and check the output.'],
+  '1.4-M3': ['Find the call to applyFee in main.', 'See what happens to the value applyFee returns.', 'Fix main so balance gets the new value.', PROG],
   '1.4-M4': ['Add up the three values.', 'Return the exact average, with its decimals.', RUN],
   '1.4-M5': ['Find which of a and b is larger.', 'Return how far apart they are, never a negative number.', 'Do not use abs.', RUN],
   '1.4-H1': ['Go through s one character at a time.', 'Count each lowercase a, e, i, o and u.', 'Return the count.', RUN],
@@ -141,6 +148,133 @@ export const STEPS: Record<string, string[]> = {
   '1.8-H3': ['Read both functions and how totalWithFee uses them.', 'Find the scope bug and the return bug.', 'Fix both so the fee is added only for totals under 500.', RUN],
   '1.8-H4': ['Read isPrime and what it should give.', 'Find the cases it gets wrong.', 'Fix isPrime so it is right for every n.', RUN],
   '1.8-H5': ['Read transfer and how it uses fee.', 'Find why the balance can change when it should not.', 'Fix transfer so it follows the rule in the task.', RUN],
+  // 2.1 Pass-by-Value and Copy Semantics
+  '2.1-E1': ['Find each variable in main and in the function.', 'Follow which box each line changes.', 'Type the final value of each box.'],
+  '2.1-E3': ['Work out 12% of price with integer division.', 'Make withTax give price plus that tax as the result.', RUN],
+  '2.1-E4': ['Use n itself as the counter, as the task asks.', 'Count each step as n goes down to 0.', 'Give the number of steps as the result.', RUN],
+  '2.1-E5': ['Find where main reads x.', 'Call square with x and store the result in y.', 'Keep the printf as it is.', PROG],
+  '2.1-M1': ['Read levelUp and the call in main.', 'Make levelUp give the new level as its result, as the task asks.', 'Update the call so main keeps that new level.', PROG],
+  '2.1-M2': ['Give lo when v is below lo.', 'Give hi when v is above hi.', 'Otherwise give v itself.', RUN],
+  '2.1-M4': ['Make convert give amount times rate.', 'Keep the caller’s amount the same, as the task says.', RUN],
+  '2.1-M5': ['Take the digits of n from the right, one at a time.', 'Build the reversed number from them.', 'Give the reversed number as the result.', RUN],
+  '2.1-H1': ['Start from 100 at level 1, as the task says.', 'Make each level need 50% more than the one before, with integer division.', RUN],
+  '2.1-H2': ['Make normalize give an angle from 0 to 359.', 'Make it work for negatives too, as the task says.', RUN],
+  '2.1-H3': ['Make roundTo give the multiple of step nearest to v.', 'Round halves up, as the task says.', RUN],
+  '2.1-H4': ['Make digitalRoot give the one digit left after summing digits again and again.', 'Make it work for any n of 0 or more.', RUN],
+  '2.1-H5': ['Count the steps n takes to reach 1 under the rule in the task.', 'Give the count as the result.', RUN],
+
+  // 2.2 Pass-by-Reference via Pointers
+  '2.2-E1': ['Read what update does with its arguments.', 'Give update the address of score, as the scenario says.', 'Store what it gives back in old.', PROG],
+  '2.2-E2': ['Find the counter that count points to.', 'Make like add 1 to it.', RUN],
+  '2.2-E4': ['Work out the larger of a and b.', 'Store it in the variable out points to.', RUN],
+  '2.2-E5': ['Find where main should call reset.', 'Call reset so timer becomes 0.', PROG],
+  '2.2-M1': ['Save one of the two values first.', 'Exchange the values a and b point to.', RUN],
+  '2.2-M2': ['Work out a divided by b and the remainder.', 'Store the quotient where q points and the remainder where r points.', RUN],
+  '2.2-M3': ['Read what the function main calls expects.', 'Compare it with the call in main.', 'Fix the call, not the function.', PROG],
+  '2.2-M4': ['Read the compiler error and the body of halve.', 'Make the body change the value n points to.', 'Halve it with integer division.', RUN],
+  '2.2-M5': ['Find the smallest and the largest of a, b and c.', 'Store the smallest where mn points and the largest where mx points.', RUN],
+  '2.2-H1': ['Split total minutes into hours and minutes.', 'Store each part where h and m point.', RUN],
+  '2.2-H2': ['Put the three values in order from smallest to largest.', 'Leave them where a, b and c point, as the task asks.', RUN],
+  '2.2-H3': ['Store value in the variable slot points to.', 'Give the value it held before as the result.', RUN],
+  '2.2-H4': ['Take percent off the price.', 'Update the price in place, as the scenario says.', RUN],
+  '2.2-H5': ['Follow the rule in the task for when a withdrawal is allowed.', 'Give 1 when it is, and 0 when it is not.', RUN],
+
+  // 2.3 const-Qualified Parameters
+  '2.3-E2': ['Go through the n values without changing them.', 'Add each one to a total.', 'Give the total as the result.', RUN],
+  '2.3-E3': ['Keep the const, as the task asks.', 'Work out the doubled sum in a new variable.', 'Give that sum as the result.', RUN],
+  '2.3-E4': ['Print each element followed by a space.', 'Print a newline at the end.', RUN],
+  '2.3-E5': ['Go through s one character at a time.', 'Count each capital letter.', 'Give the count as the result.', RUN],
+  '2.3-M1': ['Look at each value in order.', 'Give the index of the first one equal to v.', 'Give -1 if v is not there.', RUN],
+  '2.3-M2': ['Read what scaleAll must do to the data.', 'Fix the signature so it can change the values.', 'Double every element.', RUN],
+  '2.3-M3': ['Add up the n readings without changing them.', 'Give the average, with its decimals.', RUN],
+  '2.3-M4': ['Make both parameters const, as the task asks.', 'Fix the body so it only reads the two values.', 'Give 1, -1 or 0 as the task describes.', RUN],
+  '2.3-M5': ['Find each word in s.', 'Count the words longer than k letters.', 'Give the count as the result.', RUN],
+  '2.3-H1': ['Find the largest of the n values.', 'Give it as the result.', RUN],
+  '2.3-H2': ['Count the words in s, with one or more spaces between them.', 'Give the count as the result.', RUN],
+  '2.3-H3': ['Give 1 when s reads the same both ways, and 0 otherwise.', 'Keep the word unchanged, as the scenario says.', RUN],
+  '2.3-H4': ['Copy each character of src into dst, in uppercase.', 'Make dst hold the whole name.', RUN],
+  '2.3-H5': ['Multiply the matching values of a and b.', 'Add up the products and give the sum.', RUN],
+
+  // 2.4 Array and String Parameters
+  '2.4-E3': ['Go through all n elements.', 'Set each one to 0.', RUN],
+  '2.4-E4': ['Go through all n elements.', 'Add each one to a total.', 'Give the total as the result.', RUN],
+  '2.4-E5': ['Count the characters in s up to the end of the string.', 'Do not call strlen.', 'Give the count as the result.', RUN],
+  '2.4-M1': ['Go through the n prices.', 'Multiply each one by k.', RUN],
+  '2.4-M2': ['Read how average counts the elements now.', 'Add the parameter n, as the task asks.', 'Use n for the count.', RUN],
+  '2.4-M3': ['Go through s one character at a time.', 'Change each lowercase letter to uppercase.', RUN],
+  '2.4-M4': ['Read how initials builds out.', 'Find why extra characters print.', 'Fix it so out is a proper string.', RUN],
+  '2.4-M5': ['Go through the n values.', 'Count the ones above t.', 'Give the count as the result.', RUN],
+  '2.4-H1': ['Reverse the characters of s in place, as the scenario says.', 'Make it work for text of any length.', RUN],
+  '2.4-H2': ['Remove every v from the values, keeping the others in order.', 'Give the new count as the result.', RUN],
+  '2.4-H3': ['Find the first letter of each word in s.', 'Make each of those letters a capital.', RUN],
+  '2.4-H4': ['Move the first value to the end, as the scenario describes.', 'Keep the others in their order.', RUN],
+  '2.4-H5': ['Find the value that appears most often.', 'Give the smallest one on a tie, as the scenario says.', RUN],
+
+  // 2.5 Struct Parameters
+  '2.5-E1': ['Find each struct in main and in the function.', 'Follow which box each line changes.', 'Type the final value of each box.'],
+  '2.5-E3': ['Read the width and the height of the rectangle.', 'Give width times height as the result.', RUN],
+  '2.5-E4': ['Reach the caller’s Rect through the parameter.', 'Grow it by d pixels on each side, as the scenario says.', RUN],
+  '2.5-E5': ['Read the x and the y of the point.', 'Print them in the given format.', RUN],
+  '2.5-M1': ['Read how the tests call heal.', 'Change heal so it takes a pointer, as the task asks.', 'Update the body so it adds to the hero’s hp.', RUN],
+  '2.5-M2': ['Work out the middle x and the middle y, with integer division.', 'Give a new Point with those values.', RUN],
+  '2.5-M3': ['Work out the raise from pct, with integer math.', 'Add it to the employee’s salary.', RUN],
+  '2.5-M4': ['Check p against the width and height of r, as the task describes.', 'Give 1 when p is inside and 0 otherwise.', RUN],
+  '2.5-M5': ['Read the compiler error in reset.', 'Fix each member access on the struct pointer.', RUN],
+  '2.5-H1': ['Turn every full 100 xp into one level, as the task describes.', 'Keep the xp that is left over.', RUN],
+  '2.5-H2': ['Give the item with the lower price.', 'Give the first one on a tie.', RUN],
+  '2.5-H3': ['Follow the rule in the task for when a transfer is allowed.', 'Give 1 on success and 0 otherwise.', RUN],
+  '2.5-H4': ['Work out how far apart a and b are in x and in y.', 'Give the sum of the two squares.', RUN],
+  '2.5-H5': ['Find the GCD of num and den.', 'Divide both by it.', RUN],
+
+  // 2.6 Function Pointers as Parameters
+  '2.6-E2': ['Choose the pieces that call f with v.', 'Give what f gives back as the result of apply.', 'Put the pieces in order and leave out the extras.'],
+  '2.6-E3': ['Find the two numbers main reads.', 'Call calc with them, first with add and then with sub.', PROG],
+  '2.6-E5': ['Go through every element.', 'Call f for each one.', RUN],
+  '2.6-M1': ['Start with init.', 'Combine it with each value in turn, using f.', 'Give the final value as the result.', RUN],
+  '2.6-M2': ['Go through the n values.', 'Replace each one with what f gives for it.', RUN],
+  '2.6-M3': ['Read what apply expects.', 'Compare it with what main passes now.', 'Fix the call so it prints 9 then 16.', PROG],
+  '2.6-M4': ['Go through the n values.', 'Count the ones that pass the test pred makes.', 'Give the count as the result.', RUN],
+  '2.6-M5': ['Apply g to x first.', 'Apply f to that, and give what it gives back.', RUN],
+  '2.6-H1': ['Give the index of the first value that passes pred, or -1.', 'Write isEven for the tests, as the task asks.', RUN],
+  '2.6-H2': ['Write sortBy as the bubble sort the task describes, using before.', 'Write desc as the task describes.', RUN],
+  '2.6-H3': ['Apply f to x, n times in a row.', 'Give the final value as the result.', RUN],
+  '2.6-H4': ['Find the element with the largest key, the first one on ties.', 'Write absKey as the task describes.', RUN],
+  '2.6-H5': ['Count the characters of s that pass test.', 'Write isVowel for lowercase a, e, i, o and u.', RUN],
+
+  // 2.7 Parameter Strategy Selection
+  '2.7-E1': ['Read how the sample call uses largest.', 'Choose the parameter and result types that fit that use.', 'Make largest give the larger of a and b.', RUN],
+  '2.7-E2': ['Read the sample call to addOne.', 'Choose a parameter that fits that call.', 'Make the caller’s count go up by 1.', RUN],
+  '2.7-E3': ['Read the sample call to total.', 'Choose the safest parameter for read-only data, as the task asks.', 'Give the total of the n values.', RUN],
+  '2.7-E4': ['Read the sample call to splitHalves.', 'Choose parameters that fit that call.', 'Give back both halves the way the sample call expects.', RUN],
+  '2.7-E5': ['Read the sample call to label.', 'Take the Point by value, as the task says.', 'Print x and y in the given format.', RUN],
+  '2.7-M1': ['Read the sample call to stats.', 'Give back the min and max through pointers, as the task asks.', 'Give the average as the result, with its decimals.', RUN],
+  '2.7-M2': ['Read the sample call to updateBest.', 'Choose parameters that fit that call.', 'Change best only when the new score is higher.', RUN],
+  '2.7-M3': ['Read the sample call to lowerInPlace.', 'Choose a parameter that fits a char array.', 'Change each capital letter in it to lowercase.', RUN],
+  '2.7-M4': ['Read the sample call to swapSeats.', 'Choose parameters that fit that call.', 'Make the two seats trade places.', RUN],
+  '2.7-M5': ['Read the sample call to firstNonDigit.', 'Give 1 when every character is a digit.', 'Otherwise give 0 and the index of the first non-digit, as the task asks.', RUN],
+  '2.7-H1': ['Design applyAll to fit the sample call.', 'Give the number of rejected transactions as the result.', RUN],
+  '2.7-H2': ['Design parseTime to fit the sample call.', 'Give 1 with the hours and minutes for a good time, and 0 for a bad format.', RUN],
+  '2.7-H3': ['Design topScorer to fit the sample call.', 'Give back the best player, the first one on ties.', RUN],
+  '2.7-H4': ['Design summarize to fit the sample call.', 'Fill buf and give the total, as the task describes.', RUN],
+  '2.7-H5': ['Design validOnly to fit the sample call.', 'Give back a new block with the valid values, and their count.', RUN],
+
+  // 2.8 Debugging Parameter Mismatches
+  '2.8-E1': ['Read what triple expects.', 'Compare it with the call in main.', 'Fix the call, not the function.', PROG],
+  '2.8-E2': ['Read what square expects.', 'Compare it with the call in main.', 'Fix the call so it passes the value.', PROG],
+  '2.8-E3': ['Read what the helper expects.', 'Compare it with what report holds.', 'Fix the call inside report.', RUN],
+  '2.8-E4': ['Read what the other function expects.', 'Compare it with what the wrapper holds.', 'Fix the forwarding call.', RUN],
+  '2.8-E5': ['Read what split expects.', 'Compare it with the call in main.', 'Fix the call so both results arrive.', PROG],
+  '2.8-M1': ['Read how the tests call addInterest.', 'Fix the signature to fit that call.', 'Make the body add 5% to the caller’s balance, with integer division.', RUN],
+  '2.8-M2': ['Read what the function main calls expects.', 'Compare it with the call in main.', 'Fix the call in main.', PROG],
+  '2.8-M3': ['Read how the tests call pointAt.', 'Fix the signature to fit that call.', 'Make the body re-aim the caller’s pointer, as the scenario says.', RUN],
+  '2.8-M4': ['Read how maxOf works out the size now.', 'Add the size parameter, as the task asks.', 'Use it to go through the values.', RUN],
+  '2.8-M5': ['Read where average stores its result.', 'Fix the body so the caller’s double gets the average.', RUN],
+  '2.8-H1': ['Find the wrong call, the wrong signature and the lost result.', 'Fix them so it prints the line the task gives.', PROG],
+  '2.8-H2': ['Fix adjust so the tests’ call works.', 'Follow the rule in the scenario for stock that would go negative.', RUN],
+  '2.8-H3': ['Read how count uses its last argument.', 'Fix main so count prints 2, without changing the functions.', PROG],
+  '2.8-H4': ['Fix the signature and body so the caller’s pointer gets the block.', 'Make the block hold n ints, all 0.', RUN],
+  '2.8-H5': ['Fix countA so it keeps its const parameter and only reads.', 'Fix shout so it can change its string.', RUN],
+
   // 3.1 Pointer Declaration, Initialization, and Dereferencing
   '3.1-E1': ['Find each variable and which address is stored where.', 'Follow which box each line changes.', 'Type the final value of each box.'],
   '3.1-E3': ['Find the value p points to.', 'Complete reset so that value becomes 0.', RUN],
@@ -148,7 +282,7 @@ export const STEPS: Record<string, string[]> = {
   '3.1-E5': ['Choose the pieces that declare ptr and aim it at level.', 'Use ptr, not level, to set the value to 5.', 'Put the pieces in order, keep the printf and leave out the extras.'],
   '3.1-M1': ['Find the value p points to.', 'Make addTo increase that value by amount.', RUN],
   '3.1-M2': ['Read the assignment inside setMax.', 'Check whether it changes the pointer or the value it points to.', 'Fix it so the caller’s value changes.', RUN],
-  '3.1-M3': ['Find where p is first used.', 'Make p point at temp before that line.', 'Run it and check the output.'],
+  '3.1-M3': ['Find where p is first used.', 'Make p point at temp before that line.', PROG],
   '3.1-M4': ['Check whether p is NULL first.', 'Return -1 in that case.', 'Otherwise return the value p points to.', RUN],
   '3.1-M5': ['Save the value p points to before changing it.', 'Double the value p points to.', 'Give the saved value as the result.', RUN],
   '3.1-H1': ['Compare the values a and b point to.', 'Return the pointer to the larger one.', 'Return a when the values are equal.', RUN],
@@ -175,7 +309,7 @@ export const STEPS: Record<string, string[]> = {
 
   // 3.3 Dynamic Memory Allocation and Deallocation
   '3.3-E2': ['Choose the pieces that ask for a block big enough for n ints.', 'Use sizeof for the size, as the task asks.', 'Put the pieces in order and leave out the extras.'],
-  '3.3-E3': ['Find the block the program allocates.', 'Find where it stops being used.', 'Add the missing free there.', 'Run it and check the output.'],
+  '3.3-E3': ['Find the block the program allocates.', 'Find where it stops being used.', 'Add the missing free there.', PROG],
   '3.3-E5': ['Ask malloc for n ints.', 'Return 0 if malloc gives back NULL.', 'Otherwise free the block and return 1.', RUN],
   '3.3-M1': ['Work out how many values a to b holds.', 'Allocate a heap block of that size.', 'Fill it with a, then each next number up to b.', 'Give the block as the result.'],
   '3.3-M2': ['Find the length of s.', 'Allocate a new block big enough to hold the copy.', 'Copy s into the new block and return it.', RUN],
@@ -192,7 +326,7 @@ export const STEPS: Record<string, string[]> = {
   '3.4-E1': ['Find each box and the arrows between them.', 'Follow which box each line changes, going through both arrows.', 'Type the final value of each box.'],
   '3.4-E3': ['Find the caller’s pointer through pp.', 'Make it point at target.', RUN],
   '3.4-E4': ['Follow pp one level down.', 'Follow it one more level to the value.', 'Return that value.', RUN],
-  '3.4-E5': ['Find how pp reaches x.', 'Set x to 30 through pp only.', 'Do not use x directly.', 'Run it and check the output.'],
+  '3.4-E5': ['Find how pp reaches x.', 'Set x to 30 through pp only.', 'Do not use x directly.', PROG],
   '3.4-M1': ['Allocate room for one int.', 'Store v in it.', 'Give the new block to the caller through out.', RUN],
   '3.4-M2': ['Read how the tests call clear.', 'Change the parameter so the function can reach the caller’s pointer.', 'Update the body so it clears the caller’s pointer.', RUN],
   '3.4-M3': ['Swap the caller’s two pointers through a and b.', 'Check that each caller’s pointer now points where the other did.', RUN],
@@ -208,10 +342,10 @@ export const STEPS: Record<string, string[]> = {
   '3.5-E1': ['Start at main and read one line at a time.', 'Find the line where the program stops working.', 'Write down only the lines printed before that.'],
   '3.5-E2': ['Start at main and read one line at a time.', 'Find the line that uses memory after it is freed.', 'Write down only the lines printed before the error.'],
   '3.5-E3': ['Check whether p is NULL.', 'Print none in that case.', 'Otherwise print the value p points to.', RUN],
-  '3.5-E4': ['Find where p is used in main.', 'Make p point at count before that line.', 'Run it and check the output.'],
-  '3.5-E5': ['Find the two places that free the same block.', 'Keep only one free.', 'Check that the block is still freed once.', 'Run it and check the output.'],
+  '3.5-E4': ['Find where p is used in main.', 'Make p point at count before that line.', PROG],
+  '3.5-E5': ['Find the two places that free the same block.', 'Keep only one free.', 'Check that the block is still freed once.', PROG],
   '3.5-M1': ['Find where makeCounter keeps start now.', 'Move it into heap memory instead.', 'Return that heap memory, as the task asks.', RUN],
-  '3.5-M2': ['Count the characters in hello, plus the end marker.', 'Fix the buffer size so they all fit.', 'Run it and check the output.'],
+  '3.5-M2': ['Count the characters in hello, plus the end marker.', 'Fix the buffer size so they all fit.', PROG],
   '3.5-M3': ['Find the block allocated inside the loop.', 'Free it before the next round.', 'Check that the sum stays the same.', RUN],
   '3.5-M4': ['Read where the loop starts and stops.', 'Find the index that is out of range.', 'Fix the loop so it only uses 0 to n minus 1.', RUN],
   '3.5-M5': ['Find where popValue frees the block.', 'Read the value before that line.', 'Give the value you read as the result.', RUN],
@@ -256,5 +390,5 @@ export const STEPS: Record<string, string[]> = {
   '3.7-H5': ['Allocate a heap block for n minus 2 averages.', 'Store the average of each 3 values in a row.', 'Store the count in outN, then give the block as the result.', RUN],
 }
 
-/** The steps for one activity, or none (Parameter Passing is not written yet). */
+/** The steps for one activity, or none. */
 export const stepsFor = (id: string, kind: string): string[] | undefined => STEPS[id] ?? (kind === 'trace' ? TRACE_BY_MODULE[id.slice(0, 2)] : undefined)
