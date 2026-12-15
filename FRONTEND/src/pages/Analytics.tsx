@@ -3,7 +3,8 @@ import * as Popover from '@radix-ui/react-popover'
 import { useApp } from '../state/store'
 import { BENCHMARKS, LEARNING_MODES, STATUS_LABEL, STATUS_RANK, buildModel, isFiltered, notApplicable, periodBounds, primaryIndicators, recommend, scopedAnalytics, statusOf, type LearningMode, type Period, type Scope } from '../adaptive'
 import type { AttemptView, LearnerModel, MisconceptionState } from '../adaptive/types'
-import { CHANGE_LABEL, adaptiveChanges, earlyLate, type Count } from '../adaptive/evidence'
+import { adaptiveChanges, earlyLate, type Change, type Count } from '../adaptive/evidence'
+import { OUTCOME_LABEL, delta, groupByObjective, outcome, partsOf, shortLine, summary, type Outcome } from '../adaptive/evidenceView'
 import { MIN_EARLY_LATE, MIN_RATE } from '../adaptive/minimums'
 import { THRESHOLDS, type Difficulty, type ModuleId, type ObjectiveId } from '../services/api/types'
 import { Icon } from '../components/icons'
@@ -453,15 +454,16 @@ function Sub({ title, note, aside, children }: { title: string; note?: string; a
 }
 
 /** Page title with one short line; what the numbers are built from sits behind the info button. */
-/** Each change CForge made to the student's work, with the result on that objective before and after; then the first and
- *  the last 10 graded submissions. Always the whole record (like the competency matrix), never filtered. */
+/** Each change CForge made to the student's work, grouped by objective, with the result on that objective before and
+ *  after; then the first and the last 10 graded submissions. Always the whole record (like the competency matrix), never
+ *  filtered. The words and groups come from evidenceView.ts; the numbers from evidence.ts, unchanged. */
 function AdaptiveEvidence({ model, next, filtered }: { model: LearnerModel; next: string; filtered?: boolean }) {
   const content = useApp((s) => s.content)!
   const [all, setAll] = useState(false)
   const changes = adaptiveChanges(model.decisions, model.attempts)
+  const groups = groupByObjective(changes)
+  const shown = all ? groups : groups.slice(0, GROUPS_SHOWN)
   const el = earlyLate(model.attempts)
-  const count = (c: Count) => (c.d ? `${c.n} of ${c.d}` : 'none')
-  const shown = all ? changes : changes.slice(0, 8)
   const graded = model.attempts.filter((a) => !a.duplicate).length
   if (!changes.length) return (
     <Section title="Adaptive evidence" testId="adaptive-evidence">
@@ -471,55 +473,115 @@ function AdaptiveEvidence({ model, next, filtered }: { model: LearnerModel; next
   )
   return (
     <Section title="Adaptive evidence" aside={filtered ? <span className="text-sm text-ink-muted">Whole record, not filtered</span> : undefined} testId="adaptive-evidence">
-      <div className="space-y-8">
+      <div className="max-w-[70ch] space-y-8">
+        <p className="font-medium" data-testid="adaptive-summary">{summary(changes)}</p>
         <div>
           <div className="mb-2 flex items-baseline justify-between gap-4">
             <h3 className="text-base font-semibold">Changes CForge made</h3>
-            {changes.length > 8 && <button type="button" className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline" onClick={() => setAll((v) => !v)}>{all ? 'Show the latest 8' : `Show all ${changes.length}`}</button>}
+            {groups.length > GROUPS_SHOWN && <button type="button" className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline" onClick={() => setAll((v) => !v)}>{all ? `Show the latest ${GROUPS_SHOWN} objectives` : `Show all ${groups.length} objectives`}</button>}
           </div>
-          <ul className="divide-y divide-line border-y border-line" data-testid="adaptive-changes">
-            {shown.map((c) => (
-              <li key={`${c.ts}|${c.objective}`} className="space-y-1 py-4">
-                <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                  <span className="font-medium">{c.kinds.map((k) => CHANGE_LABEL[k]).join(', ')}</span>
-                  <Link to={`/so/${c.objective}`} className="inline-flex min-h-11 items-center text-sm hover:underline"><span className="code mr-1.5">SO {c.objective}</span>{content.objectives[c.objective]?.title}</Link>
-                  <span className="text-sm text-ink-muted">{fmtTime(c.ts)}</span>
-                </div>
-                <p className="text-sm text-ink-muted">{c.reasons.join(' ')}</p>
-                {c.harder ? (
-                  <div className="space-y-1 text-sm">
-                    <p>
-                      {c.harder.from ? `Before, at ${LEVEL[c.harder.from]}: ` : 'Before: '}{c.before ? <span className="font-medium tabular-nums">{count(c.before)} passed</span> : <span className="text-ink-muted">Not enough data</span>}.{' '}
-                      {c.harder.to ? `After, at ${LEVEL[c.harder.to]}: ` : 'After: '}{c.harder.after ? <span className="font-medium tabular-nums">{count(c.harder.after)} passed</span> : <span className="text-ink-muted">Not enough data</span>}.
-                    </p>
-                    <p className="text-ink-muted">New, harder level. A lower pass rate at first is expected.</p>
-                    <p>Later at this level: {c.harder.later ? <span className="font-medium tabular-nums">{count(c.harder.later)} passed</span> : <span className="text-ink-muted">Not enough data</span>}</p>
-                  </div>
-                ) : (
-                  <p className="text-sm">
-                    Passed on this objective, before and after:{' '}
-                    {c.before && c.after ? <span className="font-medium tabular-nums">{count(c.before)} <span aria-hidden>→</span><span className="sr-only">, then</span> {count(c.after)}</span> : <span className="text-ink-muted">Not enough data</span>}
-                  </p>
-                )}
-              </li>
+          <div className="space-y-4" data-testid="adaptive-changes">
+            {shown.map((g) => (
+              <div key={g.objective} data-testid="adaptive-group">
+                <h4 className="text-sm">
+                  <Link to={`/so/${g.objective}`} className="flex min-h-11 items-center gap-2 font-medium hover:underline"><span className="code shrink-0 whitespace-nowrap">SO {g.objective}</span><span>{content.objectives[g.objective]?.title}</span></Link>
+                </h4>
+                <ol className="ml-1 border-l border-line">
+                  {g.changes.map((c) => <ChangeRow key={`${c.ts}|${c.objective}`} c={c} decisions={model.decisions} />)}
+                </ol>
+              </div>
             ))}
-          </ul>
+          </div>
         </div>
         <div>
           <h3 className="mb-2 text-base font-semibold">First 10 and last 10 submissions</h3>
           {el ? (
-            <div className="cf-panel">
-              <Table label="First 10 and last 10 submissions" head={['Measure', '>First 10', '>Last 10']}>
-                {([['Passed', 'passed'], ['Passed on the first try', 'firstTry'], ['Used a hint', 'hints']] as const).map(([name, k]) => (
-                  <tr key={k}><th scope="row" className="px-4 py-2 text-left font-normal">{name}</th><td className={NUM}>{count(el.early[k])}</td><td className={NUM}>{count(el.late[k])}</td></tr>
-                ))}
-              </Table>
+            <ul className="divide-y divide-line border-y border-line text-sm" data-testid="early-late">
+              {([['Passed', 'passed'], ['Passed on the first try', 'firstTry'], ['Used a hint', 'hints']] as const).map(([name, k]) => (
+                <li key={k} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
+                  <span>{name}</span>
+                  <span className="tabular-nums">
+                    {of10(el.early[k])} <span aria-hidden>→</span><span className="sr-only">, then</span> {of10(el.late[k])}
+                    <span className="ml-4 inline-block min-w-[5.5rem] text-right font-medium"><span className="sr-only">Change: </span>{delta(el.early[k], el.late[k])}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="space-y-2 text-sm" data-testid="early-late-progress">
+              <p className="tabular-nums">{graded} of {MIN_EARLY_LATE} submissions</p>
+              <div role="progressbar" aria-label="Graded submissions toward the comparison" aria-valuemin={0} aria-valuemax={MIN_EARLY_LATE} aria-valuenow={graded} className="h-2 overflow-hidden rounded-full bg-sunken">
+                <div className="h-full rounded-full bg-ink-muted" style={{ width: `${Math.min(100, (graded / MIN_EARLY_LATE) * 100)}%` }} />
+              </div>
+              <p className="text-ink-muted">The comparison starts at {MIN_EARLY_LATE} graded submissions.</p>
             </div>
-          ) : <p className={QUIET}>Not enough data. This needs {MIN_EARLY_LATE} graded submissions; you have {graded}.</p>}
+          )}
         </div>
       </div>
     </Section>
   )
+}
+
+const GROUPS_SHOWN = 4
+const of10 = (c: Count) => `${c.n} of ${c.d}`
+
+/** One change on the timeline: its types and rules, the date, one plain line per type, before and after, the result. */
+function ChangeRow({ c, decisions }: { c: Change; decisions: LearnerModel['decisions'] }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const parts = partsOf(c, decisions)
+  const result = outcome(c)
+  return (
+    <li className="relative space-y-1 py-3 pl-6" data-testid="adaptive-change">
+      <span aria-hidden className="absolute -left-1 top-5 h-2 w-2 rounded-full border border-line-strong bg-canvas" />
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="text-sm font-medium text-ink-muted">{parts.map((p) => (p.rule ? `${p.label} (${p.rule})` : p.label)).join(', ')}</p>
+        <p className="text-xs text-ink-faint">{fmtTime(c.ts)}</p>
+      </div>
+      <div className="space-y-1">{parts.map((p) => <p key={p.kind}>{shortLine(p, c)}</p>)}</div>
+      {c.harder ? (
+        <div className="space-y-1 text-sm">
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <Side label={c.harder.from ? `Before, at ${LEVEL[c.harder.from]}` : 'Before'} count={c.before} />
+            <Side label={c.harder.to ? `After, at ${LEVEL[c.harder.to]}` : 'After'} count={c.harder.after} />
+          </p>
+          <p className="text-ink-muted">New, harder level. A lower pass rate at first is expected.</p>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1"><Side label="Later at this level" count={c.harder.later} /><Result r={result} /></p>
+        </div>
+      ) : (
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <Side label="Before" count={c.before} />
+          <Side label="After" count={c.after} />
+          <Result r={result} />
+        </p>
+      )}
+      <button type="button" aria-expanded={open} aria-controls={id} className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline" onClick={() => setOpen((v) => !v)}>
+        {open ? 'Hide full reason' : 'Show full reason'}
+      </button>
+      {open && <ul id={id} className="space-y-1 pt-2 text-sm text-ink-muted">{parts.flatMap((p) => p.reasons).map((r) => <li key={r}>{r}</li>)}</ul>}
+    </li>
+  )
+}
+
+/** One side of a before/after: dots for how many passed (not their order), then the counts in words. */
+function Side({ label, count }: { label: string; count: Count | null }) {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className="text-ink-muted">{label}:</span>
+      {count ? (
+        <>
+          <span aria-hidden className="inline-flex gap-1">
+            {Array.from({ length: count.d }, (_, i) => <span key={i} className={`h-2 w-2 rounded-full ${i < count.n ? 'bg-ink' : 'border border-line-strong'}`} />)}
+          </span>
+          <span className="font-medium tabular-nums">{count.n} of {count.d} passed</span>
+        </>
+      ) : <span className="text-ink-muted">Not enough data</span>}
+    </span>
+  )
+}
+
+function Result({ r }: { r: Outcome }) {
+  return <span className={r === 'too_early' ? 'text-ink-muted' : 'font-medium'} data-testid="adaptive-result">{OUTCOME_LABEL[r]}</span>
 }
 
 function Header({ about }: { about?: ReactNode }) {
