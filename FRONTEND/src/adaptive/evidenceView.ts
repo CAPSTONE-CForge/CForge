@@ -10,6 +10,8 @@ export type Outcome = 'improved' | 'kept' | 'not_yet' | 'too_early' | 'up' | 'do
 export const OUTCOME_LABEL: Record<Outcome, string> = { improved: 'Improved', kept: 'Kept passing', not_yet: 'Not improved yet', too_early: 'Too early to tell', up: 'Moved up', down: 'Moved down' }
 
 const rate = (c: Count) => c.n / c.d
+/** A status change on its own is a result: it shows only its status line and the move, no before/after counts. */
+export const isMove = (o: Outcome) => o === 'up' || o === 'down'
 const full = (c: Count) => c.n === c.d
 
 /** A row that is only a status change is a result, not an intervention: it moved up or down. Every row with an

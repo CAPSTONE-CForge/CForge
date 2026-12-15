@@ -20,6 +20,9 @@ test('scenario B: summary, groups, result words, full reason and progress toward
   await expect(first.getByRole('button', { name: 'Hide full reason' })).toHaveAttribute('aria-expanded', 'true')
   await expect(first).toContainText('recommending easy activities with more guidance (R5)') // the saved reason, unchanged
   await expect(ae).toContainText('New, harder level. A lower pass rate at first is expected.')
+  const statusOnly = ae.getByTestId('adaptive-change').filter({ has: page.getByTestId('adaptive-result').filter({ hasText: 'Moved up' }) }).first()
+  await expect(statusOnly).toContainText('Now Applying Independently, was Not Assessed.')
+  await expect(statusOnly).not.toContainText('Before:') // a status change on its own shows no before/after counts
   await expect(ae.getByRole('progressbar', { name: 'Graded submissions toward the comparison' })).toHaveAttribute('aria-valuenow', '10')
   await expect(ae.getByTestId('early-late-progress')).toContainText('10 of 20 submissions')
 })

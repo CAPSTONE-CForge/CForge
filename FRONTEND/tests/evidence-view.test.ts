@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Change } from '../src/adaptive/evidence'
-import { delta, groupByObjective, outcome, partsOf, shortLine, summary } from '../src/adaptive/evidenceView'
+import { delta, groupByObjective, isMove, outcome, partsOf, shortLine, summary } from '../src/adaptive/evidenceView'
 import type { Decision } from '../src/adaptive/types'
 import type { ObjectiveId } from '../src/services/api/types'
 
@@ -43,6 +43,11 @@ describe('status changes are results', () => {
   it('a row with an intervention and a status change keeps the verdict on the intervention', () => {
     const c = st('Not Assessed', 'Developing', { kinds: ['easier_activities', 'status_change'], before: { n: 0, d: 3 }, after: { n: 2, d: 3 } })
     expect(outcome(c)).toBe('improved')
+    expect(isMove(outcome(c))).toBe(false) // its before/after counts stay
+  })
+  it('only a status change on its own hides its before/after counts', () => {
+    expect([outcome(st('Not Assessed', 'Developing')), outcome(st('Developing', 'Needs Reinforcement'))].map(isMove)).toEqual([true, true])
+    expect(['improved', 'kept', 'not_yet', 'too_early'].map((o) => isMove(o as Parameters<typeof isMove>[0]))).toEqual([false, false, false, false])
   })
   it('the summary counts moved up and moved down apart from the verdicts', () => {
     expect(summary([st('Not Assessed', 'Developing'), st('Developing', 'Needs Reinforcement'), ch(2, '1.2', { before: { n: 2, d: 2 }, after: { n: 2, d: 2 } })]))

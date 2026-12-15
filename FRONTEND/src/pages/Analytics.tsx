@@ -4,7 +4,7 @@ import { useApp } from '../state/store'
 import { BENCHMARKS, LEARNING_MODES, STATUS_LABEL, STATUS_RANK, buildModel, isFiltered, notApplicable, periodBounds, primaryIndicators, recommend, scopedAnalytics, statusOf, type LearningMode, type Period, type Scope } from '../adaptive'
 import type { AttemptView, LearnerModel, MisconceptionState } from '../adaptive/types'
 import { adaptiveChanges, earlyLate, type Change, type Count } from '../adaptive/evidence'
-import { OUTCOME_LABEL, delta, groupByObjective, outcome, partsOf, shortLine, summary, type Outcome } from '../adaptive/evidenceView'
+import { OUTCOME_LABEL, delta, groupByObjective, isMove, outcome, partsOf, shortLine, summary, type Outcome } from '../adaptive/evidenceView'
 import { MIN_EARLY_LATE, MIN_RATE } from '../adaptive/minimums'
 import { THRESHOLDS, type Difficulty, type ModuleId, type ObjectiveId } from '../services/api/types'
 import { Icon } from '../components/icons'
@@ -548,6 +548,8 @@ function ChangeRow({ c, decisions }: { c: Change; decisions: LearnerModel['decis
           <p className="text-ink-muted">New, harder level. A lower pass rate at first is expected.</p>
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1"><Side label="Later at this level" count={c.harder.later} /><Result r={result} /></p>
         </div>
+      ) : isMove(result) ? (
+        <p className="text-sm"><Result r={result} /></p>
       ) : (
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
           <Side label="Before" count={c.before} />
