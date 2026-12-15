@@ -1,7 +1,7 @@
 // Adaptive evidence (Learning Analytics): read-only derivations from the learner model's decisions and graded attempts.
 // Nothing here changes a status, a decision or a record.
 import type { AttemptView, Decision, DecisionKind } from './types'
-import type { ObjectiveId } from '../services/api/types'
+import type { Difficulty, ObjectiveId } from '../services/api/types'
 import { BEFORE_AFTER, EARLY_LATE, MIN_EARLY_LATE, MIN_RATE } from './minimums'
 
 /** The changes CForge makes to what a student does, in the words the page uses. */
@@ -15,7 +15,11 @@ export const CHANGE_LABEL: Partial<Record<DecisionKind, string>> = {
 }
 
 export type Count = { n: number; d: number }
-export type Change = { ts: string; objective: ObjectiveId; kinds: DecisionKind[]; reasons: string[]; before: Count | null; after: Count | null }
+/** A harder level (R3): the level before and the new one; `after` is the first 3 submissions at the new level, `later`
+ *  the next 3. A lower pass rate right after the step up is expected, so the page does not compare it with before. */
+export type Harder = { from: Difficulty | null; to: Difficulty | null; after: Count | null; later: Count | null }
+export type Change = { ts: string; objective: ObjectiveId; kinds: DecisionKind[]; reasons: string[]; before: Count | null; after: Count | null; harder?: Harder }
+const RANK: Record<Difficulty, number> = { easy: 0, medium: 1, hard: 2 }
 
 const t = (s: string) => Date.parse(s)
 /** A resubmission identical to an earlier one is not new evidence. */
@@ -38,7 +42,16 @@ export function adaptiveChanges(decisions: Decision[], attempts: AttemptView[]):
   }
   return [...groups.values()].map((c) => {
     const same = g.filter((a) => a.objective === c.objective)
-    return { ...c, before: passed(same.filter((a) => t(a.ts) <= t(c.ts)).slice(-BEFORE_AFTER)), after: passed(same.filter((a) => t(a.ts) > t(c.ts)).slice(0, BEFORE_AFTER)) }
+    const before = same.filter((a) => t(a.ts) <= t(c.ts)).slice(-BEFORE_AFTER)
+    const later = same.filter((a) => t(a.ts) > t(c.ts))
+    const out: Change = { ...c, before: passed(before), after: passed(later.slice(0, BEFORE_AFTER)) }
+    if (!c.kinds.includes('increase_difficulty')) return out
+    const from = before.at(-1)?.difficulty ?? null
+    // shortcut: the decision record saves no difficulty, so the new level is that of the first later submission harder
+    // than the last one before; use the decision's own level if Decision ever records one
+    const to = from ? later.find((a) => RANK[a.difficulty] > RANK[from])?.difficulty ?? null : null
+    const atNew = to ? later.filter((a) => a.difficulty === to) : []
+    return { ...out, harder: { from, to, after: passed(atNew.slice(0, BEFORE_AFTER)), later: passed(atNew.slice(BEFORE_AFTER, 2 * BEFORE_AFTER)) } }
   }).sort((a, b) => t(b.ts) - t(a.ts))
 }
 

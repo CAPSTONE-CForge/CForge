@@ -28,6 +28,22 @@ describe('before vs after a change', () => {
   })
 })
 
+describe('a harder level (R3)', () => {
+  const lv = (difficulty: AttemptView['difficulty']) => ({ difficulty })
+  it('levels from the submissions; after = first 3 at the new level, later = the next 3', () => {
+    const attempts = [sub(1, '1.4', true, lv('easy')), sub(2, '1.4', true, lv('easy')), sub(4, '1.4', false, lv('medium')), sub(5, '1.4', false, lv('medium')), sub(6, '1.4', true, lv('easy')), sub(7, '1.4', true, lv('medium')), sub(8, '1.4', true, lv('medium')), sub(9, '1.4', false, lv('medium')), sub(10, '1.4', true, lv('medium'))]
+    const [c] = adaptiveChanges([dec(2, 'increase_difficulty', '1.4')], attempts)
+    expect(c.before).toEqual({ n: 2, d: 2 })
+    expect(c.harder).toEqual({ from: 'easy', to: 'medium', after: { n: 1, d: 3 }, later: { n: 2, d: 3 } }) // 4, 5, 7 then 8, 9, 10; the Easy one at 6 is not counted
+  })
+  it('nothing later at the new level: no number', () => {
+    const attempts = [sub(1, '1.4', true, lv('easy')), sub(2, '1.4', true, lv('easy')), sub(3, '1.4', false, lv('medium')), sub(4, '1.4', false, lv('medium'))]
+    const [c] = adaptiveChanges([dec(2, 'increase_difficulty', '1.4')], attempts)
+    expect(c.harder).toEqual({ from: 'easy', to: 'medium', after: { n: 0, d: 2 }, later: null })
+    expect(adaptiveChanges([dec(2, 'easier_activities', '1.4')], attempts)[0].harder).toBeUndefined() // other change types are unchanged
+  })
+})
+
 describe('early vs late', () => {
   it('needs 20 graded submissions', () => {
     expect(earlyLate(Array.from({ length: 19 }, (_, i) => sub(i, '1.1', true)))).toBeNull()

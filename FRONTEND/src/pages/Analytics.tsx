@@ -11,6 +11,7 @@ import { DiffBadge, Link, fmtTime } from '../components/primitives'
 import { EmptyState, Panel, Section, StatusPill } from '../components/ui'
 import { Legend, STATUS_ORDER } from './Dashboard'
 
+const LEVEL: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
 const MC_STATE: Record<MisconceptionState, string> = { suspected: 'Suspected', probable: 'Probable', supported: 'Supported', resolved: 'Resolved' }
 const NO_FILTERS = { module: '', objective: '', difficulty: '', mode: '', period: 'all' as Period, start: '', end: '' }
 type Filters = typeof NO_FILTERS
@@ -482,10 +483,21 @@ function AdaptiveEvidence({ model, next, filtered }: { model: LearnerModel; next
                   <span className="text-sm text-ink-muted">{fmtTime(c.ts)}</span>
                 </div>
                 <p className="text-sm text-ink-muted">{c.reasons.join(' ')}</p>
-                <p className="text-sm">
-                  Passed on this objective, before and after:{' '}
-                  {c.before && c.after ? <span className="font-medium tabular-nums">{count(c.before)} <span aria-hidden>→</span><span className="sr-only">, then</span> {count(c.after)}</span> : <span className="text-ink-muted">Not enough data</span>}
-                </p>
+                {c.harder ? (
+                  <div className="space-y-1 text-sm">
+                    <p>
+                      {c.harder.from ? `Before, at ${LEVEL[c.harder.from]}: ` : 'Before: '}{c.before ? <span className="font-medium tabular-nums">{count(c.before)} passed</span> : <span className="text-ink-muted">Not enough data</span>}.{' '}
+                      {c.harder.to ? `After, at ${LEVEL[c.harder.to]}: ` : 'After: '}{c.harder.after ? <span className="font-medium tabular-nums">{count(c.harder.after)} passed</span> : <span className="text-ink-muted">Not enough data</span>}.
+                    </p>
+                    <p className="text-ink-muted">New, harder level. A lower pass rate at first is expected.</p>
+                    <p>Later at this level: {c.harder.later ? <span className="font-medium tabular-nums">{count(c.harder.later)} passed</span> : <span className="text-ink-muted">Not enough data</span>}</p>
+                  </div>
+                ) : (
+                  <p className="text-sm">
+                    Passed on this objective, before and after:{' '}
+                    {c.before && c.after ? <span className="font-medium tabular-nums">{count(c.before)} <span aria-hidden>→</span><span className="sr-only">, then</span> {count(c.after)}</span> : <span className="text-ink-muted">Not enough data</span>}
+                  </p>
+                )}
               </li>
             ))}
           </ul>
