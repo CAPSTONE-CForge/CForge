@@ -1,5 +1,5 @@
 {
-  "name": "cforge-frontend",
+  "name": "cforge-grading-service",
   "private": true,
   "version": "0.2.0",
   "type": "module",
@@ -7,11 +7,11 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "tsx watch src/server-main.ts",
+    "build": "tsc --noEmit -p tsconfig.json",
     "build:single": "cross-env SINGLE=1 vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "oxlint",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -20,7 +20,8 @@
     "validate:content": "tsx scripts/validate.ts",
     "validate:bank": "tsx scripts/validate.ts",
     "export:content": "tsx scripts/export-content.ts",
-    "check": "npm run typecheck && npm run lint && npm test && npm run validate:content"
+    "check": "npm run typecheck && npm run lint && npm test && npm run validate:content",
+    "start": "tsx src/server-main.ts"
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",
