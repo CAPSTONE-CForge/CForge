@@ -2,12 +2,19 @@
 // activity API (ActivityDTO) later. They say what to do, never how to write it: tests/steps.test.ts checks every step
 // against the reference solution and the hints.
 
-/** Every Functions trace activity ("Predict the output") shares these, unless STEPS has its own. */
+/** Trace activities ("Predict the output") share one set per module, unless STEPS has their own. */
 export const TRACE_STEPS = [
   'Start at main and read one line at a time.',
   'Follow each call into its function, then back to the line that called it.',
   'Write down each line the program prints, in order.',
 ]
+
+export const POINTER_TRACE_STEPS = [
+  'Start at main and read one line at a time.',
+  'Keep track of each value and what each arrow points to.',
+  'Write down each line the program prints, in order.',
+]
+const TRACE_BY_MODULE: Record<string, string[]> = { '1.': TRACE_STEPS, '3.': POINTER_TRACE_STEPS }
 
 const RUN = 'Run the sample test, then submit.'
 const RUN_INPUT = 'Run it with the sample input and check the output.'
@@ -134,7 +141,120 @@ export const STEPS: Record<string, string[]> = {
   '1.8-H3': ['Read both functions and how totalWithFee uses them.', 'Find the scope bug and the return bug.', 'Fix both so the fee is added only for totals under 500.', RUN],
   '1.8-H4': ['Check isPrime for 0, 1 and 2.', 'Check it for a few small numbers you can work out by hand.', 'Fix the cases it gets wrong.', RUN],
   '1.8-H5': ['Read transfer and how it uses fee.', 'Check whether the balance covers the amount and the fee first.', 'Fix the order so the balance changes only when it does.', RUN],
+  // 3.1 Pointer Declaration, Initialization, and Dereferencing
+  '3.1-E1': ['Find each variable and which address is stored where.', 'Follow which box each line changes.', 'Type the final value of each box.'],
+  '3.1-E3': ['Find the value p points to.', 'Complete reset so that value becomes 0.', RUN],
+  '3.1-E4': ['Find the value p points to.', 'Complete readValue so it returns that value.', RUN],
+  '3.1-E5': ['Choose the pieces that declare ptr and aim it at level.', 'Use ptr, not level, to set the value to 5.', 'Put the pieces in order, keep the printf and leave out the extras.'],
+  '3.1-M1': ['Find the value p points to.', 'Make addTo increase that value by amount.', 'Leave p itself unchanged.', RUN],
+  '3.1-M2': ['Read the assignment inside setMax.', 'Check whether it changes the pointer or the value it points to.', 'Fix it so the caller’s value changes.', RUN],
+  '3.1-M3': ['Find where p is first used.', 'Make p point at temp before that line.', 'Run it and check the output.'],
+  '3.1-M4': ['Check whether p is NULL first.', 'Return -1 in that case.', 'Otherwise return the value p points to.', RUN],
+  '3.1-M5': ['Save the value p points to before changing it.', 'Double the value p points to.', 'Give the saved value as the result.', RUN],
+  '3.1-H1': ['Compare the values a and b point to.', 'Return the pointer to the larger one.', 'Return a when the values are equal.', RUN],
+  '3.1-H2': ['Check each of a, b and c for NULL.', 'Add 1 to the value each one points to.', 'Skip any that are NULL.', RUN],
+  '3.1-H3': ['Check a, b and c one at a time.', 'Count the ones that are not NULL.', 'Give the count as the result.', RUN],
+  '3.1-H4': ['Look at the character c points to.', 'Check whether it is a lowercase letter.', 'If so, change it to uppercase in place.', RUN],
+  '3.1-H5': ['Look at first.', 'Give x when first is not zero.', 'Otherwise give y.', RUN],
+
+  // 3.2 Pointer Arithmetic and Array Traversal
+  '3.2-E1': ['Find the array and the pointer that moves through it.', 'Follow which element each line changes.', 'Type the final value of each box.'],
+  '3.2-E3': ['Go through the values with pointer arithmetic, as the task asks.', 'Add up each value you reach.', 'Give the sum as the result.', RUN],
+  '3.2-E4': ['Find the last element from a and n.', 'Reach it the way the task shows.', 'Return that element.', RUN],
+  '3.2-E5': ['Move a pointer through the array, as the task asks.', 'Count each element that is 0.', 'Give the count as the result.', RUN],
+  '3.2-M1': ['Go through the values with pointer arithmetic.', 'Keep the largest value seen so far.', 'Give the largest as the result.', RUN],
+  '3.2-M2': ['Move a pointer over every element.', 'Set each one to v.', RUN],
+  '3.2-M3': ['Read the loop condition.', 'Find the step where it goes one past the end.', 'Fix the condition so it stops at the last element.', RUN],
+  '3.2-M4': ['Walk through s with a pointer until the end of the string.', 'Count each character that equals c.', 'Give the count as the result.', RUN],
+  '3.2-M5': ['Read the expression in the function.', 'Check whether it adds 1 to the value or moves to the next element.', 'Fix it so it returns the second element.', RUN],
+  '3.2-H1': ['Start one pointer at each end.', 'Swap the two values, then move both toward the middle.', 'Stop when they meet.', RUN],
+  '3.2-H2': ['Go through the values one at a time.', 'Give a pointer to the first one equal to target.', 'Give NULL if there is none.', RUN],
+  '3.2-H3': ['Move a pointer to the end of s.', 'Use pointer subtraction to get the length.', 'Do not use strlen.', RUN],
+  '3.2-H4': ['Move through src and dst together with pointers.', 'Copy each of the n values from src into dst.', RUN],
+  '3.2-H5': ['Compare each value with the one after it, using pointers.', 'Give 0 as soon as a pair is out of order.', 'Give 1 if every pair is in order.', RUN],
+
+  // 3.3 Dynamic Memory Allocation and Deallocation
+  '3.3-E2': ['Choose the pieces that ask for a block big enough for n ints.', 'Use sizeof for the size, as the task asks.', 'Put the pieces in order and leave out the extras.'],
+  '3.3-E3': ['Find the block the program allocates.', 'Find where it stops being used.', 'Add the missing free there.', 'Run it and check the output.'],
+  '3.3-E5': ['Ask malloc for n ints.', 'Return 0 if malloc gives back NULL.', 'Otherwise free the block and return 1.', RUN],
+  '3.3-M1': ['Work out how many values a to b holds.', 'Allocate a heap block of that size.', 'Fill it with a, then each next number up to b.', 'Give the block as the result.'],
+  '3.3-M2': ['Find the length of s.', 'Allocate room for every character and the end marker.', 'Copy s into the new block and return it.', RUN],
+  '3.3-M3': ['Read the malloc call.', 'Check whether its size counts bytes or elements.', 'Fix the size so the block holds every element.', RUN],
+  '3.3-M4': ['Find the free and the line that reads the value.', 'Move the free so the value is read first.', 'Check that the block is still freed.', RUN],
+  '3.3-M5': ['Use realloc to make the block hold newN values.', 'Set each new slot to 0.', 'Give the new block as the result.', RUN],
+  '3.3-H1': ['Copy src into a new heap block.', 'Work out the average from the copy.', 'Free the copy, then return the average.', RUN],
+  '3.3-H2': ['Allocate a heap block for the even values.', 'Copy the even values in order.', 'Store how many there are in outCount, then return the block.', RUN],
+  '3.3-H3': ['Allocate room for n characters and the end marker.', 'Fill it with n copies of c.', 'End the string, then give it as the result.', RUN],
+  '3.3-H4': ['Allocate a heap block for na plus nb values.', 'Copy a first, then b.', 'Give the new block as the result.', RUN],
+  '3.3-H5': ['Allocate a heap buffer for the values seen so far.', 'Count each value that is not in the buffer yet, then add it.', 'Free the buffer, then return the count.', RUN],
+
+  // 3.4 Double Pointers and Multi-Level Indirection
+  '3.4-E1': ['Find each box and the arrows between them.', 'Follow which box each line changes, going through both arrows.', 'Type the final value of each box.'],
+  '3.4-E3': ['Find the caller’s pointer through pp.', 'Make it point at target.', RUN],
+  '3.4-E4': ['Follow pp one level down.', 'Follow it one more level to the value.', 'Return that value.', RUN],
+  '3.4-E5': ['Find how pp reaches x.', 'Set x to 30 through pp only.', 'Do not use x directly.', 'Run it and check the output.'],
+  '3.4-M1': ['Allocate room for one int.', 'Store v in it.', 'Give the new block to the caller through out.', RUN],
+  '3.4-M2': ['Read how the tests call clear.', 'Change the parameter so the function can reach the caller’s pointer.', 'Update the body so it clears the caller’s pointer.', RUN],
+  '3.4-M3': ['Swap the caller’s two pointers through a and b.', 'Do not swap the values they point to.', RUN],
+  '3.4-M4': ['Move the caller’s pointer through cur.', 'Make it point to the next character.', RUN],
+  '3.4-M5': ['Find where the block is stored.', 'Check whether the caller ever receives it.', 'Fix the assignment so the caller gets the block.', RUN],
+  '3.4-H1': ['For n of 0 or less, give the caller NULL through out and return 0.', 'Otherwise allocate n ints filled with value.', 'Give the block to the caller through out and return 1.', RUN],
+  '3.4-H2': ['Free the block, if there is one.', 'Set the caller’s pointer to NULL.', RUN],
+  '3.4-H3': ['Check whether best refers to NULL.', 'Compare the value candidate points to with the current best value.', 'Make best point to candidate when it is NULL or the new value is larger.', RUN],
+  '3.4-H4': ['Move the caller’s pointer through cur to the end of the string.', 'Count each character you skip.', 'Return the count.', RUN],
+  '3.4-H5': ['Use realloc to resize the caller’s block to newN ints.', 'Set each new slot to -1.', 'Update the caller’s pointer to the new block.', RUN],
+
+  // 3.5 Debugging Memory Faults and Invalid Dereferences
+  '3.5-E1': ['Start at main and read one line at a time.', 'Find the line where the program stops working.', 'Write down only the lines printed before that.'],
+  '3.5-E2': ['Start at main and read one line at a time.', 'Find the line that uses memory after it is freed.', 'Write down only the lines printed before the error.'],
+  '3.5-E3': ['Check whether p is NULL.', 'Print none in that case.', 'Otherwise print the value p points to.', RUN],
+  '3.5-E4': ['Find where p is used in main.', 'Make p point at count before that line.', 'Run it and check the output.'],
+  '3.5-E5': ['Find the two places that free the same block.', 'Keep only one free.', 'Check that the block is still freed once.', 'Run it and check the output.'],
+  '3.5-M1': ['Find where makeCounter keeps start now.', 'Move it into heap memory instead.', 'Return that heap memory, as the task asks.', RUN],
+  '3.5-M2': ['Count the characters in hello, plus the end marker.', 'Fix the buffer size so they all fit.', 'Run it and check the output.'],
+  '3.5-M3': ['Find the block allocated inside the loop.', 'Free it before the next round.', 'Check that the sum stays the same.', RUN],
+  '3.5-M4': ['Read where the loop starts and stops.', 'Find the index that is out of range.', 'Fix the loop so it only uses 0 to n minus 1.', RUN],
+  '3.5-M5': ['Find where popValue frees the block.', 'Read the value before that line.', 'Give the value you read as the result.', RUN],
+  '3.5-H1': ['Copy the scores into a heap buffer first.', 'Find the largest score in the copy.', 'Free the buffer, then return the largest.', RUN],
+  '3.5-H2': ['Copy characters from src to dst, at most size minus 1.', 'Stop early if src ends first.', 'Always end dst with the end marker.', RUN],
+  '3.5-H3': ['Find every place the block is freed.', 'Keep exactly one free.', 'Make sure the result is still returned.', RUN],
+  '3.5-H4': ['Find where makeSquares keeps the squares now.', 'Put them in heap memory instead.', 'Return that heap memory with n squares.', RUN],
+  '3.5-H5': ['Return 0.0 if a is NULL or n is 0 or less.', 'Otherwise add up the values.', 'Return the average, with its decimals.', RUN],
+
+  // 3.6 Independent Pointer and Memory Management
+  '3.6-E1': ['Copy the values into a heap block.', 'Add them up with a moving pointer.', 'Free the block, then return the sum.', RUN],
+  '3.6-E2': ['Allocate a heap block for n values.', 'Store each value of a times 2 in it.', 'Give the new block as the result.', RUN],
+  '3.6-E3': ['Allocate a heap block for n values.', 'Move a pointer through it and store 1 to n.', 'Give the block as the result.', RUN],
+  '3.6-E4': ['Allocate room for s and its end marker.', 'Copy each character in uppercase.', 'End the string, then give it as the result.', RUN],
+  '3.6-E5': ['Build a heap block with the squares 1 to n.', 'Read the last one with pointer arithmetic.', 'Free the block, then return that square.', RUN],
+  '3.6-M1': ['Allocate a heap block for n results.', 'Make each result the sum of the values up to that position.', 'Give the block as the result.', RUN],
+  '3.6-M2': ['Allocate a heap block for n values.', 'Use two pointers: one moving forward and one moving back.', 'Copy the values in reverse order into the new block.', RUN],
+  '3.6-M3': ['Allocate room for first, a space, last and the end marker.', 'Copy first, then a space, then last.', 'Give the new string as the result.', RUN],
+  '3.6-M4': ['Work out the average of the values.', 'Count the values strictly above it.', 'Do not allocate extra memory.', RUN],
+  '3.6-M5': ['Find where the trailing zeros start.', 'Copy the values before them into a heap block of at least 1 element.', 'Store the new length in outN, then return the block.', RUN],
+  '3.6-H1': ['Allocate a heap block for na plus nb values.', 'Take the smaller front value from a or b each time.', 'Copy whatever is left into the new block.', RUN],
+  '3.6-H2': ['Allocate a heap block for the unique values.', 'Copy each value that differs from the one before it.', 'Store the count in outN, then return the block.', RUN],
+  '3.6-H3': ['Allocate one block for rows times cols ints.', 'Set each cell as the task describes.', 'Add up the cells, free the block, then return the sum.', RUN],
+  '3.6-H4': ['Copy s onto the heap.', 'Walk the copy with a char pointer and count the words.', 'Free the copy, then return the count.', RUN],
+  '3.6-H5': ['Allocate 10 counts, all starting at 0.', 'Add 1 to the bucket for each score.', 'Give the counts as the result.', RUN],
+
+  // 3.7 Transferable Memory-Model Reasoning
+  '3.7-E1': ['Give the next index after i.', 'Go back to 0 after the last index.', RUN],
+  '3.7-E2': ['Find memory that stays valid after the function returns.', 'Store v in it.', 'Give that memory as the result.', RUN],
+  '3.7-E3': ['Start at position s with pointer arithmetic.', 'Add up the next k values.', 'Give the sum as the result.', RUN],
+  '3.7-E4': ['Find the middle position, n divided by 2.', 'Give a pointer to the element there.', RUN],
+  '3.7-E5': ['Add amount to the value cell points to.', 'Keep it from going above 100.', RUN],
+  '3.7-M1': ['Use realloc to make the block one larger.', 'Put job in the new last slot.', 'Give the new block as the result.', RUN],
+  '3.7-M2': ['Save the last value.', 'Move every other value one place to the right.', 'Put the saved value first.', RUN],
+  '3.7-M3': ['Return 0 when s is NULL.', 'Walk through s with a pointer and measure each word.', 'Return the length of the longest word.', RUN],
+  '3.7-M4': ['Split the values into a first and a second half.', 'Swap each value with the one in the same place in the other half.', RUN],
+  '3.7-M5': ['Find the first -1.', 'Copy the values before it into a heap block of at least 1 element.', 'Store the count in outN, then give the block as the result.', RUN],
+  '3.7-H1': ['Write push so it adds v at top and moves top up, giving 0 when full.', 'Write pop so it takes the top value into out, giving 0 when empty.', 'Give 1 when push or pop works.', RUN],
+  '3.7-H2': ['Count each run of equal values.', 'Store each value and its count as a pair in a heap block.', 'Store the length in outN, then give the block as the result.', RUN],
+  '3.7-H3': ['Check each pair with i before j.', 'Stop at the first pair that adds up to target.', 'Store their indexes and return 1, or return 0 if there is none.', RUN],
+  '3.7-H4': ['Allocate room for both strings and the end marker.', 'Take one character from a, then one from b, in turn.', 'Add the rest of the longer one, then end the string.', RUN],
+  '3.7-H5': ['Allocate a heap block for n minus 2 averages.', 'Store the average of each 3 values in a row.', 'Store the count in outN, then give the block as the result.', RUN],
 }
 
-/** The steps for one activity, or none (Pointers and Parameter Passing are not written yet). */
-export const stepsFor = (id: string, kind: string): string[] | undefined => STEPS[id] ?? (kind === 'trace' && id.startsWith('1.') ? TRACE_STEPS : undefined)
+/** The steps for one activity, or none (Parameter Passing is not written yet). */
+export const stepsFor = (id: string, kind: string): string[] | undefined => STEPS[id] ?? (kind === 'trace' ? TRACE_BY_MODULE[id.slice(0, 2)] : undefined)

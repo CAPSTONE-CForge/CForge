@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { ACT, ACTIVITIES } from '../src/content/bank'
 import { activityHints } from '../src/content/catalog'
-import { STEPS, TRACE_STEPS, stepsFor } from '../src/content/steps'
+import { POINTER_TRACE_STEPS, STEPS, TRACE_STEPS, stepsFor } from '../src/content/steps'
 
 const CODE_CHARS = /[(){};[\]*&=<>]/
 const DECLARATION = /\b(int|double|float|char|void|long|short|unsigned|const|struct|static)\s+[A-Za-z_]\w*\s*[,(]/
@@ -18,19 +18,20 @@ const FEATURES = ['static', 'return', 'void', 'recurs', 'pointer', 'address', 'g
 const named = (text: string, f: string) => new RegExp(`\\b${f}`, 'i').test(text)
 
 const all = Object.entries(STEPS).map(([id, steps]) => ({ id, steps }))
-const functions = ACTIVITIES.filter((a) => a.so.startsWith('1.'))
+// the modules whose steps are written: Functions, Pointers
+const functions = ACTIVITIES.filter((a) => a.so.startsWith('1.') || a.so.startsWith('3.'))
 
 describe('what to do steps', () => {
   it('every step id is an activity', () => {
     expect(all.map((x) => x.id).filter((id) => !ACT[id])).toEqual([])
   })
 
-  it('every Functions activity has steps', () => {
+  it('every Functions and Pointers activity has steps', () => {
     expect(functions.filter((a) => !stepsFor(a.id, a.kind)).map((a) => a.id)).toEqual([])
   })
 
   it('3 or 4 short sentences, each starting with a capital and ending with a full stop', () => {
-    for (const { id, steps } of [...all, { id: 'trace', steps: TRACE_STEPS }]) {
+    for (const { id, steps } of [...all, { id: 'trace', steps: TRACE_STEPS }, { id: 'pointer trace', steps: POINTER_TRACE_STEPS }]) {
       expect(steps.length, id).toBeGreaterThanOrEqual(3)
       expect(steps.length, id).toBeLessThanOrEqual(4)
       for (const s of steps) {
