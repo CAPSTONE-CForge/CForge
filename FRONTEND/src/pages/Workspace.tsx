@@ -15,6 +15,7 @@ import { CodeBlock, DiffBadge, Link, Notice, Pill, Tip, navigate } from '../comp
 import { ExecutionToolbar, SnapshotConsole, useStepKeys, Visualizer } from '../components/Visualizer'
 import { HeaderActions } from '../components/HeaderActions'
 import { GENERAL_RULES, shortCall } from '../components/taskRules'
+import { stepsFor } from '../content/steps'
 import { ToolRail, type Tool } from '../components/ToolRail'
 import { Tutor } from '../components/Tutor'
 import { MemoryBoxes, TokenBuilder } from '../components/DiagItems'
@@ -121,12 +122,14 @@ function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string;
   const own = lines.filter((t) => !GENERAL_RULES.has(t))
   const quality = checks.filter((c) => c.level === 'supplementary')
   const hidden = a.tests.filter((t) => t.hidden).length
+  const steps = stepsFor(a.id, a.kind)
   return (
     <div className="text-sm">
-      <Section title="Scenario and task">
+      <Section title="Scenario">
         <p>{a.scenario}</p>
         <p className="mt-1.5 font-semibold">{a.task}</p>
       </Section>
+      {steps && <Section title="What to do"><ol className="list-decimal space-y-1 pl-5 marker:text-ink-muted" data-testid="task-steps">{steps.map((s) => <li key={s} className="pl-1">{s}</li>)}</ol></Section>}
       {a.sample && <Section title="Sample"><Sample sample={a.sample} /></Section>}
       {own.length + quality.length > 0 && (
         <Section title="Requirements">
