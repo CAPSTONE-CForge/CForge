@@ -15,6 +15,11 @@ describe('result word', () => {
     expect(outcome(ch(1, '1.1', { before: { n: 3, d: 3 }, after: { n: 1, d: 3 } }))).toBe('not_yet')
     expect(outcome(ch(1, '1.1', { before: { n: 1, d: 3 }, after: { n: 1, d: 2 } }))).toBe('improved') // rates, not raw counts
   })
+  it('kept passing when every submission passed on both sides', () => {
+    expect(outcome(ch(1, '1.1', { before: { n: 2, d: 2 }, after: { n: 2, d: 2 } }))).toBe('kept')
+    expect(outcome(ch(1, '1.1', { before: { n: 2, d: 2 }, after: { n: 3, d: 3 } }))).toBe('kept')
+    expect(outcome(ch(1, '1.1', { before: { n: 2, d: 3 }, after: { n: 3, d: 3 } }))).toBe('improved')
+  })
   it('too early to tell when a side has too few submissions', () => {
     expect(outcome(ch(1, '1.1', { before: { n: 1, d: 3 } }))).toBe('too_early')
     expect(outcome(ch(1, '1.1', { after: { n: 3, d: 3 } }))).toBe('too_early')
@@ -27,8 +32,26 @@ describe('result word', () => {
   })
 })
 
+describe('status changes are results', () => {
+  const st = (from: string, to: string, extra: Partial<Change> = {}) => ch(1, '1.1', { kinds: ['status_change'], reasons: [`SO 1.1 Declaration: ${from} → ${to} (independent success).`], before: { n: 2, d: 2 }, after: { n: 2, d: 2 }, ...extra })
+  it('a row that is only a status change moved up or down, by the order of the statuses', () => {
+    expect(outcome(st('Not Assessed', 'Applying Independently'))).toBe('up')
+    expect(outcome(st('Applying Independently', 'Developing'))).toBe('down')
+    expect(outcome(st('Demonstrated Competency', 'Needs Reinforcement'))).toBe('down') // entering Needs Reinforcement is down
+    expect(outcome(st('Needs Reinforcement', 'Applying Independently'))).toBe('up')
+  })
+  it('a row with an intervention and a status change keeps the verdict on the intervention', () => {
+    const c = st('Not Assessed', 'Developing', { kinds: ['easier_activities', 'status_change'], before: { n: 0, d: 3 }, after: { n: 2, d: 3 } })
+    expect(outcome(c)).toBe('improved')
+  })
+  it('the summary counts moved up and moved down apart from the verdicts', () => {
+    expect(summary([st('Not Assessed', 'Developing'), st('Developing', 'Needs Reinforcement'), ch(2, '1.2', { before: { n: 2, d: 2 }, after: { n: 2, d: 2 } })]))
+      .toBe('3 changes on 2 objectives: 1 kept passing, 1 moved up, 1 moved down.')
+  })
+})
+
 describe('summary and groups', () => {
-  const list = [ch(5, '1.4', { before: { n: 1, d: 3 }, after: { n: 3, d: 3 } }), ch(4, '1.3'), ch(3, '1.4', { before: { n: 2, d: 2 }, after: { n: 2, d: 2 } }), ch(2, '1.4')]
+  const list = [ch(5, '1.4', { before: { n: 1, d: 3 }, after: { n: 3, d: 3 } }), ch(4, '1.3'), ch(3, '1.4', { before: { n: 2, d: 3 }, after: { n: 1, d: 3 } }), ch(2, '1.4')]
   it('one sentence with the counts, leaving out a result with none', () => {
     expect(summary(list)).toBe('4 changes on 2 objectives: 1 improved, 1 not yet improved, 2 too early to tell.')
     expect(summary([ch(1, '1.1')])).toBe('1 change on 1 objective: 1 too early to tell.')

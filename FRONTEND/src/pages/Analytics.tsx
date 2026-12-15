@@ -500,7 +500,7 @@ function AdaptiveEvidence({ model, next, filtered }: { model: LearnerModel; next
               {([['Passed', 'passed'], ['Passed on the first try', 'firstTry'], ['Used a hint', 'hints']] as const).map(([name, k]) => (
                 <li key={k} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
                   <span>{name}</span>
-                  <span className="tabular-nums">
+                  <span className="ml-auto tabular-nums">
                     {of10(el.early[k])} <span aria-hidden>→</span><span className="sr-only">, then</span> {of10(el.late[k])}
                     <span className="ml-4 inline-block min-w-[5.5rem] text-right font-medium"><span className="sr-only">Change: </span>{delta(el.early[k], el.late[k])}</span>
                   </span>

@@ -6,27 +6,53 @@ import { STATUS_LABEL } from './fold'
 import { CHANGE_LABEL, type Change, type Count } from './evidence'
 import type { ObjectiveId } from '../services/api/types'
 
-export type Outcome = 'improved' | 'not_yet' | 'too_early'
-export const OUTCOME_LABEL: Record<Outcome, string> = { improved: 'Improved', not_yet: 'Not improved yet', too_early: 'Too early to tell' }
+export type Outcome = 'improved' | 'kept' | 'not_yet' | 'too_early' | 'up' | 'down'
+export const OUTCOME_LABEL: Record<Outcome, string> = { improved: 'Improved', kept: 'Kept passing', not_yet: 'Not improved yet', too_early: 'Too early to tell', up: 'Moved up', down: 'Moved down' }
 
 const rate = (c: Count) => c.n / c.d
+const full = (c: Count) => c.n === c.d
 
-/** Improved: a higher pass rate after than before. Not improved yet: the same or lower. Too early to tell: a side has too
- *  few submissions. A harder level compares only within the new level (later against its first 3), never with the
- *  easier level before, and stays too early until "Later at this level" has data. */
+/** A row that is only a status change is a result, not an intervention: it moved up or down. Every row with an
+ *  intervention gets a verdict on that intervention. Improved: a higher pass rate after than before. Kept passing: every
+ *  submission passed on both sides. Not improved yet: the same or lower otherwise. Too early to tell: a side has too few
+ *  submissions. A harder level compares only within the new level (later against its first 3), never with the easier
+ *  level before, and stays too early until "Later at this level" has data. */
 export function outcome(c: Change): Outcome {
+  if (c.kinds.every((k) => k === 'status_change')) {
+    const m = statusMove(c.reasons)
+    if (m) return moveDown(m.from, m.to) ? 'down' : 'up'
+  }
   const [from, to] = c.harder ? [c.harder.after, c.harder.later] : [c.before, c.after]
   if (!from || !to) return 'too_early'
+  if (full(from) && full(to)) return 'kept'
   return rate(to) > rate(from) ? 'improved' : 'not_yet'
+}
+
+// the six statuses in order; entering Needs Reinforcement is a move down, leaving it a move up
+const ORDER = ['Not Assessed', 'Needs Development', 'Developing', 'Applying Independently', 'Demonstrated Competency']
+const REINFORCE = 'Needs Reinforcement'
+function moveDown(from: string, to: string) {
+  if (to === REINFORCE) return true
+  if (from === REINFORCE) return false
+  return ORDER.indexOf(to) < ORDER.indexOf(from)
+}
+
+/** The statuses before and after, read from a status change's saved reason ("…: Not Assessed → Developing (…)."). */
+export function statusMove(reasons: string[]): { from: string; to: string } | null {
+  for (const r of reasons) {
+    const m = / ([^:]+?) → (.+?)(?: \(.*\))?\.$/.exec(r.slice(r.lastIndexOf(':')))
+    if (m && STATUSES.includes(m[1]) && STATUSES.includes(m[2])) return { from: m[1], to: m[2] }
+  }
+  return null
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** "5 changes on 4 objectives: 1 improved, 3 not yet improved, 1 too early to tell." Parts with nothing are left out. */
+/** "5 changes on 4 objectives: 1 improved, 1 too early to tell, 3 moved up." Parts with nothing are left out. */
 export function summary(changes: Change[]): string {
-  const by = { improved: 0, not_yet: 0, too_early: 0 }
+  const by: Record<Outcome, number> = { improved: 0, kept: 0, not_yet: 0, too_early: 0, up: 0, down: 0 }
   for (const c of changes) by[outcome(c)]++
-  const parts = [by.improved && `${by.improved} improved`, by.not_yet && `${by.not_yet} not yet improved`, by.too_early && `${by.too_early} too early to tell`].filter(Boolean)
+  const parts = [by.improved && `${by.improved} improved`, by.kept && `${by.kept} kept passing`, by.not_yet && `${by.not_yet} not yet improved`, by.too_early && `${by.too_early} too early to tell`, by.up && `${by.up} moved up`, by.down && `${by.down} moved down`].filter(Boolean)
   const objectives = new Set(changes.map((c) => c.objective)).size
   return `${plural(changes.length, 'change', 'changes')} on ${plural(objectives, 'objective', 'objectives')}: ${parts.join(', ')}.`
 }
@@ -77,11 +103,8 @@ export function shortLine(p: Part, c: Change): string {
     case 'explain_concept': return skill ? `An extra explanation of “${skill}” was shown.` : 'An extra explanation was shown.'
     case 'interactive_demo': return 'A lab was recommended.'
     case 'status_change': {
-      for (const r of p.reasons) {
-        const m = / ([^:]+?) → (.+?)(?: \(.*\))?\.$/.exec(r.slice(r.lastIndexOf(':')))
-        if (m && STATUSES.includes(m[1]) && STATUSES.includes(m[2])) return `Now ${m[2]}, was ${m[1]}.`
-      }
-      return 'The status changed.'
+      const m = statusMove(p.reasons)
+      return m ? `Now ${m.to}, was ${m.from}.` : 'The status changed.'
     }
     default: return p.label
   }

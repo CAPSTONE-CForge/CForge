@@ -8,7 +8,7 @@ test('scenario B: summary, groups, result words, full reason and progress toward
   await seedScenario(page, 'B', /#\/so\/1\.4$/)
   await page.goto('/#/analytics')
   const ae = page.getByTestId('adaptive-evidence')
-  await expect(ae.getByTestId('adaptive-summary')).toHaveText('5 changes on 4 objectives: 5 too early to tell.')
+  await expect(ae.getByTestId('adaptive-summary')).toHaveText('5 changes on 4 objectives: 2 too early to tell, 3 moved up.')
   await expect(ae.getByTestId('adaptive-group')).toHaveCount(4) // each objective once
   const first = ae.getByTestId('adaptive-change').first()
   await expect(first).toContainText('Extra explanation (R6), Easier activities (R5), Lab recommended')
@@ -32,7 +32,7 @@ test('scenario E: the latest 4 objectives, then all; first 10 vs last 10 with th
   await expect(ae.getByTestId('adaptive-group')).toHaveCount(4)
   await ae.getByRole('button', { name: /^Show all \d+ objectives$/ }).click()
   await expect(ae.getByTestId('adaptive-group')).not.toHaveCount(4)
-  await expect(ae.getByTestId('adaptive-result').filter({ hasText: 'Not improved yet' }).first()).toBeVisible()
+  await expect(ae.getByTestId('adaptive-result').filter({ hasText: 'Moved up' }).first()).toBeVisible()
   const rows = ae.getByTestId('early-late').getByRole('listitem')
   await expect(rows).toHaveCount(3)
   await expect(rows.first()).toContainText('Passed')
