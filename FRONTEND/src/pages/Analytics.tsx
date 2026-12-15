@@ -12,6 +12,8 @@ import { EmptyState, Panel, Section, StatusPill } from '../components/ui'
 import { Legend, STATUS_ORDER } from './Dashboard'
 
 const LEVEL: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
+/** Beside a value whose total is below MIN_RATE: the value is real, but one attempt says little. */
+const SMALL = 'small sample'
 const MC_STATE: Record<MisconceptionState, string> = { suspected: 'Suspected', probable: 'Probable', supported: 'Supported', resolved: 'Resolved' }
 const NO_FILTERS = { module: '', objective: '', difficulty: '', mode: '', period: 'all' as Period, start: '', end: '' }
 type Filters = typeof NO_FILTERS
@@ -62,8 +64,8 @@ export default function Analytics() {
   const empty = !bounds || (view.activities === 0 && view.submissions.length === 0 && view.skillCheckAnswers === 0 && view.quickCheckAnswers === 0)
   // a rate with nothing in its denominator, or a missing value, says so (never 0)
   const NA = <span className="text-sm font-normal text-ink-muted">Not enough data</span>
-  // every percentage with its counts, "78% (7 of 9)"; below MIN_RATE in the total, no number at all
-  const ratio = (r: { n: number; d: number; pct: number | null }) => (r.pct === null || r.d < MIN_RATE ? NA : <span className="whitespace-nowrap">{r.pct}% <span className="text-ink-muted">({r.n} of {r.d})</span></span>)
+  // every percentage with its counts, "78% (7 of 9)"; below MIN_RATE in the total, the value stays with a small-sample note
+  const ratio = (r: { n: number; d: number; pct: number | null }) => (r.pct === null ? NA : <span className="whitespace-nowrap">{r.pct}% <span className="text-ink-muted">({r.n} of {r.d}{r.d < MIN_RATE && <>, {SMALL}</>})</span></span>)
   const of = (r: { n: number; d: number }) => (r.d ? `${r.n} of ${r.d}` : 'none yet')
   const modTitle = (id: string) => catalog.modules.find((x) => x.id === id)?.title ?? id
   const ev = view.evidence
@@ -182,9 +184,10 @@ export default function Analytics() {
           </div>
         ) : (
           <dl className={`${rise ? 'cf-rise ' : ''}grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0 lg:pt-6`} style={{ '--i': 1 } as CSSProperties}>
-            <Stat label="Done on your own" value={sup.independentCompletion.pct === null || sup.independentCompletion.d < MIN_RATE ? null : `${sup.independentCompletion.pct}%`}>
+            <Stat label="Done on your own" value={sup.independentCompletion.pct === null ? null : `${sup.independentCompletion.pct}%`}>
               {sup.independentCompletion.d ? `${of(sup.independentCompletion)} activities you tried were completed without any help` : 'Activities you complete without any help'}
-              {(sup.independentCompletion.pct === null || sup.independentCompletion.d < MIN_RATE) && <span className="block">{why(na.objectiveLevel)}</span>}
+              {sup.independentCompletion.pct === null && <span className="block">{why(na.objectiveLevel)}</span>}
+              {sup.independentCompletion.d > 0 && sup.independentCompletion.d < MIN_RATE && <span className="block">{SMALL}</span>}
             </Stat>
             <Stat label="Average retries" value={pri.arc.value} goal={`Goal: ${BENCHMARKS.arc} or fewer`}>
               Tries that did not pass before each activity you completed

@@ -151,7 +151,7 @@ test('the research section is collapsed, opens by mouse and keyboard, and holds 
   await expect(page.getByTestId('primary-indicators').getByRole('cell').filter({ hasText: /^(SCR|CAR|HLCR|ARC|RTA)$/ })).toHaveText(['SCR', 'CAR', 'HLCR', 'ARC', 'RTA'])
   await expect(page.getByTestId('supplementary-indicators').locator('tr:has(td)')).toHaveCount(12)
   await expect(research).toContainText('Proposal Table 22; benchmarks are provisional')
-  await expect(research.getByRole('region', { name: 'Scenario completion rate by module' }).getByRole('row', { name: /^Functions/ })).toContainText('Not enough data') // 1 of 1: below the minimum of 2
+  await expect(research.getByRole('region', { name: 'Scenario completion rate by module' }).getByRole('row', { name: /^Functions/ })).toContainText('100% (1 of 1, small sample)') // the real value stays, marked as a small sample
   await expect(research.getByRole('region', { name: 'Code accuracy rate by objective' }).getByRole('row')).toHaveCount(5)
   await expect(page.locator('main')).not.toContainText('Not available')
 })

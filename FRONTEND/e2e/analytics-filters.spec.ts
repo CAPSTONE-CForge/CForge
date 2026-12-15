@@ -50,7 +50,7 @@ test('Learning Analytics filters work alone and together, and reset', async ({ p
   await expect(scope).toContainText('Showing: Functions · SO 1.1 · Easy · Practice · Today')
   await expect(primary).toContainText('Primary indicators · filtered summary')
   await expect(primary).toContainText('Overall, all records')
-  await expect(page.getByTestId('supplementary-indicators').locator('tr', { hasText: 'Abandonment rate' })).toContainText('Not enough data') // 1 of 1: below the minimum of 2
+  await expect(page.getByTestId('supplementary-indicators').locator('tr', { hasText: 'Abandonment rate' })).toContainText('100% (1 of 1, small sample)') // the real value stays, marked as a small sample
   await expect(page.locator('table').filter({ hasText: 'Diagnosed sub-skill' })).toContainText('Not yet') // the history keeps the submission
 
   // one filter that excludes it

@@ -28,6 +28,6 @@ test('identical resubmission and abandonment are recorded and shown in Analytics
   await expect(primary.getByRole('row', { name: /^Reinforcement transfer accuracy/ })).toContainText('Not enough data')
   await expect(primary.getByRole('row', { name: /^Average retry count/ })).toContainText('Not enough data') // nothing completed
   const supplementary = page.getByTestId('supplementary-indicators')
-  await expect(supplementary.getByRole('row', { name: /^Abandonment rate/ })).toContainText('Not enough data') // 1 of 1: below the minimum of 2
+  await expect(supplementary.getByRole('row', { name: /^Abandonment rate/ })).toContainText('100% (1 of 1, small sample)') // the real value stays, marked as a small sample
   await expect(supplementary.getByRole('row', { name: /^Skill integration/ })).toContainText('Not enough data')
 })
