@@ -28,6 +28,17 @@ describe('before vs after a change', () => {
   })
 })
 
+describe('less help (R4)', () => {
+  it('R4 decisions, which name their activity, are listed; the one logged with a step up is not', () => {
+    const attempts = [sub(1, '1.1', true), sub(2, '1.1', true), sub(3, '1.1', true)]
+    const r4 = { ...dec(2, 'reduce_assistance', '1.1'), activityId: '1.1-A2' } as Decision
+    const stepUp = dec(3, 'reduce_assistance', '1.1')
+    const out = adaptiveChanges([r4, stepUp, dec(3, 'increase_difficulty', '1.1')], attempts)
+    expect(out.map((c) => [c.ts, c.kinds])).toEqual([[at(3), ['increase_difficulty']], [at(2), ['reduce_assistance']]])
+    expect(out[1].before).toEqual({ n: 2, d: 2 }) // read like any other change
+  })
+})
+
 describe('a harder level (R3)', () => {
   const lv = (difficulty: AttemptView['difficulty']) => ({ difficulty })
   it('levels from the submissions; after = first 3 at the new level, later = the next 3', () => {

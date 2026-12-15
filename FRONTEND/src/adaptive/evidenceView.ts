@@ -104,6 +104,7 @@ export function shortLine(p: Part, c: Change): string {
     case 'revisit_prerequisite': return skill ? `A related skill is reinforced: “${skill}”.` : 'A related skill is reinforced.'
     case 'explain_concept': return skill ? `An extra explanation of “${skill}” was shown.` : 'An extra explanation was shown.'
     case 'interactive_demo': return 'A lab was recommended.'
+    case 'reduce_assistance': return 'The next activity allows less help.'
     case 'status_change': {
       const m = statusMove(p.reasons)
       return m ? `Now ${m.to}, was ${m.from}.` : 'The status changed.'

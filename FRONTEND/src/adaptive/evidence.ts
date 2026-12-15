@@ -12,6 +12,7 @@ export const CHANGE_LABEL: Partial<Record<DecisionKind, string>> = {
   interactive_demo: 'Lab recommended',
   explain_concept: 'Extra explanation',
   status_change: 'Status change',
+  reduce_assistance: 'Less help',
 }
 
 export type Count = { n: number; d: number }
@@ -34,6 +35,7 @@ export function adaptiveChanges(decisions: Decision[], attempts: AttemptView[]):
   const groups = new Map<string, Change>()
   for (const d of decisions) {
     if (!CHANGE_LABEL[d.kind] || !d.objective) continue
+    if (d.kind === 'reduce_assistance' && !d.activityId) continue // R4 only: the one logged with a step up (R3) names no activity
     const key = `${d.ts}|${d.objective}`
     let c = groups.get(key)
     if (!c) groups.set(key, (c = { ts: d.ts, objective: d.objective, kinds: [], reasons: [], before: null, after: null }))

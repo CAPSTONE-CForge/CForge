@@ -87,6 +87,11 @@ describe('parts and short lines', () => {
       'Now Developing, was Not Assessed.',
     ])
   })
+  it('less help has its own line and the normal verdict', () => {
+    const r = ch(1, '1.1', { kinds: ['reduce_assistance'], before: { n: 1, d: 3 }, after: { n: 3, d: 3 } })
+    const [p] = partsOf(r, [{ ...dec(1, 'reduce_assistance', '1.1', 'Passed “Area” with a level 2 hint, so …'), activityId: '1.1-E1' } as Decision])
+    expect([p.label, shortLine(p, r), outcome(r)]).toEqual(['Less help', 'The next activity allows less help.', 'improved'])
+  })
   it('a harder level names the new level', () => {
     const h = ch(1, '1.4', { kinds: ['increase_difficulty'], harder: { from: 'easy', to: 'medium', after: null, later: null } })
     expect(shortLine(partsOf(h, [dec(1, 'increase_difficulty', '1.4', '2 independent successes … → increasing difficulty to medium (R3).')])[0], h)).toBe('The next activities moved up to Medium.')
