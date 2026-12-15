@@ -3,6 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import { ACT, ACTIVITIES } from '../src/content/bank'
 import { activityHints } from '../src/content/catalog'
+import { isReleased } from '../src/content/release'
+import { RESERVED_IDS } from '../src/content/verificationPool'
 import { PARAM_TRACE_STEPS, POINTER_TRACE_STEPS, STEPS, TRACE_STEPS, stepsFor } from '../src/content/steps'
 
 const CODE_CHARS = /[(){};[\]*&=<>]/
@@ -19,14 +21,19 @@ const named = (text: string, f: string) => new RegExp(`\\b${f}`, 'i').test(text)
 
 const all = Object.entries(STEPS).map(([id, steps]) => ({ id, steps }))
 // every module has steps: Functions, Parameter Passing, Pointers
-const functions = ACTIVITIES.filter((a) => /^[123]\./.test(a.so))
+// the activities that show steps: released practice, never a reserved verification task
+const functions = ACTIVITIES.filter((a) => /^[123]\./.test(a.so) && isReleased(a) && !RESERVED_IDS.has(a.id))
 
 describe('what to do steps', () => {
   it('every step id is an activity', () => {
     expect(all.map((x) => x.id).filter((id) => !ACT[id])).toEqual([])
   })
 
-  it('every activity in the three modules has steps', () => {
+  it('no steps of its own for a reserved verification task or an unreleased activity: they would ship in the bundle (FR-WS-07)', () => {
+    expect(Object.keys(STEPS).filter((id) => !isReleased(ACT[id]) || RESERVED_IDS.has(id))).toEqual([])
+  })
+
+  it('every released practice activity in the three modules has steps', () => {
     expect(functions.filter((a) => !stepsFor(a.id, a.kind)).map((a) => a.id)).toEqual([])
   })
 
