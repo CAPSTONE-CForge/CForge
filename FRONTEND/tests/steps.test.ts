@@ -13,6 +13,10 @@ const looksLikeCode = (w: string) => /[a-z][A-Z]|\d|_/.test(w) && /[A-Za-z]/.tes
 const words = (s: string) => s.toLowerCase().match(/[a-z0-9’']+/g) ?? []
 const runs = (s: string, n: number) => { const w = words(s); return w.slice(0, Math.max(0, w.length - n + 1)).map((_, i) => w.slice(i, i + n).join(' ')) }
 
+// C features a step may name only when the activity's own title, scenario or task names them (by stem: return, returns)
+const FEATURES = ['static', 'return', 'void', 'recurs', 'pointer', 'address', 'global', 'local', 'loop', 'array', 'prototype']
+const named = (text: string, f: string) => new RegExp(`\\b${f}`, 'i').test(text)
+
 const all = Object.entries(STEPS).map(([id, steps]) => ({ id, steps }))
 const functions = ACTIVITIES.filter((a) => a.so.startsWith('1.'))
 
@@ -52,6 +56,15 @@ describe('what to do steps', () => {
         for (const w of s.match(CODE_NAME) ?? []) if (looksLikeCode(w) && refNames.has(w) && !new RegExp(`\\b${w}\\b`).test(shown)) problems.push(`${a.id}: "${w}" is not shown in the task`)
         for (const r of runs(s, 6)) if (hintRuns.has(r)) problems.push(`${a.id}: hint text in "${s}"`)
       }
+    }
+    expect(problems).toEqual([])
+  })
+
+  it('a step names a C feature only when the task already does', () => {
+    const problems: string[] = []
+    for (const a of ACTIVITIES) {
+      const shown = `${a.title} ${a.scenario} ${a.task}`
+      for (const s of stepsFor(a.id, a.kind) ?? []) for (const f of FEATURES) if (named(s, f) && !named(shown, f)) problems.push(`${a.id} [${f}]: ${s}`)
     }
     expect(problems).toEqual([])
   })
