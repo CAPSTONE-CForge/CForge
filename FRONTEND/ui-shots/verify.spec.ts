@@ -8,7 +8,7 @@ const SIZES = [{ w: 1366, h: 768 }, { w: 375, h: 740 }]
 test.use({ baseURL: API })
 
 async function signUp(page: Page, name: string, email: string) {
-  await page.goto('/')
+  await page.goto('/#/login')
   await page.getByRole('tab', { name: 'Create account' }).click()
   await page.getByLabel('Name').fill(name)
   await page.getByLabel('Email').fill(email)

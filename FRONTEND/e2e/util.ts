@@ -5,7 +5,7 @@ import type { ScenarioId } from '../tests/support/scenarios'
 import { memoryApiOf } from './memoryApi'
 
 export async function registerNewStudent(page: Page, name = 'Ana Student') {
-  await page.goto('/')
+  await page.goto('/#/login')
   await expect(page.getByRole('tab', { name: 'Create account' })).toBeVisible()
   await page.getByRole('tab', { name: 'Create account' }).click()
   await page.getByLabel('Name').fill(name)

@@ -6,7 +6,7 @@ import { registerNewStudent } from './util'
 const API = 'http://localhost:5180' // the API-mode dev server (playwright.config.ts)
 
 async function signUp(page: Page, name: string, email: string) {
-  await page.goto('/')
+  await page.goto('/#/login')
   await page.getByRole('tab', { name: 'Create account' }).click()
   await page.getByLabel('Name').fill(name)
   await page.getByLabel('Email').fill(email)
@@ -32,7 +32,7 @@ test.describe('email verification', () => {
     await page.goto(api.issueLink('ana@example.com'))
     await confirmed(page)
     await expect(page.getByRole('heading', { name: /Welcome, / })).toHaveCount(0)
-    await page.goto('/') // nothing was stored: this device is still signed out
+    await page.goto('/#/login') // nothing was stored: this device is still signed out
     await expect(page.getByRole('tab', { name: 'Create account' })).toBeVisible()
     expect(api.calls).not.toContain('GET /content/catalog')
   })
@@ -48,7 +48,7 @@ test.describe('email verification', () => {
     await dashboard(page, 'Pia Student', 12_000) // the PC's own registration session; no refresh, no password, no button
     await expect(page.getByRole('tab', { name: 'Sign in' })).toHaveCount(0)
     await expect(phone.getByRole('heading', { name: /Welcome, / })).toHaveCount(0)
-    await phone.goto('/')
+    await phone.goto('/#/login')
     await expect(phone.getByRole('tab', { name: 'Create account' })).toBeVisible() // the phone was never signed in
     await phoneContext.close()
   })

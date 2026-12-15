@@ -3,7 +3,7 @@ import { expect, test } from '../e2e/fixtures'
 
 const label = process.env.UI_LABEL ?? 'v2-auth'
 test('login screens', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/login')
   await page.waitForTimeout(800)
   for (const tab of ['Create account', 'Sign in']) {
     await page.getByRole('tab', { name: tab }).click()
@@ -19,7 +19,7 @@ test('login screens', async ({ page }) => {
 
 test('the preview shows values from the real interpreter', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
-  await page.goto('/')
+  await page.goto('/#/login')
   const card = page.getByTestId('auth-preview')
   await expect(card).toBeVisible()
   // at step 3 (after score = score + 5) the real call stack holds myScore = 80 and score = 85; read from data-value, not from text mid-transition
@@ -30,7 +30,7 @@ test('the preview shows values from the real interpreter', async ({ page }) => {
 test('reduced motion shows one still frame', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1366, height: 768 })
-  await page.goto('/')
+  await page.goto('/#/login')
   const card = page.getByTestId('auth-preview')
   await expect(card).toContainText('Step 6 of 6')
   await page.waitForTimeout(2500)
@@ -41,7 +41,7 @@ test('reduced motion shows one still frame', async ({ page }) => {
 test('the form never moves while the preview plays, and the page fits 1366x768', async ({ page }) => {
   test.setTimeout(60_000)
   await page.setViewportSize({ width: 1366, height: 768 })
-  await page.goto('/')
+  await page.goto('/#/login')
   const card = page.getByTestId('auth-preview')
   await expect(card).toBeVisible()
   await page.getByRole('tab', { name: 'Create account' }).click()
@@ -64,7 +64,7 @@ test('the form never moves while the preview plays, and the page fits 1366x768',
 test('step by hand: mid-step and final step screenshots', async ({ page }) => {
   for (const w of [1920, 1366]) {
     await page.setViewportSize({ width: w, height: w === 1920 ? 1080 : 768 })
-    await page.goto('/')
+    await page.goto('/#/login')
     const card = page.getByTestId('auth-preview')
     await expect(card).toBeVisible()
     await page.getByRole('button', { name: 'Pause' }).click()
