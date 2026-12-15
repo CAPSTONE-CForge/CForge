@@ -115,14 +115,13 @@ function Sample({ sample }: { sample: NonNullable<ActivityDTO['sample']> }) {
   )
 }
 
-function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string; label: string }[] }) {
+function ProblemContent({ a, prereqs, steps }: { a: ActivityDTO; prereqs: { id: string; label: string }[]; steps?: string[] }) {
   const isCode = a.kind === 'code' || a.kind === 'fix'
   const checks = a.checks.filter((c) => c.basis !== 'response')
   const lines = [...new Set([...a.requirements, ...a.constraints, ...checks.filter((c) => c.level !== 'supplementary').map((c) => c.description)])]
   const own = lines.filter((t) => !GENERAL_RULES.has(t))
   const quality = checks.filter((c) => c.level === 'supplementary')
   const hidden = a.tests.filter((t) => t.hidden).length
-  const steps = stepsFor(a.id, a.kind)
   return (
     <div className="text-sm">
       <Section title="Scenario">
@@ -408,7 +407,8 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const checkBtn = (isCode || isTrace) && <button className="btn btn-primary btn-sm" onClick={doSubmit} disabled={busy || readOnly || (isTrace && !prediction.trim())} data-testid="check-skill" data-check title="Ctrl + Enter">{busy ? 'Checking…' : 'Check my skill'}</button>
   const fileLabel = isTrace ? 'program.c (read-only — predict its output)' : a.kind === 'build' ? 'build the construction' : a.kind === 'memory' ? 'program.c (read-only — predict memory)' : a.mode === 'program' ? 'program.c' : 'solution.c — tests supply main()'
 
-  const task = <ProblemContent a={a} prereqs={prereqs} />
+  // What to do steps are guidance: none on a verification or check try, which is without help
+  const task = <ProblemContent a={a} prereqs={prereqs} steps={verifying ? undefined : stepsFor(a.id, a.kind)} />
 
   const editorPanel = (
     <section ref={answerRef} data-stepping={stepping} className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Code">

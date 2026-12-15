@@ -23,6 +23,7 @@ test('an authorized student starts, answers and finishes a formal assessment wit
   await page.goto('/#/activity/1.1-E1')
   await page.reload()
   await expect(session).toBeVisible()
+  await expect(page.getByTestId('task-steps')).toHaveCount(0) // no What to do steps in Formal Assessment Mode
 
   // task 1 is a tracing task: the student sees only that the submission was recorded
   await page.getByRole('button', { name: /^Task 1/ }).click()
