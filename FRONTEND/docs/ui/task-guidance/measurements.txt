@@ -4,3 +4,21 @@
 1.1-M3 375x812: content 565px in a panel of 565px
 1.3-H1 1280x800: content 1051px in a panel of 647px (scrolls)
 1.3-H1 375x812: content 931px in a panel of 931px
+1.6-H3 1280x800: content 748px in a panel of 647px (scrolls)
+1.6-H3 375x812: content 587px in a panel of 587px
+2.1-M3 1280x800: content 647px in a panel of 647px
+2.1-M3 375x812: content 348px in a panel of 348px
+2.2-M1 1280x800: content 709px in a panel of 647px (scrolls)
+2.2-M1 375x812: content 649px in a panel of 649px
+2.7-E1 1280x800: content 686px in a panel of 647px (scrolls)
+2.7-E1 375x812: content 586px in a panel of 586px
+2.8-H1 1280x800: content 647px in a panel of 647px
+2.8-H1 375x812: content 481px in a panel of 481px
+3.1-M1 1280x800: content 789px in a panel of 647px (scrolls)
+3.1-M1 375x812: content 709px in a panel of 709px
+3.3-M2 1280x800: content 747px in a panel of 647px (scrolls)
+3.3-M2 375x812: content 647px in a panel of 647px
+3.4-M3 1280x800: content 803px in a panel of 647px (scrolls)
+3.4-M3 375x812: content 723px in a panel of 723px
+3.5-E2 1280x800: content 647px in a panel of 647px
+3.5-E2 375x812: content 368px in a panel of 368px

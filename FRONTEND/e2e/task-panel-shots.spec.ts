@@ -13,7 +13,9 @@ test('task panel screenshots', async ({ page }) => {
   test.skip(!dir, 'set SHOTS_DIR to take the screenshots')
   test.setTimeout(600_000)
   await registerNewStudent(page)
-  await seedScenario(page, 'C') // opens the later objectives
+  // SHOTS_SCENARIO=E opens every objective (C opens the later Functions ones and 2.2)
+  if (process.env.SHOTS_SCENARIO === 'E') await seedScenario(page, 'E', /#\/activity\/2\.7-M1$/)
+  else await seedScenario(page, 'C')
   mkdirSync(dir!, { recursive: true })
   const notes: string[] = []
   for (const theme of ['dark', 'light'] as const) {
