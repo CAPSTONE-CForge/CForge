@@ -16,7 +16,7 @@ async function shoot(page: Page, name: string, full = true) {
 
 test('flow screens', async ({ page }) => {
   test.setTimeout(240_000)
-  await page.goto('/')
+  await page.goto('/#/login')
   await expect(page.getByRole('tab', { name: 'Create account' })).toBeVisible()
   await shoot(page, 'login')
 

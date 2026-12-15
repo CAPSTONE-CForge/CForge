@@ -14,7 +14,7 @@ test('account screens', async ({ browser }) => {
     const demo = await browser.newContext({ viewport: { width: s.w, height: s.h } })
     await serveMemoryApi(demo)
     const page = await demo.newPage()
-    await page.goto('/')
+    await page.goto('/#/login')
     await page.getByRole('tab', { name: 'Create account' }).click()
     await page.getByLabel('Name').fill('Lia Student')
     await page.getByLabel('Email').fill(`lia${Date.now()}@example.com`)

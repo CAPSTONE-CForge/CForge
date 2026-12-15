@@ -38,7 +38,7 @@ test('new student: sign up, skill check, practice, analytics, settings, sign out
   const errors = watch(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   const email = `flows${Date.now()}@example.com`
-  await page.goto('/')
+  await page.goto('/#/login')
   await page.getByRole('tab', { name: 'Create account' }).click()
   await page.getByLabel('Name').fill('Flow Student')
   await page.getByLabel('Email').fill(email)
@@ -89,7 +89,7 @@ test('student with history (scenario C): every page', async ({ page }) => {
   const log: Record<string, unknown> = {}
   const errors = watch(page)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await page.goto('/#/login')
   await page.getByRole('tab', { name: 'Create account' }).click()
   await page.getByLabel('Name').fill('History Student')
   await page.getByLabel('Email').fill(`history${Date.now()}@example.com`)
@@ -109,7 +109,7 @@ test('guided pass (scenario B, then a hint)', async ({ page }) => {
   const log: Record<string, unknown> = {}
   const errors = watch(page)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/')
+  await page.goto('/#/login')
   await page.getByRole('tab', { name: 'Create account' }).click()
   await page.getByLabel('Name').fill('Guided Student')
   await page.getByLabel('Email').fill(`guided${Date.now()}@example.com`)

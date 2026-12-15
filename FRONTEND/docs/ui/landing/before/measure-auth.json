@@ -1,0 +1,198 @@
+{
+ "auth-signin-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome back"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [
+   "Sign in"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-register-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome to CForge"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [
+   "Create my account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-signin-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome back"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [
+   "Sign in"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-register-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome to CForge"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [
+   "Create my account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-signin-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome back"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Sign in"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-register-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome to CForge"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Create my account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-signin-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome back"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Sign in"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-register-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome to CForge"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Create my account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ }
+}

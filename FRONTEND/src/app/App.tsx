@@ -25,6 +25,7 @@ import Integrated from '../pages/Integrated'
 import Analytics from '../pages/Analytics'
 import Settings from '../pages/Settings'
 import AuthPage from '../pages/Auth'
+import Landing from '../pages/Landing'
 import { VerifyLanding, VerifyPage } from '../pages/Verify'
 import { ForgotPasswordPage, ResetPasswordPage } from '../pages/Account'
 import type { ModuleId, ObjectiveId } from '../services/api/types'
@@ -70,6 +71,20 @@ function Screen() {
   const error = useApp((s) => s.error)
   const formal = useApp((s) => s.formal)
   const route = useRoute()
+  const authRoute = route === '/login' || route === '/register'
+  const home = route === '/' || route === ''
+  // `left`: the student was signed in and is now signed out (signed out, or the session ended). That shows the
+  // sign-in form, with any note on why, instead of the front page a new visitor sees.
+  const [prev, setPrev] = useState(phase)
+  const [left, setLeft] = useState(false)
+  if (phase !== prev) { setPrev(phase); setLeft(phase === 'signed_out' && (prev === 'ready' || prev === 'unverified' || prev === 'loading')) }
+  if (left && !home) setLeft(false) // the address has moved on (to #/login): the front page shows again at #/
+  const leftAt = left && home
+  useEffect(() => {
+    if (leftAt) window.location.replace('#/login')
+    // signed in: the sign-in addresses lead to the Dashboard
+    if (phase === 'ready' && authRoute) window.location.replace('#/')
+  }, [leftAt, phase, authRoute])
   // a skeleton of the app shell: sidebar, page title, cards
   const bar = 'animate-pulse rounded-lg bg-sunken motion-reduce:animate-none'
   const loading = (
@@ -92,10 +107,12 @@ function Screen() {
   if (route === '/forgot-password') return <ForgotPasswordPage />
   if (phase === 'loading') return loading
   // while unverified, every other route shows the Verify page
-  if (phase === 'signed_out') return <AuthPage />
+  // signed out: the front page at #/, the sign-in form at #/login, #/register and any other address (it opens there after signing in)
+  if (phase === 'signed_out') return home && !leftAt ? <Landing /> : <AuthPage />
   if (phase === 'unverified') return <VerifyPage />
   // FR-FAM-07: while a formal assessment is in progress the app shows only the assessment
   if (formal?.status === 'in_progress') return <><ConfirmHost /><Suspense fallback={loading}><FormalSession /></Suspense></>
+  if (authRoute) return loading // moving to the Dashboard
   return <Shell />
 }
 

@@ -13,7 +13,7 @@ test('offline: the submission waits on the device, then is checked once when the
   const sub = correctSubmission(ACT['1.1-E2'])
   if (sub.kind !== 'code') throw new Error('1.1-E2 should be a code activity')
   api.drafts.set('1.1-E2', { activityId: '1.1-E2', code: sub.code, updatedAt: new Date().toISOString() }) // the student's earlier work
-  await page.goto('/')
+  await page.goto('/#/login')
   await page.getByRole('tab', { name: 'Sign in' }).click()
   await page.getByLabel('Email').fill('ola@example.com')
   await page.getByLabel('Password', { exact: true }).fill('password123')
