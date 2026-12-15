@@ -1,0 +1,215 @@
+{
+ "new-dashboard-1280-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome, Ana Student",
+   "h2 Interactive skill check",
+   "h2 Your skills by module"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Toggle dark mode (40x32)",
+   "Account menu (171x32)",
+   "Collapse sidebar (215x32)",
+   "Why is SO 3.1 locked? (53x32)",
+   "Why is SO 2.1 locked? (53x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Start skill check"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-dashboard-375-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome, Ana Student",
+   "h2 Interactive skill check",
+   "h2 Your skills by module"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)",
+   "Why is SO 3.1 locked? (53x32)",
+   "Why is SO 2.1 locked? (53x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Start skill check"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-dashboard-1280-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome, Ana Student",
+   "h2 Interactive skill check",
+   "h2 Your skills by module"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Toggle dark mode (40x32)",
+   "Account menu (171x32)",
+   "Collapse sidebar (215x32)",
+   "Why is SO 3.1 locked? (53x32)",
+   "Why is SO 2.1 locked? (53x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Start skill check"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-dashboard-375-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Welcome, Ana Student",
+   "h2 Interactive skill check",
+   "h2 Your skills by module"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)",
+   "Why is SO 3.1 locked? (53x32)",
+   "Why is SO 2.1 locked? (53x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Start skill check"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-analytics-1280-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learning Analytics",
+   "h2 Adaptive evidence"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Toggle dark mode (40x32)",
+   "Account menu (171x32)",
+   "Collapse sidebar (215x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-analytics-375-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learning Analytics",
+   "h2 Adaptive evidence"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-analytics-1280-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learning Analytics",
+   "h2 Adaptive evidence"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Toggle dark mode (40x32)",
+   "Account menu (171x32)",
+   "Collapse sidebar (215x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "new-analytics-375-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learning Analytics",
+   "h2 Adaptive evidence"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "consoleErrors": []
+}

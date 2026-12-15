@@ -2,13 +2,16 @@ import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type 
 import * as Popover from '@radix-ui/react-popover'
 import { useApp } from '../state/store'
 import { BENCHMARKS, LEARNING_MODES, STATUS_LABEL, STATUS_RANK, buildModel, isFiltered, notApplicable, periodBounds, primaryIndicators, recommend, scopedAnalytics, statusOf, type LearningMode, type Period, type Scope } from '../adaptive'
-import type { AttemptView, MisconceptionState } from '../adaptive/types'
+import type { AttemptView, LearnerModel, MisconceptionState } from '../adaptive/types'
+import { CHANGE_LABEL, adaptiveChanges, earlyLate, type Count } from '../adaptive/evidence'
+import { MIN_EARLY_LATE, MIN_RATE } from '../adaptive/minimums'
 import { THRESHOLDS, type Difficulty, type ModuleId, type ObjectiveId } from '../services/api/types'
 import { Icon } from '../components/icons'
 import { DiffBadge, Link, fmtTime } from '../components/primitives'
 import { EmptyState, Panel, Section, StatusPill } from '../components/ui'
 import { Legend, STATUS_ORDER } from './Dashboard'
 
+const LEVEL: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
 const MC_STATE: Record<MisconceptionState, string> = { suspected: 'Suspected', probable: 'Probable', supported: 'Supported', resolved: 'Resolved' }
 const NO_FILTERS = { module: '', objective: '', difficulty: '', mode: '', period: 'all' as Period, start: '', end: '' }
 type Filters = typeof NO_FILTERS
@@ -58,9 +61,9 @@ export default function Analytics() {
   const pri = view.primary
   const empty = !bounds || (view.activities === 0 && view.submissions.length === 0 && view.skillCheckAnswers === 0 && view.quickCheckAnswers === 0)
   // a rate with nothing in its denominator, or a missing value, says so (never 0)
-  const NA = <span className="text-sm font-normal text-ink-muted">Not enough data yet</span>
-  const ratio = (r: { n: number; d: number; pct: number | null }) => (r.pct === null ? NA : `${r.pct}%`)
-  const rate = (r: { n: number; d: number; pct: number | null }) => (r.d ? <span className="whitespace-nowrap">{ratio(r)} <span className="text-ink-muted">({of(r)})</span></span> : NA)
+  const NA = <span className="text-sm font-normal text-ink-muted">Not enough data</span>
+  // every percentage with its counts, "78% (7 of 9)"; below MIN_RATE in the total, no number at all
+  const ratio = (r: { n: number; d: number; pct: number | null }) => (r.pct === null || r.d < MIN_RATE ? NA : <span className="whitespace-nowrap">{r.pct}% <span className="text-ink-muted">({r.n} of {r.d})</span></span>)
   const of = (r: { n: number; d: number }) => (r.d ? `${r.n} of ${r.d}` : 'none yet')
   const modTitle = (id: string) => catalog.modules.find((x) => x.id === id)?.title ?? id
   const ev = view.evidence
@@ -102,7 +105,7 @@ export default function Analytics() {
     extra('Execution tracing accuracy', ratio(sup.tracing), 'Output lines and memory values you predicted correctly', null),
     extra('Error correction', ratio(sup.errorCorrection.all), 'Errors fixed without help, in seeded-error tasks and in your own code', na.objectiveLevel),
     extra('Performance consistency', sup.consistency.length ? sup.consistency.reduce((t, x) => t + x.distinctIndependent, 0) : NA, `Different activities completed independently, over ${sup.consistency.length} objective${sup.consistency.length === 1 ? '' : 's'}`, na.objectiveLevel),
-    extra('Misconception recurrence', recurAfter.d ? `${Math.round((recurAfter.n / recurAfter.d) * 100)}%` : NA, 'How often the same mistake came back after reinforcement', null),
+    extra('Misconception recurrence', ratio({ ...recurAfter, pct: recurAfter.d ? Math.round((recurAfter.n / recurAfter.d) * 100) : null }), 'How often the same mistake came back after reinforcement', null),
     extra('Skill integration', ratio(sup.skillIntegration.all), 'Integrated challenges completed independently', na.challenges),
     extra('Knowledge transfer', sup.knowledgeTransfer.near.d || sup.knowledgeTransfer.far.d ? <>Near: {ratio(sup.knowledgeTransfer.near)}<br />Far: {ratio(sup.knowledgeTransfer.far)}</> : NA, 'Integrated challenges completed independently, by transfer distance', na.challenges),
     extra('Abandonment rate', ratio(sup.abandonment), 'Attempted activities left unfinished; read with ARC and SCR', na.objectiveLevel),
@@ -123,6 +126,7 @@ export default function Analytics() {
       <div className="space-y-8">
         <Header />
         <Panel><EmptyState action={<Link to="/diagnostic" className="btn btn-outline">Start the skill check</Link>}>No data yet. Complete the skill check or any activity and this page fills in, with real numbers from your attempts.</EmptyState></Panel>
+        <AdaptiveEvidence model={model} next={rec.route} />
       </div>
     )
   }
@@ -153,6 +157,7 @@ export default function Analytics() {
         <Header about={<>
           <p>Computed only from your recorded work: {model.attempts.length} graded submissions, {model.diagnostic.responses.length} skill-check answers and {model.labRuns} lab runs.</p>
           <p>Compiling is never counted as competency. Percentages are indicators from real counts, not validated measures of competency.</p>
+          <p>Adaptive evidence shows what happened after each change CForge made. It is not proof that the change caused it: an easier activity is also easier to pass.</p>
           <p>Filters change the three numbers, Activities completed, Skills to work on, the chart, the history and the research indicators. Up next, competency statuses, the competency matrix and the reinforcement and misconception records always cover your whole record. With a filter on, the overall primary values are shown beside the filtered ones.</p>
           <div><p className="font-medium text-ink">Competency statuses</p><Legend /></div>
         </>} />
@@ -177,13 +182,13 @@ export default function Analytics() {
           </div>
         ) : (
           <dl className={`${rise ? 'cf-rise ' : ''}grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0 lg:pt-6`} style={{ '--i': 1 } as CSSProperties}>
-            <Stat label="Done on your own" value={sup.independentCompletion.pct === null ? null : `${sup.independentCompletion.pct}%`}>
+            <Stat label="Done on your own" value={sup.independentCompletion.pct === null || sup.independentCompletion.d < MIN_RATE ? null : `${sup.independentCompletion.pct}%`}>
               {sup.independentCompletion.d ? `${of(sup.independentCompletion)} activities you tried were completed without any help` : 'Activities you complete without any help'}
-              {sup.independentCompletion.pct === null && <span className="block">{why(na.objectiveLevel)}</span>}
+              {(sup.independentCompletion.pct === null || sup.independentCompletion.d < MIN_RATE) && <span className="block">{why(na.objectiveLevel)}</span>}
             </Stat>
             <Stat label="Average retries" value={pri.arc.value} goal={`Goal: ${BENCHMARKS.arc} or fewer`}>
               Tries that did not pass before each activity you completed
-              {official && <span className="block">Overall, all records: {official.arc.value ?? 'not enough data yet'}</span>}
+              {official && <span className="block">Overall, all records: {official.arc.value ?? 'not enough data'}</span>}
             </Stat>
             <Stat label="Hints per activity" value={sup.hintDependency.meanHints}>
               Hints you opened for each activity you tried
@@ -300,6 +305,8 @@ export default function Analytics() {
         </div>
       </Section>
 
+      <AdaptiveEvidence model={model} next={rec.route} filtered={filtered} />
+
       {!empty && <Section title="Detailed performance history" aside={at.length > 8 ? <button className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline" onClick={() => setAllHistory((v) => !v)}>{allHistory ? 'Show fewer' : `View all ${at.length}`}</button> : undefined} testId="history">
         <div className="cf-panel">{at.length ? (
           <Table label="Detailed performance history" head={['When', 'Activity', 'SO', 'Level', 'Result', ...(showHints ? ['>Hints'] : []), 'Diagnosed sub-skill']} className="min-w-[860px]">
@@ -347,7 +354,7 @@ export default function Analytics() {
           <div className="grid lg:grid-cols-2 lg:divide-x lg:divide-line">
             <Sub title="Scenario completion rate (SCR), by module" note={`Completed ÷ attempted activities. Independent is the primary value (benchmark ≥ ${BENCHMARKS.scr}%); the gap to guided shows reliance on help.`}>
               {na.objectiveLevel ? <p className={NONE}>Not available. {na.objectiveLevel}</p> : <Table label="Scenario completion rate by module" head={['Module', '>Independent', '>Guided', '>All']} className="min-w-[480px]">
-                {pri.scr.filter((r) => !f.module || r.module === f.module).map((r) => <tr key={r.module}><th scope="row" className="px-4 py-2 text-left font-normal">{modTitle(r.module)}</th><td className={NUM}>{rate(r.independent)}</td><td className={NUM}>{rate(r.guided)}</td><td className={NUM}>{ratio(r.all)}</td></tr>)}
+                {pri.scr.filter((r) => !f.module || r.module === f.module).map((r) => <tr key={r.module}><th scope="row" className="px-4 py-2 text-left font-normal">{modTitle(r.module)}</th><td className={NUM}>{ratio(r.independent)}</td><td className={NUM}>{ratio(r.guided)}</td><td className={NUM}>{ratio(r.all)}</td></tr>)}
               </Table>}
             </Sub>
             <Sub title="Code accuracy rate (CAR), by objective" note={`Concept (rubric) criteria met on the final submission of each attempted activity. Tests decide completion and are not counted here, and activities without concept criteria are left out. Independent is the primary value (benchmark ≥ ${BENCHMARKS.car}%).`}>
@@ -443,6 +450,75 @@ function Sub({ title, note, aside, children }: { title: string; note?: string; a
 }
 
 /** Page title with one short line; what the numbers are built from sits behind the info button. */
+/** Each change CForge made to the student's work, with the result on that objective before and after; then the first and
+ *  the last 10 graded submissions. Always the whole record (like the competency matrix), never filtered. */
+function AdaptiveEvidence({ model, next, filtered }: { model: LearnerModel; next: string; filtered?: boolean }) {
+  const content = useApp((s) => s.content)!
+  const [all, setAll] = useState(false)
+  const changes = adaptiveChanges(model.decisions, model.attempts)
+  const el = earlyLate(model.attempts)
+  const count = (c: Count) => (c.d ? `${c.n} of ${c.d}` : 'none')
+  const shown = all ? changes : changes.slice(0, 8)
+  const graded = model.attempts.filter((a) => !a.duplicate).length
+  if (!changes.length) return (
+    <Section title="Adaptive evidence" testId="adaptive-evidence">
+      <p className={QUIET}>No changes yet. When CForge changes your work after a mistake or a success, each change shows here with its reason and your results before and after.</p>
+      <Link to={next} className="inline-flex min-h-11 items-center font-medium text-accent hover:underline">Continue to your next step</Link>
+    </Section>
+  )
+  return (
+    <Section title="Adaptive evidence" aside={filtered ? <span className="text-sm text-ink-muted">Whole record, not filtered</span> : undefined} testId="adaptive-evidence">
+      <div className="space-y-8">
+        <div>
+          <div className="mb-2 flex items-baseline justify-between gap-4">
+            <h3 className="text-base font-semibold">Changes CForge made</h3>
+            {changes.length > 8 && <button type="button" className="-my-3 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline" onClick={() => setAll((v) => !v)}>{all ? 'Show the latest 8' : `Show all ${changes.length}`}</button>}
+          </div>
+          <ul className="divide-y divide-line border-y border-line" data-testid="adaptive-changes">
+            {shown.map((c) => (
+              <li key={`${c.ts}|${c.objective}`} className="space-y-1 py-4">
+                <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                  <span className="font-medium">{c.kinds.map((k) => CHANGE_LABEL[k]).join(', ')}</span>
+                  <Link to={`/so/${c.objective}`} className="inline-flex min-h-11 items-center text-sm hover:underline"><span className="code mr-1.5">SO {c.objective}</span>{content.objectives[c.objective]?.title}</Link>
+                  <span className="text-sm text-ink-muted">{fmtTime(c.ts)}</span>
+                </div>
+                <p className="text-sm text-ink-muted">{c.reasons.join(' ')}</p>
+                {c.harder ? (
+                  <div className="space-y-1 text-sm">
+                    <p>
+                      {c.harder.from ? `Before, at ${LEVEL[c.harder.from]}: ` : 'Before: '}{c.before ? <span className="font-medium tabular-nums">{count(c.before)} passed</span> : <span className="text-ink-muted">Not enough data</span>}.{' '}
+                      {c.harder.to ? `After, at ${LEVEL[c.harder.to]}: ` : 'After: '}{c.harder.after ? <span className="font-medium tabular-nums">{count(c.harder.after)} passed</span> : <span className="text-ink-muted">Not enough data</span>}.
+                    </p>
+                    <p className="text-ink-muted">New, harder level. A lower pass rate at first is expected.</p>
+                    <p>Later at this level: {c.harder.later ? <span className="font-medium tabular-nums">{count(c.harder.later)} passed</span> : <span className="text-ink-muted">Not enough data</span>}</p>
+                  </div>
+                ) : (
+                  <p className="text-sm">
+                    Passed on this objective, before and after:{' '}
+                    {c.before && c.after ? <span className="font-medium tabular-nums">{count(c.before)} <span aria-hidden>→</span><span className="sr-only">, then</span> {count(c.after)}</span> : <span className="text-ink-muted">Not enough data</span>}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <h3 className="mb-2 text-base font-semibold">First 10 and last 10 submissions</h3>
+          {el ? (
+            <div className="cf-panel">
+              <Table label="First 10 and last 10 submissions" head={['Measure', '>First 10', '>Last 10']}>
+                {([['Passed', 'passed'], ['Passed on the first try', 'firstTry'], ['Used a hint', 'hints']] as const).map(([name, k]) => (
+                  <tr key={k}><th scope="row" className="px-4 py-2 text-left font-normal">{name}</th><td className={NUM}>{count(el.early[k])}</td><td className={NUM}>{count(el.late[k])}</td></tr>
+                ))}
+              </Table>
+            </div>
+          ) : <p className={QUIET}>Not enough data. This needs {MIN_EARLY_LATE} graded submissions; you have {graded}.</p>}
+        </div>
+      </div>
+    </Section>
+  )
+}
+
 function Header({ about }: { about?: ReactNode }) {
   return (
     <header>
@@ -467,7 +543,7 @@ function Stat({ label, value, goal, children }: { label: string; value: string |
   return (
     <div className="py-4 first:pt-0 last:pb-0 sm:px-6 sm:py-0 sm:first:pl-0 sm:last:pr-0">
       <dt className="text-sm text-ink-muted">{label}</dt>
-      {value === null ? <dd className="my-2 text-[15px] text-ink-muted">Not enough data yet</dd> : <dd className="my-1 text-[1.75rem] font-semibold leading-tight tabular-nums">{value}</dd>}
+      {value === null ? <dd className="my-2 text-[15px] text-ink-muted">Not enough data</dd> : <dd className="my-1 text-[1.75rem] font-semibold leading-tight tabular-nums">{value}</dd>}
       <dd className="text-sm text-ink-muted">{children}</dd>
       {goal && <dd className="mt-1 text-sm text-ink-faint">{goal}</dd>}
     </div>

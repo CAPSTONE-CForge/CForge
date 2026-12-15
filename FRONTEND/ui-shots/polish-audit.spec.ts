@@ -12,7 +12,8 @@ const dir = process.env.SHOTS_DIR
 const only = process.env.POLISH_PAGES?.split(',')
 // POLISH_CSS: extra CSS laid over every page, to compare token values before choosing one (e.g. ':root{--applying:#0e7490}')
 const extraCss = process.env.POLISH_CSS
-const SIZES = [[1440, 900], [390, 844]] as const
+// POLISH_SIZES: other sizes, e.g. 1280x800,375x812
+const SIZES = (process.env.POLISH_SIZES?.split(',').map((x) => x.split('x').map(Number) as [number, number]) ?? [[1440, 900], [390, 844]]) as readonly (readonly [number, number])[]
 const THEMES = ['dark', 'light'] as const
 const PAGES = [
   { name: 'dashboard', route: '/#/' },
@@ -114,7 +115,7 @@ for (const state of ['new', 'data'] as const) {
     page.on('pageerror', (e) => errors.push(String(e)))
     mkdirSync(dir!, { recursive: true })
     await registerNewStudent(page, state === 'new' ? 'Ana Student' : 'Ben Student')
-    if (state === 'data') await seedScenario(page, 'C')
+    if (state === 'data') await (process.env.POLISH_SCENARIO ? seedScenario(page, process.env.POLISH_SCENARIO as 'A' | 'B' | 'C' | 'D' | 'E', /#\//) : seedScenario(page, 'C')) // POLISH_SCENARIO: another scenario's data
     const out: Record<string, unknown> = {}
     for (const pg of PAGES) for (const theme of THEMES) for (const [w, h] of SIZES) {
       await page.setViewportSize({ width: w, height: h })
