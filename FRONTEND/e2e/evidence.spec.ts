@@ -25,9 +25,9 @@ test('identical resubmission and abandonment are recorded and shown in Analytics
 
   // Phase 5: values that cannot be computed are reported as missing, never as 0
   const primary = page.getByTestId('primary-indicators')
-  await expect(primary.getByRole('row', { name: /^Reinforcement transfer accuracy/ })).toContainText('Not enough data yet')
-  await expect(primary.getByRole('row', { name: /^Average retry count/ })).toContainText('Not enough data yet') // nothing completed
+  await expect(primary.getByRole('row', { name: /^Reinforcement transfer accuracy/ })).toContainText('Not enough data')
+  await expect(primary.getByRole('row', { name: /^Average retry count/ })).toContainText('Not enough data') // nothing completed
   const supplementary = page.getByTestId('supplementary-indicators')
-  await expect(supplementary.getByRole('row', { name: /^Abandonment rate/ })).toContainText('100%')
-  await expect(supplementary.getByRole('row', { name: /^Skill integration/ })).toContainText('Not enough data yet')
+  await expect(supplementary.getByRole('row', { name: /^Abandonment rate/ })).toContainText('100% (1 of 1, small sample)') // the real value stays, marked as a small sample
+  await expect(supplementary.getByRole('row', { name: /^Skill integration/ })).toContainText('Not enough data')
 })

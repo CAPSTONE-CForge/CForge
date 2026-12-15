@@ -1,0 +1,163 @@
+{
+ "data-analytics-1280-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learning Analytics",
+   "h2 Activities completed",
+   "h2 Skills to work on",
+   "h2 Passing submissions over time",
+   "h2 Competency matrix",
+   "h2 Adaptive evidence",
+   "h3 Changes CForge made",
+   "h3 First 10 and last 10 submissions",
+   "h2 Detailed performance history",
+   "h2 Detailed indicators (for research)",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Toggle dark mode (40x32)",
+   "Account menu (171x32)",
+   "Collapse sidebar (215x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Continue"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-analytics-375-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learning Analytics",
+   "h2 Activities completed",
+   "h2 Skills to work on",
+   "h2 Passing submissions over time",
+   "h2 Competency matrix",
+   "h2 Adaptive evidence",
+   "h3 Changes CForge made",
+   "h3 First 10 and last 10 submissions",
+   "h2 Detailed performance history",
+   "h2 Detailed indicators (for research)",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Continue"
+  ],
+  "gradients": 2,
+  "innerScroll": []
+ },
+ "data-analytics-1280-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learning Analytics",
+   "h2 Activities completed",
+   "h2 Skills to work on",
+   "h2 Passing submissions over time",
+   "h2 Competency matrix",
+   "h2 Adaptive evidence",
+   "h3 Changes CForge made",
+   "h3 First 10 and last 10 submissions",
+   "h2 Detailed performance history",
+   "h2 Detailed indicators (for research)",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Toggle dark mode (40x32)",
+   "Account menu (171x32)",
+   "Collapse sidebar (215x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Continue"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "data-analytics-375-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learning Analytics",
+   "h2 Activities completed",
+   "h2 Skills to work on",
+   "h2 Passing submissions over time",
+   "h2 Competency matrix",
+   "h2 Adaptive evidence",
+   "h3 Changes CForge made",
+   "h3 First 10 and last 10 submissions",
+   "h2 Detailed performance history",
+   "h2 Detailed indicators (for research)",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3",
+   "h3 H3"
+  ],
+  "skips": [],
+  "small": [
+   "Skip to content (1x1)",
+   "Open navigation (40x32)",
+   "Toggle dark mode (40x32)",
+   "Account menu (40x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 4,
+  "primaryButtons": [
+   "Continue"
+  ],
+  "gradients": 2,
+  "innerScroll": []
+ },
+ "consoleErrors": []
+}

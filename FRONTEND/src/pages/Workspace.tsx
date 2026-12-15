@@ -15,6 +15,7 @@ import { CodeBlock, DiffBadge, Link, Notice, Pill, Tip, navigate } from '../comp
 import { ExecutionToolbar, SnapshotConsole, useStepKeys, Visualizer } from '../components/Visualizer'
 import { HeaderActions } from '../components/HeaderActions'
 import { GENERAL_RULES, shortCall } from '../components/taskRules'
+import { stepsFor } from '../content/steps'
 import { ToolRail, type Tool } from '../components/ToolRail'
 import { Tutor } from '../components/Tutor'
 import { MemoryBoxes, TokenBuilder } from '../components/DiagItems'
@@ -114,7 +115,7 @@ function Sample({ sample }: { sample: NonNullable<ActivityDTO['sample']> }) {
   )
 }
 
-function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string; label: string }[] }) {
+function ProblemContent({ a, prereqs, steps }: { a: ActivityDTO; prereqs: { id: string; label: string }[]; steps?: string[] }) {
   const isCode = a.kind === 'code' || a.kind === 'fix'
   const checks = a.checks.filter((c) => c.basis !== 'response')
   const lines = [...new Set([...a.requirements, ...a.constraints, ...checks.filter((c) => c.level !== 'supplementary').map((c) => c.description)])]
@@ -123,10 +124,11 @@ function ProblemContent({ a, prereqs }: { a: ActivityDTO; prereqs: { id: string;
   const hidden = a.tests.filter((t) => t.hidden).length
   return (
     <div className="text-sm">
-      <Section title="Scenario and task">
+      <Section title="Scenario">
         <p>{a.scenario}</p>
         <p className="mt-1.5 font-semibold">{a.task}</p>
       </Section>
+      {steps && <Section title="What to do"><ol className="list-decimal space-y-1 pl-5 marker:text-ink-muted" data-testid="task-steps">{steps.map((s) => <li key={s} className="pl-1">{s}</li>)}</ol></Section>}
       {a.sample && <Section title="Sample"><Sample sample={a.sample} /></Section>}
       {own.length + quality.length > 0 && (
         <Section title="Requirements">
@@ -405,7 +407,8 @@ function WorkspaceInner({ a }: { a: ActivityDTO }) {
   const checkBtn = (isCode || isTrace) && <button className="btn btn-primary btn-sm" onClick={doSubmit} disabled={busy || readOnly || (isTrace && !prediction.trim())} data-testid="check-skill" data-check title="Ctrl + Enter">{busy ? 'Checking…' : 'Check my skill'}</button>
   const fileLabel = isTrace ? 'program.c (read-only — predict its output)' : a.kind === 'build' ? 'build the construction' : a.kind === 'memory' ? 'program.c (read-only — predict memory)' : a.mode === 'program' ? 'program.c' : 'solution.c — tests supply main()'
 
-  const task = <ProblemContent a={a} prereqs={prereqs} />
+  // What to do steps are guidance: none on a verification or check try, which is without help
+  const task = <ProblemContent a={a} prereqs={prereqs} steps={verifying ? undefined : stepsFor(a.id, a.kind)} />
 
   const editorPanel = (
     <section ref={answerRef} data-stepping={stepping} className="cf-panel flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Code">

@@ -10,6 +10,7 @@ test('after Applying Independently, a reserved Hard activity is a verification t
   await expect(page.getByText(/reserved for Independent Competency Verification/)).toBeVisible()
   for (const id of ['1.1-M1', '1.1-M2']) {
     await page.goto(`/#/activity/${id}`)
+    await expect(page.getByTestId('task-steps')).toBeVisible() // practice shows the What to do steps
     await solveCurrent(page)
   }
   await page.goto('/#/path')
@@ -17,6 +18,10 @@ test('after Applying Independently, a reserved Hard activity is a verification t
   await page.goto('/#/activity/1.1-H1')
   const bar = page.getByTestId('skill-bar')
   await expect(bar).toContainText('Verification · try 1 of 3')
+  // the task statement and requirements stay; the What to do steps do not (no help on a verification try)
+  const panel = page.getByRole('complementary', { name: 'Task' })
+  await expect(panel.getByTestId('task-requirements')).toBeVisible()
+  await expect(panel.getByTestId('task-steps')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Use a hint (0)' })).toBeDisabled()
   await page.getByRole('button', { name: 'Tutor', exact: true }).click()
   await expect(page.getByText(/No help on this try \(a verification or check try\): hints, tutor questions, narration and concept references are off/)).toBeVisible()

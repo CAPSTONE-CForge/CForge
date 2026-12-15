@@ -8,7 +8,7 @@ test.use({ baseURL: API })
 test('AI-written hints and answers are labelled; a busy tutor says when to ask again', async ({ page, context }) => {
   const api = await fakeApi(context, API)
   api.add('tia@example.com', 'Tia Student', true)
-  await page.goto('/')
+  await page.goto('/#/login')
   await page.getByRole('tab', { name: 'Sign in' }).click()
   await page.getByLabel('Email').fill('tia@example.com')
   await page.getByLabel('Password', { exact: true }).fill('password123')

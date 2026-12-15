@@ -27,7 +27,8 @@ export default function AuthPage() {
   const note = useApp((s) => s.authNote)
   const desktop = useDesktop()
   const route = useRoute()
-  const [tab, setTab] = useState<'register' | 'login'>('login')
+  // #/register (Get started on the front page) opens the Create account tab; #/login and everything else, Sign in
+  const [tab, setTab] = useState<'register' | 'login'>(route === '/register' ? 'register' : 'login')
   // #/sign-in (links back from the password pages): keep the address at #/ so the app opens on the Dashboard after signing in
   useEffect(() => { if (route === '/sign-in') history.replaceState(null, '', '#/') }, [route])
   const [name, setName] = useState('')
@@ -74,7 +75,7 @@ export default function AuthPage() {
   )
   const err1 = (f: Field) => shown(f) && <p id={`${f}-err`} className="mt-1 text-sm text-error">{shown(f)}</p>
   return (
-    <AuthFrame>
+    <AuthFrame home>
       <main id="main" className="mx-auto grid max-w-[1200px] gap-x-16 gap-y-8 px-4 pb-10 pt-4 sm:px-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:pb-6 lg:pt-6">
         <section className="auth-enter space-y-5">
           <h1 className="text-[1.75rem] font-semibold leading-tight tracking-[-0.01em] sm:text-[2rem]">C practice that starts from what you already know</h1>
@@ -140,17 +141,22 @@ export default function AuthPage() {
   )
 }
 
-/** The dark frame shared by sign-in, sign-up and email verification. */
-export function AuthFrame({ children }: { children: ReactNode }) {
+/** The dark frame shared by the front page, sign-in, sign-up and email verification. `home`: the brand links to the
+ *  front page; `actions`: controls at the right of the header (the front page's Log in). */
+export function AuthFrame({ children, home, actions }: { children: ReactNode; home?: boolean; actions?: ReactNode }) {
+  const brand = <>
+    <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" aria-hidden width={32} height={32} className="h-8 w-8 max-w-none shrink-0 object-contain" />
+    <span className="text-lg font-semibold">CForge</span>
+  </>
   return (
     // The dark tokens already exist (.dark in tokens.css); scoping the class here darkens only this page and leaves the saved theme alone.
     <div className="dark relative isolate min-h-screen overflow-hidden bg-canvas text-ink">
       <div aria-hidden className="auth-grid absolute inset-0 -z-10" />
       <header className="mx-auto flex h-14 max-w-[1200px] items-center justify-between px-4 sm:px-6">
-        <div className="flex items-center gap-2.5">
-          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" aria-hidden width={32} height={32} className="h-8 w-8 max-w-none shrink-0 object-contain" />
-          <span className="text-lg font-semibold">CForge</span>
-        </div>
+        {home || actions ? (
+          <a href="#/" className="flex min-h-11 items-center gap-2.5" aria-label="CForge home">{brand}</a>
+        ) : <div className="flex items-center gap-2.5">{brand}</div>}
+        {actions}
       </header>
       {children}
     </div>

@@ -14,7 +14,7 @@ async function signIn(page: Page, email: string, password: string) {
 
 test.describe('profile', () => {
   test('sign-up asks for the password twice', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/#/login')
     await page.getByRole('tab', { name: 'Create account' }).click()
     await page.getByLabel('Name').fill('Rio Student')
     await page.getByLabel('Email').fill(`rio${Date.now()}@example.com`)
@@ -75,7 +75,7 @@ test.describe('forgot and reset', () => {
   test('same tab: the link sets a new password and signs the student in, straight to the Dashboard', async ({ page, context }) => {
     const api = await fakeApi(context, API)
     api.add('mia@example.com', 'Mia Student', true)
-    await page.goto('/')
+    await page.goto('/#/login')
     await page.getByRole('tab', { name: 'Sign in' }).click()
     await page.getByRole('button', { name: 'Forgot password?' }).click()
     await page.getByLabel('Email').fill('mia@example.com')
@@ -150,7 +150,7 @@ test.describe('forgot and reset', () => {
     await page.locator('form').getByRole('button', { name: 'Sign in' }).click()
     await dashboard(page, 'Pia Student')
 
-    await phone.goto('/')
+    await phone.goto('/#/login')
     await expect(phone.getByRole('tab', { name: 'Create account' })).toBeVisible() // the phone was never signed in
     await phoneContext.close()
   })
@@ -195,7 +195,7 @@ test.describe('forgot and reset', () => {
   test('a signed-in student changes the name and password against the server', async ({ page, context }) => {
     const api = await fakeApi(context, API)
     api.add('kai@example.com', 'Kai Student', true)
-    await page.goto('/')
+    await page.goto('/#/login')
     await signIn(page, 'kai@example.com', 'password123')
     await page.goto('/#/settings')
     await page.getByRole('button', { name: 'Edit name' }).click()

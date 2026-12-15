@@ -147,6 +147,7 @@ test('task panel: short by default, Rules and About open by mouse and keyboard a
   await page.goto('/#/activity/1.1-M3')
   const panel = page.getByRole('complementary', { name: 'Task' })
   await expect(panel.getByTestId('task-sample')).toHaveText('Input: 6 3 → Prints: 18')
+  await expect(panel.getByTestId('task-steps').getByRole('listitem')).toHaveCount(4) // What to do: frontend steps, src/content/steps.ts
   await expect(panel.getByTestId('task-requirements').getByRole('listitem')).toHaveText(['Call area with both width and height.'])
   const rules = panel.getByRole('button', { name: 'Rules' })
   const about = panel.getByRole('button', { name: 'About this activity' })

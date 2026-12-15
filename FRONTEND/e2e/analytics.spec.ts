@@ -75,7 +75,7 @@ test('empty states: no guided success, and only a skill-check answer', async ({ 
   await page.reload()
   await expect(page.getByTestId('up-next')).toContainText('Interactive skill check')
   await expect(page.getByTestId('up-next').locator('.cf-status')).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Summary' }).getByText('Not enough data yet')).toHaveCount(3)
+  await expect(page.getByRole('region', { name: 'Summary' }).getByText('Not enough data')).toHaveCount(3)
   await expect(page.getByTestId('modules')).toContainText('Functions, Pointers and Parameter Passing: not started yet')
   await expect(page.getByTestId('skills-to-work-on')).toContainText('No repeated mistakes so far.')
   await expect(page.getByTestId('success-chart')).toContainText('No passing submissions yet.')
@@ -151,7 +151,7 @@ test('the research section is collapsed, opens by mouse and keyboard, and holds 
   await expect(page.getByTestId('primary-indicators').getByRole('cell').filter({ hasText: /^(SCR|CAR|HLCR|ARC|RTA)$/ })).toHaveText(['SCR', 'CAR', 'HLCR', 'ARC', 'RTA'])
   await expect(page.getByTestId('supplementary-indicators').locator('tr:has(td)')).toHaveCount(12)
   await expect(research).toContainText('Proposal Table 22; benchmarks are provisional')
-  await expect(research.getByRole('region', { name: 'Scenario completion rate by module' }).getByRole('row', { name: /^Functions/ })).toContainText('100% (1 of 1)')
+  await expect(research.getByRole('region', { name: 'Scenario completion rate by module' }).getByRole('row', { name: /^Functions/ })).toContainText('100% (1 of 1, small sample)') // the real value stays, marked as a small sample
   await expect(research.getByRole('region', { name: 'Code accuracy rate by objective' }).getByRole('row')).toHaveCount(5)
   await expect(page.locator('main')).not.toContainText('Not available')
 })

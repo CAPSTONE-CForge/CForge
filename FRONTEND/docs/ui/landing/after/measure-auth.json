@@ -1,0 +1,326 @@
+{
+ "auth-landing-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learn C by watching it run, then by writing it on ",
+   "h2 What CForge does",
+   "h3 Three stages, 23 objectives",
+   "h3 Starts where you are",
+   "h3 See memory as it runs",
+   "h3 Feedback on the exact skill",
+   "h3 18 laboratory experiments",
+   "h3 Competency you can show",
+   "h3 Your progress in one place",
+   "h2 Start with the skill check"
+  ],
+  "skips": [],
+  "small": [
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 8,
+  "primaryButtons": [
+   "Get started",
+   "Create an account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-signin-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome back"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [
+   "Sign in"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-register-1440-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome to CForge"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [
+   "Create my account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-landing-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learn C by watching it run, then by writing it on ",
+   "h2 What CForge does",
+   "h3 Three stages, 23 objectives",
+   "h3 Starts where you are",
+   "h3 See memory as it runs",
+   "h3 Feedback on the exact skill",
+   "h3 18 laboratory experiments",
+   "h3 Competency you can show",
+   "h3 Your progress in one place",
+   "h2 Start with the skill check"
+  ],
+  "skips": [],
+  "small": [
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 8,
+  "primaryButtons": [
+   "Get started",
+   "Create an account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-signin-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome back"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [
+   "Sign in"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-register-1440-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome to CForge"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)",
+   "Previous step (36x32)",
+   "Pause (57x32)",
+   "Next step (36x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 1,
+  "primaryButtons": [
+   "Create my account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-landing-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learn C by watching it run, then by writing it on ",
+   "h2 What CForge does",
+   "h3 Three stages, 23 objectives",
+   "h3 Starts where you are",
+   "h3 See memory as it runs",
+   "h3 Feedback on the exact skill",
+   "h3 18 laboratory experiments",
+   "h3 Competency you can show",
+   "h3 Your progress in one place",
+   "h2 Start with the skill check"
+  ],
+  "skips": [],
+  "small": [],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 7,
+  "primaryButtons": [
+   "Get started",
+   "Create an account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-signin-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome back"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Sign in"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-register-390-dark": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome to CForge"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Create my account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-landing-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 Learn C by watching it run, then by writing it on ",
+   "h2 What CForge does",
+   "h3 Three stages, 23 objectives",
+   "h3 Starts where you are",
+   "h3 See memory as it runs",
+   "h3 Feedback on the exact skill",
+   "h3 18 laboratory experiments",
+   "h3 Competency you can show",
+   "h3 Your progress in one place",
+   "h2 Start with the skill check"
+  ],
+  "skips": [],
+  "small": [],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 7,
+  "primaryButtons": [
+   "Get started",
+   "Create an account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-signin-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome back"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Sign in"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ },
+ "auth-register-390-light": {
+  "sideways": 0,
+  "h1": 1,
+  "headings": [
+   "h1 C practice that starts from what you already know",
+   "h2 Welcome to CForge"
+  ],
+  "skips": [],
+  "small": [
+   "Show (53x32)"
+  ],
+  "lineHits": 0,
+  "tapOverlaps": [],
+  "tapMisses": [],
+  "lowContrast": [],
+  "under12px": [],
+  "panels": 0,
+  "primaryButtons": [
+   "Create my account"
+  ],
+  "gradients": 0,
+  "innerScroll": []
+ }
+}
