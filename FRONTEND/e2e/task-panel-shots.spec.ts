@@ -5,7 +5,8 @@ import { test, expect } from './fixtures'
 import { registerNewStudent, seedScenario } from './util'
 
 const IDS = process.env.SHOTS_IDS?.split(',') ?? ['1.1-E1', '1.1-M3', '1.3-M1', '2.2-M1', '1.3-H1'] // prediction, typed input, one-line call, longer call, hard
-const SIZES = [[1440, 900], [1280, 720], [390, 844]] as const
+// SHOTS_SIZES: other sizes, e.g. 1280x800,375x812
+const SIZES = (process.env.SHOTS_SIZES?.split(',').map((x) => x.split('x').map(Number) as [number, number]) ?? [[1440, 900], [1280, 720], [390, 844]]) as readonly (readonly [number, number])[]
 
 test('task panel screenshots', async ({ page }) => {
   const dir = process.env.SHOTS_DIR
@@ -25,7 +26,7 @@ test('task panel screenshots', async ({ page }) => {
       const panel = page.getByRole('complementary', { name: 'Task' })
       await expect(panel).toBeVisible()
       await page.waitForTimeout(300)
-      await page.screenshot({ path: `${dir}/${id}-${w}-${theme}.png`, animations: 'disabled', fullPage: w === 390 })
+      await page.screenshot({ path: `${dir}/${id}-${w}-${theme}.png`, animations: 'disabled', fullPage: w < 768 })
       if (theme === 'dark') notes.push(`${id} ${w}x${h}: ${await panel.evaluate((e) => `content ${e.scrollHeight}px in a panel of ${e.clientHeight}px${e.scrollHeight > e.clientHeight ? ' (scrolls)' : ''}`)}`)
     }
   }
